@@ -7,4 +7,4 @@ artifacts
 coverage
 coverage.json
 graphify-out
-
+deployments/localhost.json
