@@ -4,8 +4,9 @@ pragma solidity ^0.8.24;
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/Pausable.sol";
 
-contract Marketplace is Ownable, ReentrancyGuard {
+contract Marketplace is Ownable, ReentrancyGuard, Pausable {
     struct Listing {
         address seller;
         uint256 price;
@@ -43,7 +44,7 @@ contract Marketplace is Ownable, ReentrancyGuard {
 
     constructor() Ownable(msg.sender) {}
 
-    function listItem(address nft, uint256 tokenId, uint256 price) external {
+    function listItem(address nft, uint256 tokenId, uint256 price) external whenNotPaused {
         if (price == 0) revert PriceZero();
 
         IERC721 token = IERC721(nft);
@@ -69,7 +70,7 @@ contract Marketplace is Ownable, ReentrancyGuard {
         emit ListingCancelled(msg.sender, nft, tokenId);
     }
 
-    function buyItem(address nft, uint256 tokenId) external payable nonReentrant {
+    function buyItem(address nft, uint256 tokenId) external payable nonReentrant whenNotPaused {
         Listing memory listing = listings[nft][tokenId];
         if (listing.price == 0) revert NotListed();
         if (msg.value != listing.price) revert WrongPayment();
@@ -116,5 +117,13 @@ contract Marketplace is Ownable, ReentrancyGuard {
         if (newFeeBps > MAX_FEE_BPS) revert FeeTooHigh();
         feeBps = newFeeBps;
         emit FeeUpdated(newFeeBps);
+    }
+
+    function pause() external onlyOwner {
+        _pause();
+    }
+
+    function unpause() external onlyOwner {
+        _unpause();
     }
 }
