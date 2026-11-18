@@ -4,6 +4,10 @@ const path = require("path");
 
 const EXPLORER = "https://sepolia.etherscan.io/tx/";
 
+// URI metadata của NFT: đặt NFT_METADATA_URI trong .env (ví dụ ipfs://<CID>/nft-0.json)
+const PLACEHOLDER_URI = "ipfs://REPLACE_WITH_YOUR_CID";
+const TOKEN_URI = process.env.NFT_METADATA_URI || PLACEHOLDER_URI;
+
 async function main() {
   const file = path.join(__dirname, "..", "deployments", `${network.name}.json`);
   const dep = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -18,6 +22,10 @@ async function main() {
 
   console.log("Seller:", seller.address);
   console.log("Buyer :", buyer.address);
+  console.log("URI   :", TOKEN_URI);
+  if (network.name === "sepolia" && TOKEN_URI === PLACEHOLDER_URI) {
+    console.warn("Cảnh báo: chưa đặt NFT_METADATA_URI trong .env, NFT sẽ không có ảnh/mô tả.");
+  }
 
   // 0. Cấp ETH cho người mua (để trả giá + gas)
   let tx = await seller.sendTransaction({ to: buyer.address, value: ethers.parseEther("0.005") });
@@ -25,7 +33,7 @@ async function main() {
   console.log("0. Cấp ETH cho buyer     :", link(tx));
 
   // 1. Mint NFT cho seller
-  tx = await nft.mint(seller.address, "ipfs://REPLACE_WITH_YOUR_CID");
+  tx = await nft.mint(seller.address, TOKEN_URI);
   const receipt = await tx.wait();
   const minted = receipt.logs
     .map((l) => { try { return nft.interface.parseLog(l); } catch { return null; } })

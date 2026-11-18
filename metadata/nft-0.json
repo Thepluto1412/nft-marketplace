@@ -1,0 +1,9 @@
+{
+  "name": "Demo NFT #0",
+  "description": "NFT demo cho đồ án Lập trình Blockchain - NFT Marketplace.",
+  "image": "ipfs://REPLACE_WITH_IMAGE_CID",
+  "attributes": [
+    { "trait_type": "Collection", "value": "MyNFT" },
+    { "trait_type": "Network", "value": "Sepolia" }
+  ]
+}
