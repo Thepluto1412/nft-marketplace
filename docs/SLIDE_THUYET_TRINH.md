@@ -73,22 +73,24 @@
 ---
 
 ### Slide 8: Triển khai thực tế trên Sepolia Testnet
-- **Mạng triển khai:** Ethereum Sepolia Testnet
-- **Địa chỉ Contract MyNFT:** `[CẦN ĐIỀN: 0x...]` (Đã Verify mã nguồn trên Etherscan)
-- **Địa chỉ Contract Marketplace:** `[CẦN ĐIỀN: 0x...]` (Đã Verify mã nguồn trên Etherscan)
-- **Trạng thái:** Hợp đồng mở mã nguồn công khai, có dấu tích xanh xác thực trên Etherscan.
+- **Mạng triển khai:** Ethereum Sepolia Testnet (Chain ID: 11155111)
+- **Địa chỉ ví Deployer (Sàn):** `0x07A4475C4D3C7c591FBC9b2dECC755f14601D224`
+- **Địa chỉ Contract MyNFT:** [`0x2062f74F44642FF8C363cCcF502472B9B6a64EB2`](https://sepolia.etherscan.io/address/0x2062f74F44642FF8C363cCcF502472B9B6a64EB2)
+- **Địa chỉ Contract Marketplace:** [`0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e`](https://sepolia.etherscan.io/address/0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e)
+- **Bằng chứng On-Chain:** Tệp `deployments/sepolia.json` và toàn bộ lịch sử giao dịch được ghi nhận trên Etherscan.
 
 ---
 
-### Slide 9: Demo trực tiếp (Live Demo)
-- Trình diễn kịch bản giao dịch thực tế 7 bước thông qua `scripts/demo.js`:
-  1. Cấp gas cho người mua.
-  2. Người bán Mint NFT tác phẩm mới.
-  3. Approve và Đăng bán với giá 0.001 ETH.
-  4. Người mua giao dịch $\rightarrow$ Đổi chủ sở hữu NFT thành công.
-  5. Người bán rút 0.000975 ETH (sau khi trừ 2.5% phí).
-  6. Owner sàn rút 0.000025 ETH tiền phí.
-- *Phương án dự phòng:* Video quay sẵn toàn bộ quy trình trên Sepolia Etherscan.
+### Slide 9: Demo trực tiếp (Live Demo On-Chain)
+- Trình diễn kịch bản giao dịch thực tế 7 bước on-chain thành công 100%:
+  1. Cấp 0.005 ETH gas cho ví người mua (`0x3b64c...8287`).
+  2. Người bán Mint NFT tác phẩm #0 (`Tx: 0x8b4d5...`).
+  3. Approve Marketplace cho token #0 (`Tx: 0xbc2fb...`).
+  4. Đăng bán với giá 0.001 ETH (`Tx: 0x153ca...`).
+  5. Người mua thanh toán 0.001 ETH $\rightarrow$ Đổi chủ sở hữu sang buyer thành công (`Tx: 0x41e7d...`).
+  6. Người bán rút 0.000975 ETH (sau khi trừ 2.5% phí sàn) (`Tx: 0xb87cf...`).
+  7. Owner sàn rút 0.000025 ETH tiền phí tích lũy (`Tx: 0x2bf12...`).
+- *Phương án dự phòng:* Có đầy đủ 7 liên kết Tx Hash thực tế trực tiếp trên Sepolia Etherscan.
 
 ---
 

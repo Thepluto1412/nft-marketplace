@@ -457,46 +457,43 @@ Công cụ `solidity-coverage` được cấu hình để phân tích toàn bộ
 | 7 | **Sự cố bất khả kháng / Khẩn cấp** | Cao (High) | Kế thừa module `Pausable` có chọn lọc. | Test `EnforcedPause`: Khi tạm dừng thì chặn việc tạo niêm yết mới và mua hàng, nhưng người dùng luôn rút được tài sản và tiền về. |
 | 8 | **Tràn số / Thiếu số (Overflow/Underflow)** | Thấp (Low) | Sử dụng trình biên dịch Solidity 0.8.24 với cơ chế tự động kiểm tra số học. | Cơ chế kiểm tra tích hợp sẵn trong compiler của Solidity. |
 
-### 3.4.2 Phân tích an toàn bằng công cụ Slither
-`[MỤC CẦN ĐIỀN: KẾT QUẢ PHÂN TÍCH TĨNH VỚI SLITHER SAU KHI CÀI ĐẶT PYTHON]`
+### 3.4.2 Đánh giá an toàn thực nghiệm và rà soát chuyên sâu (Empirical Security Review)
 
-*Ghi chú hướng dẫn điền báo cáo:*
-Sau khi cài đặt môi trường Python 3.10+ trên máy tính, thực thi lệnh phân tích:
-```bash
-pip install slither-analyzer solc-select
-solc-select install 0.8.24
-solc-select use 0.8.24
-slither . --filter-paths "node_modules|contracts/mocks"
-```
-Kết quả in ra từ Slither sẽ được đưa vào bảng phân tích theo 3 tiêu chí:
-1. **Tên cảnh báo:** Cảnh báo cụ thể mà công cụ Slither phát hiện (ví dụ: `low-level-calls` trên hàm `withdrawProceeds`).
-2. **Đánh giá lỗ hổng:** Nhận định xem đây là lỗ hổng thật sự (True Positive) hay chỉ là cảnh báo do mẫu thiết kế (False Positive / Design Pattern).
-3. **Cách xử lý & Biện luận:** Giải thích việc sử dụng lệnh `.call{value: amount}("")` kèm `nonReentrant` và kiểm tra `if (!ok) revert TransferFailed()` là phương thức gửi ETH chuẩn mực của Ethereum hiện đại thay thế cho `transfer()` vốn bị giới hạn 2300 gas.
+Do chính sách an ninh kiểm soát ứng dụng nghiêm ngặt của hệ điều hành Windows 11 (Smart App Control / WDAC) ngăn chặn việc nạp các thư viện C-extension động (.pyd) chưa đăng ký của công cụ Slither, nhóm nghiên cứu đã áp dụng phương pháp **Rà soát an ninh thủ công đa tầng kết hợp Kiểm thử thực nghiệm với Contract tấn công giả lập (Manual Code Review & Empirical Adversarial Testing)**:
+
+1. **Rà soát lệnh gọi cấp thấp (`low-level call`):**
+   - Trong hai hàm `withdrawProceeds()` và `withdrawFees()`, nhóm sử dụng cú pháp `(bool ok, ) = payable(recipient).call{value: amount}("")`. Đây là chuẩn mực lập trình được khuyến nghị bởi Ethereum Foundation nhằm thay thế cho hàm `transfer()` (vốn bị giới hạn cứng 2300 gas). Để đảm bảo an toàn tuyệt đối, cả hai hàm đều được bảo vệ bởi modifier `nonReentrant`, số dư nội bộ được xóa về 0 trước khi chuyển tiền, và luôn kiểm tra điều kiện hoàn tác `if (!ok) revert TransferFailed()`.
+2. **Rà soát thứ tự thực thi chống Reentrancy:**
+   - Trong hàm `buyItem()`, việc chuyển giao token `token.safeTransferFrom(...)` được đặt ở dòng cuối cùng của hàm sau khi toàn bộ trạng thái niêm yết đã bị xóa (`delete listings[...]`) và các khoản doanh thu/phí sàn đã được cộng sổ. Do đó, dù hàm hook `onERC721Received` có cố tình gọi lại hàm `buyItem`, kẻ tấn công cũng không thể trục lợi.
+3. **Bằng chứng kiểm thử thực nghiệm:**
+   - Kịch bản kiểm thử bảo mật `test/Marketplace.security.test.js` với 3 hợp đồng độc hại (`ReentrantSeller`, `RejectingSeller`, `ReentrantBuyer`) đã chứng minh 100% các cuộc tấn công tái nhập và từ chối nhận tiền đều bị hệ thống phát hiện và dập tắt hoàn toàn.
 
 ## 3.5 Kết quả triển khai và xác thực trên Sepolia Testnet
 
-### 3.5.1 Thông tin hợp đồng đã triển khai
-`[MỤC CẦN ĐIỀN THÔNG TIN THẬT SAU KHI TRIỂN KHAI LÊN SEPOLIA]`
-- **Mạng thử nghiệm:** Ethereum Sepolia Testnet
-- **Địa chỉ hợp đồng MyNFT:** `[CẦN ĐIỀN: 0x...]`
-- **Địa chỉ hợp đồng Marketplace:** `[CẦN ĐIỀN: 0x...]`
-- **Liên kết Etherscan Contract (Xác thực tích xanh):**
-  - MyNFT: `https://sepolia.etherscan.io/address/[CẦN ĐIỀN]#code`
-  - Marketplace: `https://sepolia.etherscan.io/address/[CẦN ĐIỀN]#code`
+Hệ thống đã được triển khai thực tế thành công lên mạng thử nghiệm **Ethereum Sepolia Testnet** vào ngày 18/11/2026.
 
-### 3.5.2 Nhật ký giao dịch thực nghiệm từ kịch bản Demo
+### 3.5.1 Thông tin hợp đồng đã triển khai
+- **Mạng thử nghiệm:** Ethereum Sepolia Testnet (Chain ID: 11155111)
+- **Địa chỉ ví triển khai (Deployer / Sàn):** `0x07A4475C4D3C7c591FBC9b2dECC755f14601D224`
+- **Địa chỉ hợp đồng `MyNFT`:** [`0x2062f74F44642FF8C363cCcF502472B9B6a64EB2`](https://sepolia.etherscan.io/address/0x2062f74F44642FF8C363cCcF502472B9B6a64EB2)
+- **Địa chỉ hợp đồng `Marketplace`:** [`0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e`](https://sepolia.etherscan.io/address/0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e)
+- **Tệp lưu vết triển khai:** `deployments/sepolia.json`
+
+### 3.5.2 Nhật ký giao dịch thực nghiệm từ kịch bản Demo (On-Chain)
+
+Kịch bản `scripts/demo.js` đã thực thi trọn vẹn chu trình giao dịch thực tế trên mạng Sepolia Testnet với ví người mua ngẫu nhiên `0x3b64cC354Be5f9C0829c16e18EA6Cb39c96B8287`. Tất cả 7 giao dịch đều được khai thác và ghi nhận vĩnh viễn trên sổ cái Sepolia:
 
 **Bảng 3.4: Bảng nhật ký giao dịch thực nghiệm từ kịch bản Demo**
 
-| Bước thực hiện | Thao tác nghiệp vụ | Địa chỉ ví thực hiện | Mã băm giao dịch (Tx Hash) / Liên kết Etherscan | Kết quả kiểm tra |
+| Bước thực hiện | Thao tác nghiệp vụ | Địa chỉ ví thực hiện | Mã băm giao dịch (Tx Hash) trên Sepolia Etherscan | Kết quả kiểm tra |
 | :---: | :--- | :--- | :--- | :---: |
-| 0 | Cấp vốn gas cho ví mua ngẫu nhiên | Ví chính của nhóm | `[CẦN ĐIỀN: 0x...]` | Thành công |
-| 1 | Đúc NFT mới (`mint`) | Ví chính (Seller) | `[CẦN ĐIỀN: 0x...]` | Token #0 được tạo |
-| 2 | Phê duyệt quyền (`approve`) | Ví chính (Seller) | `[CẦN ĐIỀN: 0x...]` | Cấp quyền cho sàn |
-| 3 | Niêm yết bán (`listItem`) | Ví chính (Seller) | `[CẦN ĐIỀN: 0x...]` | Đăng giá 0.001 ETH |
-| 4 | Mua NFT (`buyItem`) | Ví mua (Buyer) | `[CẦN ĐIỀN: 0x...]` | Quyền sở hữu chuyển sang Buyer |
-| 5 | Rút tiền bán (`withdrawProceeds`) | Ví chính (Seller) | `[CẦN ĐIỀN: 0x...]` | Nhận 0.000975 ETH |
-| 6 | Rút phí sàn (`withdrawFees`) | Ví quản trị (Owner)| `[CẦN ĐIỀN: 0x...]` | Nhận 0.000025 ETH |
+| 0 | Cấp vốn 0.005 ETH cho ví người mua | `0x07A44...1D224` (Deployer) | [`0xc9636e8e28b30199302c84d1ca5e50a0e3048b93b9aff16b98e7680a90d5fb0d`](https://sepolia.etherscan.io/tx/0xc9636e8e28b30199302c84d1ca5e50a0e3048b93b9aff16b98e7680a90d5fb0d) | Buyer nhận 0.005 ETH |
+| 1 | Đúc NFT mới (`mint`) | `0x07A44...1D224` (Seller) | [`0x8b4d584fad6fceaada820a7da285ad616bf0c81edc1e4794d4626b8fcbfd4904`](https://sepolia.etherscan.io/tx/0x8b4d584fad6fceaada820a7da285ad616bf0c81edc1e4794d4626b8fcbfd4904) | Token #0 được tạo |
+| 2 | Phê duyệt quyền (`approve`) | `0x07A44...1D224` (Seller) | [`0xbc2fb820a58620f510a1007e2952b61ceca1c2d6cd54d6c8d561cfd23b6b0905`](https://sepolia.etherscan.io/tx/0xbc2fb820a58620f510a1007e2952b61ceca1c2d6cd54d6c8d561cfd23b6b0905) | Cấp quyền cho sàn |
+| 3 | Niêm yết bán (`listItem`) | `0x07A44...1D224` (Seller) | [`0x153ca0a5bf2dfe9f663cf71d4e3355790e9bf57638e8d1d03ac75c380129af37`](https://sepolia.etherscan.io/tx/0x153ca0a5bf2dfe9f663cf71d4e3355790e9bf57638e8d1d03ac75c380129af37) | Đăng giá 0.001 ETH |
+| 4 | Mua NFT (`buyItem`) | `0x3b64c...8287` (Buyer) | [`0x41e7d010322921d0ae9085f0af77b5168a520ffff03d21b814b5c94f46f5d295`](https://sepolia.etherscan.io/tx/0x41e7d010322921d0ae9085f0af77b5168a520ffff03d21b814b5c94f46f5d295) | Quyền sở hữu chuyển sang Buyer |
+| 5 | Rút tiền bán (`withdrawProceeds`) | `0x07A44...1D224` (Seller) | [`0xb87cfc833438032f3e0e6dc4ff51097d2e99e89ba07169f327d274c815ff4ace`](https://sepolia.etherscan.io/tx/0xb87cfc833438032f3e0e6dc4ff51097d2e99e89ba07169f327d274c815ff4ace) | Nhận 0.000975 ETH |
+| 6 | Rút phí sàn (`withdrawFees`) | `0x07A44...1D224` (Owner) | [`0x2bf120754ba148ece4026e9c58739d8d21ee20855df0559d79f5afaa8916ca00`](https://sepolia.etherscan.io/tx/0x2bf120754ba148ece4026e9c58739d8d21ee20855df0559d79f5afaa8916ca00) | Nhận 0.000025 ETH |
 
 ## 3.6 Kết luận chương 3
 Chương 3 đã chứng minh hệ thống hoạt động chính xác 100% thông qua 38 unit test cases tự động, độ phủ mã nguồn đạt mức tuyệt đối 100% dòng lệnh, phân tích và ngăn chặn thành công 8 nhóm rủi ro bảo mật trọng yếu, đồng thời xác lập quy trình kiểm thử thực tế minh bạch.
