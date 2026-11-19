@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { formatEther } from 'ethers'
-import { ShieldCheck, Pause, Play, Percent, Landmark, AlertTriangle } from 'lucide-react'
+import { ShieldCheck, Pause, Play, Percent, Landmark, AlertTriangle, Lock, Unlock, Activity } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useTx } from '../hooks/useTx'
 import TxBanner from '../components/TxBanner'
 import { mktContract } from '../services/contracts'
-import { CHAIN_ID } from '../config'
+import { CHAIN_ID, MARKET_ADDRESS, addrLink, shortAddr } from '../config'
 
 const OWNER_ADDRESS = '0x07A4475C4D3C7c591FBC9b2dECC755f14601D224'
 
@@ -34,9 +34,14 @@ export default function Admin() {
         mkt.feeBps()  as Promise<bigint>,
         mkt.accumulatedFees() as Promise<bigint>,
       ])
-      setPaused(p); setFeeBps(f); setAccFees(a)
-    } catch (e) { console.error(e) }
-    finally { setLoading(false) }
+      setPaused(p)
+      setFeeBps(f)
+      setAccFees(a)
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { load() }, [address])
@@ -53,7 +58,10 @@ export default function Admin() {
   const handleSetFee = async () => {
     if (!signer || !newFeeBps) return
     const bps = BigInt(newFeeBps)
-    if (bps > 1000n) { alert('Phí tối đa là 1000 bps (10%)'); return }
+    if (bps > 1000n) {
+      alert('Phí tối đa quy định trong Smart Contract là 1000 bps (10%)')
+      return
+    }
     const mkt = mktContract(signer)
     await feeTx.run(
       () => mkt.setFee(bps) as Promise<Awaited<ReturnType<typeof mkt.setFee>>>,
@@ -71,121 +79,163 @@ export default function Admin() {
   }
 
   if (!address) return (
-    <div className="max-w-2xl mx-auto px-4 py-24 text-center">
-      <ShieldCheck size={40} className="mx-auto text-[var(--fg-muted)] mb-4" strokeWidth={1} />
-      <p className="font-serif text-2xl text-[var(--fg-muted)]">Kết nối wallet để truy cập</p>
+    <div className="max-w-2xl mx-auto px-4 py-28 text-center border border-[var(--border)] bg-[var(--bg-card)] my-12 p-8 space-y-4">
+      <ShieldCheck size={40} className="mx-auto text-[var(--fg-muted)] mb-2" strokeWidth={1} />
+      <p className="font-serif text-3xl font-medium">Bảng Điều Khiển Quản Trị Sàn</p>
+      <p className="text-sm text-[var(--fg-muted)] max-w-md mx-auto">
+        Vui lòng kết nối ví quản trị viên (Contract Owner) để truy cập quyền thiết lập hệ thống.
+      </p>
     </div>
   )
 
   if (!isOwner) return (
-    <div className="max-w-2xl mx-auto px-4 py-24 text-center">
-      <AlertTriangle size={40} className="mx-auto text-[var(--accent)] mb-4" strokeWidth={1} />
-      <p className="font-serif text-2xl mb-2">Không có quyền truy cập</p>
-      <p className="text-sm text-[var(--fg-muted)]">
-        Trang này chỉ dành cho quản trị viên (owner) của hợp đồng Marketplace.
+    <div className="max-w-2xl mx-auto px-4 py-24 text-center border border-amber-500/40 bg-amber-500/5 my-12 p-8 space-y-4">
+      <AlertTriangle size={40} className="mx-auto text-amber-500 mb-2" strokeWidth={1.5} />
+      <h2 className="font-serif text-3xl text-[var(--fg)] font-medium">Quyền Truy Cập Bị Giới Hạn</h2>
+      <p className="text-sm text-[var(--fg-muted)] max-w-md mx-auto leading-relaxed">
+        Địa chỉ ví của bạn (<span className="font-mono text-xs font-semibold">{shortAddr(address)}</span>) 
+        không phải là Owner của hợp đồng Marketplace.
+      </p>
+      <p className="text-xs font-mono text-[var(--fg-muted)]">
+        Chủ sở hữu hợp pháp: <span className="text-[var(--accent)]">{OWNER_ADDRESS}</span>
       </p>
     </div>
   )
 
   if (isWrongChain) return (
-    <div className="max-w-2xl mx-auto px-4 py-24 text-center">
-      <p className="font-serif text-2xl text-[var(--fg-muted)]">Vui lòng chuyển sang mạng Sepolia</p>
+    <div className="max-w-2xl mx-auto px-4 py-24 text-center border border-[var(--accent)] bg-red-500/5 my-12 p-8 space-y-4">
+      <p className="font-serif text-2xl text-[var(--accent)] font-medium">Sai Mạng Lưới Kết Nối</p>
+      <p className="text-sm text-[var(--fg-muted)]">Vui lòng chuyển mạng sang Sepolia để tiếp tục.</p>
     </div>
   )
 
   return (
-    <main className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col gap-10">
-      <div>
-        <p className="section-label mb-1">Khu vực quản trị</p>
-        <h1 className="font-serif text-3xl flex items-center gap-2">
-          <ShieldCheck size={24} className="text-[var(--accent)]" strokeWidth={1.5} />
-          Quản trị sàn
-        </h1>
-      </div>
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+      {/* Admin Header */}
+      <section className="border border-[var(--border)] bg-[var(--bg-card)] p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[var(--accent)] font-semibold">
+            <Activity size={14} />
+            Executive Protocol Console
+          </div>
+          <h1 className="font-serif text-3xl sm:text-4xl text-[var(--fg)]">
+            Quản Trị Sàn Giao Dịch
+          </h1>
+          <p className="font-mono text-xs text-[var(--fg-muted)]">
+            Hợp đồng: <a href={addrLink(MARKET_ADDRESS)} target="_blank" rel="noreferrer" className="underline hover:text-[var(--fg)]">{MARKET_ADDRESS}</a>
+          </p>
+        </div>
 
-      {/* Pause/Unpause */}
-      <section className="border border-[var(--border)] p-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              {paused
-                ? <Pause size={16} className="text-[var(--accent)]" />
-                : <Play size={16} className="text-green-600 dark:text-green-400" />
-              }
-              <h2 className="font-serif text-xl">Trạng thái sàn</h2>
+        <div className="flex items-center gap-3">
+          <span className={`status-badge ${paused ? 'status-badge-listed' : 'status-badge-success'}`}>
+            <span className={`w-2 h-2 rounded-full ${paused ? 'bg-red-500 animate-ping' : 'bg-emerald-500'}`} />
+            {paused ? 'TRẠNG THÁI: TẠM DỪNG (PAUSED)' : 'TRẠNG THÁI: ĐANG HOẠT ĐỘNG'}
+          </span>
+        </div>
+      </section>
+
+      {/* Protocol Actions Grid */}
+      <div className="grid md:grid-cols-2 gap-8">
+        {/* Card 1: Pause / Resume Emergency Switch */}
+        <section className="border border-[var(--border)] bg-[var(--bg-card)] p-6 space-y-6 flex flex-col justify-between">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-[var(--fg)]">
+              {paused ? <Lock size={18} className="text-[var(--accent)]" /> : <Unlock size={18} className="text-emerald-500" />}
+              <h2 className="font-serif text-xl font-medium">Cơ Chế Khẩn Cấp (Pausable)</h2>
             </div>
-            <p className="text-sm text-[var(--fg-muted)]">
-              {loading ? '…' : paused
-                ? 'Sàn đang TẠM DỪNG. Người dùng không thể mua hoặc niêm yết.'
-                : 'Sàn đang hoạt động bình thường.'
-              }
+            <p className="text-xs text-[var(--fg-muted)] leading-relaxed">
+              Khi được kích hoạt, toàn bộ chức năng <code className="font-mono bg-[var(--bg-subtle)] px-1">buyItem</code> và <code className="font-mono bg-[var(--bg-subtle)] px-1">listItem</code> 
+              sẽ bị khóa ngay lập tức trên chuỗi để bảo vệ người dùng trong trường hợp bảo trì hoặc phát hiện rủi ro.
             </p>
           </div>
-          <span className={`badge ${paused ? 'badge-error' : 'badge-success'}`}>
-            {paused ? 'Paused' : 'Active'}
-          </span>
-        </div>
-        <button
-          onClick={handleTogglePause}
-          disabled={pauseTx.isBusy || loading}
-          className={paused ? 'btn-primary self-start' : 'btn-danger self-start'}
-        >
-          {paused ? <Play size={14} /> : <Pause size={14} />}
-          {pauseTx.isBusy ? 'Đang xử lý…' : paused ? 'Mở lại sàn' : 'Tạm dừng sàn'}
-        </button>
-        <TxBanner tx={pauseTx.tx} onDismiss={pauseTx.reset} />
-      </section>
 
-      {/* Fee */}
-      <section className="border border-[var(--border)] p-6 flex flex-col gap-4">
-        <div className="flex items-center gap-2 mb-1">
-          <Percent size={16} className="text-[var(--accent)]" />
-          <h2 className="font-serif text-xl">Phí giao dịch</h2>
-        </div>
-        <div className="mono text-2xl">
-          {loading ? '…' : `${Number(feeBps) / 100}%`}
-          <span className="text-sm text-[var(--fg-muted)] ml-2 font-sans">
-            ({loading ? '…' : feeBps.toString()} bps)
-          </span>
-        </div>
-        <div className="flex gap-3 items-end flex-wrap">
-          <div className="flex-1 min-w-[180px]">
-            <label htmlFor="fee-bps" className="section-label block mb-1.5">
-              Phí mới (bps, tối đa 1000)
-            </label>
-            <input id="fee-bps" type="number" min="0" max="1000" step="10"
-              value={newFeeBps} onChange={e => setNewFeeBps(e.target.value)}
-              placeholder="250 = 2.5%" className="field mono" />
+          <div className="pt-4 border-t border-[var(--border)] space-y-3">
+            <button
+              onClick={handleTogglePause}
+              disabled={pauseTx.isBusy || loading}
+              className={`w-full py-3.5 text-xs font-mono uppercase tracking-wider font-bold ${
+                paused ? 'btn-primary' : 'btn-danger'
+              }`}
+            >
+              {paused ? <Play size={15} /> : <Pause size={15} />}
+              {pauseTx.isBusy ? 'Đang gửi giao dịch…' : paused ? 'Mở Lại Sàn Giao Dịch (Unpause)' : 'Tạm Dừng Sàn Khẩn Cấp (Pause)'}
+            </button>
+            <TxBanner tx={pauseTx.tx} onDismiss={pauseTx.reset} />
           </div>
-          <button onClick={handleSetFee} disabled={feeTx.isBusy || !newFeeBps}
-            className="btn-primary">
-            <Percent size={14} />
-            {feeTx.isBusy ? 'Đang lưu…' : 'Cập nhật phí'}
-          </button>
-        </div>
-        <TxBanner tx={feeTx.tx} onDismiss={feeTx.reset} />
-      </section>
+        </section>
 
-      {/* Fees */}
-      <section className="border border-[var(--border)] p-6 flex flex-col gap-4">
-        <div className="flex items-center gap-2 mb-1">
-          <Landmark size={16} className="text-[var(--accent)]" />
-          <h2 className="font-serif text-xl">Phí tích lũy</h2>
-        </div>
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="section-label mb-1">Số dư phí sàn</p>
-            <p className="mono text-2xl">{loading ? '…' : formatEther(accFees)} ETH</p>
+        {/* Card 2: Fee Adjustment */}
+        <section className="border border-[var(--border)] bg-[var(--bg-card)] p-6 space-y-6 flex flex-col justify-between">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Percent size={18} className="text-[var(--accent)]" />
+              <h2 className="font-serif text-xl font-medium">Thiết Lập Phí Sàn (Platform Fee)</h2>
+            </div>
+            <p className="text-xs text-[var(--fg-muted)] leading-relaxed">
+              Mức phí hiện tại: <strong className="font-mono text-sm text-[var(--fg)]">{loading ? '…' : `${Number(feeBps) / 100}%`}</strong> ({feeBps.toString()} bps). 
+              Quy tắc bảo mật: Mức phí tối đa được phép là <strong>10% (1000 bps)</strong>.
+            </p>
+
+            <div className="space-y-2 pt-2">
+              <label htmlFor="admin-fee" className="block text-[10px] font-mono uppercase text-[var(--fg-muted)]">
+                Nhập mức phí mới (bps):
+              </label>
+              <input
+                id="admin-fee"
+                type="number"
+                min="0"
+                max="1000"
+                step="10"
+                value={newFeeBps}
+                onChange={e => setNewFeeBps(e.target.value)}
+                placeholder="Ví dụ: 300 (tương đương 3%)"
+                className="field font-mono text-xs"
+              />
+            </div>
           </div>
-          <button onClick={handleWithdrawFees}
-            disabled={withdrawTx.isBusy || accFees === 0n}
-            className="btn-primary">
-            <Landmark size={14} />
-            {withdrawTx.isBusy ? 'Đang rút…' : 'Rút phí'}
-          </button>
-        </div>
-        <TxBanner tx={withdrawTx.tx} onDismiss={withdrawTx.reset} />
-      </section>
+
+          <div className="pt-4 border-t border-[var(--border)] space-y-3">
+            <button
+              onClick={handleSetFee}
+              disabled={feeTx.isBusy || !newFeeBps}
+              className="btn-primary w-full py-3.5 text-xs font-mono uppercase tracking-wider font-bold"
+            >
+              <Percent size={15} />
+              {feeTx.isBusy ? 'Đang cập nhật…' : 'Cập Nhật Mức Phí Sàn Mới'}
+            </button>
+            <TxBanner tx={feeTx.tx} onDismiss={feeTx.reset} />
+          </div>
+        </section>
+
+        {/* Card 3: Platform Treasury */}
+        <section className="md:col-span-2 border border-[var(--border)] bg-[var(--bg-card)] p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Landmark size={20} className="text-amber-500" />
+              <h2 className="font-serif text-2xl text-[var(--fg)]">Khoản Phí Sàn Tích Lũy (Accumulated Fees)</h2>
+            </div>
+            <p className="text-xs text-[var(--fg-muted)] max-w-lg leading-relaxed">
+              Phí trích xuất từ các giao dịch mua NFT thành công được giữ an toàn trong hợp đồng Marketplace. 
+              Chỉ chủ sở hữu (Owner) mới có quyền rút khoản phí này.
+            </p>
+            <p className="font-mono text-3xl font-bold text-[var(--fg)] pt-2">
+              {loading ? '…' : formatEther(accFees)} <span className="text-base text-[var(--accent)] font-semibold">ETH</span>
+            </p>
+          </div>
+
+          <div className="space-y-3 w-full sm:w-auto">
+            <button
+              onClick={handleWithdrawFees}
+              disabled={withdrawTx.isBusy || accFees === 0n}
+              className="btn-primary w-full sm:w-auto px-8 py-3.5 text-xs font-mono uppercase tracking-wider font-bold"
+            >
+              <Landmark size={16} />
+              {withdrawTx.isBusy ? 'Đang rút phí sàn…' : 'Rút Phí Sàn Về Ví Owner'}
+            </button>
+            <TxBanner tx={withdrawTx.tx} onDismiss={withdrawTx.reset} />
+          </div>
+        </section>
+      </div>
     </main>
   )
 }

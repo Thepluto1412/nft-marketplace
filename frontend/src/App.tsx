@@ -63,7 +63,7 @@ function AppInner() {
 
       <div className="flex-1">
         {page === 'explore' && (
-          <Explore onSelectToken={handleSelectToken} />
+          <Explore onSelectToken={handleSelectToken} onNavigateMine={() => goTo('mine')} />
         )}
         {page === 'detail' && detailId !== null && (
           <NftDetail tokenId={detailId} onBack={() => goTo('explore')} />
@@ -72,11 +72,33 @@ function AppInner() {
         {page === 'admin' && <Admin />}
       </div>
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border)] py-6 px-4 mt-10">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--fg-muted)]">
-          <span className="font-serif">Sàn NFT — Phòng Đấu Giá Kỹ Thuật Số</span>
-          <span className="mono">Sepolia Testnet · Ethereum</span>
+      {/* Luxury Editorial Footer */}
+      <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] py-12 px-4 mt-20 transition-colors">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 text-xs text-[var(--fg-muted)]">
+          <div className="space-y-3">
+            <p className="font-serif text-base font-semibold text-[var(--fg)]">ATELIER D'ART</p>
+            <p className="leading-relaxed">
+              Phòng đấu giá và sàn giao dịch tác phẩm kỹ thuật số phi tập trung trên mạng Ethereum Sepolia testnet.
+            </p>
+            <p className="font-mono text-[11px] text-[var(--fg-muted)]">Đồ án môn học: Lập trình Blockchain — Đề tài 13</p>
+          </div>
+          <div className="space-y-2 font-mono">
+            <p className="font-sans font-semibold text-[var(--fg)] text-xs uppercase tracking-wider">Hợp đồng thông minh</p>
+            <p>MyNFT (ERC-721): 0x2062f74F44642FF8C363cCcF502472B9B6a64EB2</p>
+            <p>Marketplace: 0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e</p>
+            <p>Mạng: Sepolia Testnet (ChainId 11155111)</p>
+          </div>
+          <div className="space-y-2">
+            <p className="font-semibold text-[var(--fg)] text-xs uppercase tracking-wider">Tiêu chuẩn kỹ thuật</p>
+            <p>• ERC-721 & ERC-721URIStorage</p>
+            <p>• CEI Pattern & ReentrancyGuard</p>
+            <p>• Pull-Payment & Non-Escrow Architecture</p>
+            <p>• Tỷ lệ kiểm thử đạt 100% dòng lệnh (38/38 tests)</p>
+          </div>
+        </div>
+        <div className="max-w-7xl mx-auto border-t border-[var(--border)] mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between text-[11px] font-mono text-[var(--fg-muted)]">
+          <span>© 2026 Atelier D'Art NFT Marketplace. All rights reserved.</span>
+          <span>Bảo mật hoàn toàn phi tập trung</span>
         </div>
       </footer>
     </div>
