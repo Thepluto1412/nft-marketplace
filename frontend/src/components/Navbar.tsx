@@ -3,17 +3,27 @@ import { NavLink, Link } from 'react-router-dom'
 import { Wallet, Menu, X, Copy, Check, LogOut } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { CHAIN_ID, shortAddr } from '../config'
+import { ACTIVE_NETWORK } from '../chain/networks'
+import { shortAddr } from '../lib/format'
 
 export default function Navbar() {
-  const { address, balanceEth, chainId, connect, switchChain, disconnect, copyAddress, copied, isConnecting } = useWallet()
+  const {
+    address,
+    balanceEth,
+    isWrongNetwork,
+    connect,
+    switchNetwork,
+    disconnect,
+    copyAddress,
+    copied,
+    isConnecting,
+  } = useWallet()
   const { owner } = useMarketplaceConfig()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const isOwner = Boolean(
     address && owner && address.toLowerCase() === owner.toLowerCase()
   )
-  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
 
   const navLinks = [
     { to: '/',      label: 'Thị trường' },
@@ -63,21 +73,21 @@ export default function Navbar() {
               {/* Số dư ETH */}
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-[var(--panel)] border border-[var(--line)] rounded text-xs">
                 <span className="text-[var(--muted)]">Số dư:</span>
-                <span className="tabular font-mono text-[var(--text)] font-medium">{balanceEth} ETH</span>
+                <span className="tabular font-mono text-[var(--text)] font-medium">{balanceEth ?? '—'} ETH</span>
               </div>
 
-              {/* Chip Mạng Sepolia */}
-              {isWrongChain ? (
+              {/* Chip Mạng */}
+              {isWrongNetwork ? (
                 <button
-                  onClick={switchChain}
+                  onClick={() => switchNetwork()}
                   className="px-2.5 py-1 bg-[rgba(245,194,107,0.15)] text-[var(--warn)] border border-[rgba(245,194,107,0.3)] rounded text-xs font-medium hover:bg-[rgba(245,194,107,0.25)] transition-colors"
                 >
-                  Sai mạng — Đổi sang Sepolia
+                  Sai mạng — Chuyển mạng ({ACTIVE_NETWORK.name})
                 </button>
               ) : (
                 <div className="hidden lg:flex items-center gap-1.5 px-2 py-1 bg-[var(--panel)] border border-[var(--line)] rounded text-xs text-[var(--muted)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--up)]" />
-                  <span>Sepolia</span>
+                  <span>{ACTIVE_NETWORK.name}</span>
                 </div>
               )}
 
@@ -149,7 +159,7 @@ export default function Navbar() {
           {address && (
             <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between text-xs text-[var(--muted)] px-3">
               <span>Số dư:</span>
-              <span className="tabular font-mono text-[var(--text)]">{balanceEth} ETH</span>
+              <span className="tabular font-mono text-[var(--text)]">{balanceEth ?? '—'} ETH</span>
             </div>
           )}
         </div>

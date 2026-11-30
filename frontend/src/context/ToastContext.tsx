@@ -1,8 +1,8 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
-import { ExternalLink, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
-import { txLink } from '../config'
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
+import { ExternalLink, X, CheckCircle2, AlertCircle, Loader2, Info } from 'lucide-react'
+import { ACTIVE_NETWORK, txLink } from '../chain/networks'
 
-export type ToastType = 'signing' | 'pending' | 'success' | 'error'
+export type ToastType = 'signing' | 'pending' | 'success' | 'error' | 'neutral'
 
 export interface ToastItem {
   id: string
@@ -30,53 +30,86 @@ export function useToast() {
   return ctx
 }
 
+function shortTxHash(hash: string): string {
+  if (hash.length <= 18) return hash
+  return `${hash.slice(0, 10)}…${hash.slice(-6)}`
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [celebrationLot, setCelebrationLot] = useState<string | null>(null)
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
-  const removeToast = useCallback((id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id))
+  const clearTimer = useCallback((id: string) => {
+    const timer = timersRef.current.get(id)
+    if (timer) {
+      clearTimeout(timer)
+      timersRef.current.delete(id)
+    }
   }, [])
 
-  const showToast = useCallback((type: ToastType, title: string, message?: string, hash?: string) => {
-    const id = `${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
-    const item: ToastItem = { id, type, title, message, hash, timestamp: Date.now() }
-    setToasts(prev => [...prev.slice(-4), item])
+  const removeToast = useCallback(
+    (id: string) => {
+      clearTimer(id)
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+    },
+    [clearTimer],
+  )
 
-    if (type === 'success' || type === 'error') {
-      setTimeout(() => {
-        removeToast(id)
-      }, 8000)
-    }
-
-    return id
-  }, [removeToast])
-
-  const updateToast = useCallback((id: string, type: ToastType, title: string, message?: string, hash?: string) => {
-    setToasts(prev => prev.map(t => {
-      if (t.id === id) {
-        return { ...t, type, title, message, hash }
+  const scheduleAutoRemove = useCallback(
+    (id: string, type: ToastType) => {
+      clearTimer(id)
+      if (type === 'success' || type === 'error' || type === 'neutral') {
+        const delay = type === 'neutral' ? 6000 : 8000
+        const timer = setTimeout(() => {
+          removeToast(id)
+        }, delay)
+        timersRef.current.set(id, timer)
       }
-      return t
-    }))
+    },
+    [clearTimer, removeToast],
+  )
 
-    if (type === 'success' || type === 'error') {
-      setTimeout(() => {
-        removeToast(id)
-      }, 8000)
-    }
-  }, [removeToast])
+  const showToast = useCallback(
+    (type: ToastType, title: string, message?: string, hash?: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
+      const item: ToastItem = { id, type, title, message, hash, timestamp: Date.now() }
+      setToasts((prev) => [...prev.slice(-4), item])
+      scheduleAutoRemove(id, type)
+      return id
+    },
+    [scheduleAutoRemove],
+  )
+
+  const updateToast = useCallback(
+    (id: string, type: ToastType, title: string, message?: string, hash?: string) => {
+      setToasts((prev) =>
+        prev.map((t) => {
+          if (t.id === id) {
+            return { ...t, type, title, message, hash: hash ?? t.hash }
+          }
+          return t
+        }),
+      )
+      scheduleAutoRemove(id, type)
+    },
+    [scheduleAutoRemove],
+  )
 
   return (
-    <ToastContext.Provider value={{ toasts, showToast, updateToast, removeToast, celebrationLot, setCelebrationLot }}>
+    <ToastContext.Provider
+      value={{ toasts, showToast, updateToast, removeToast, celebrationLot, setCelebrationLot }}
+    >
       {children}
-      
+
       {/* Toast Container Toàn Cục */}
       <div
         aria-live="polite"
         className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
       >
-        {toasts.map(toast => {
+        {toasts.map((toast) => {
+          const explorerHref = toast.hash ? txLink(toast.hash) : null
+
           return (
             <div
               key={toast.id}
@@ -84,10 +117,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  {toast.type === 'signing' && <Loader2 size={15} className="animate-spin text-[var(--accent)]" />}
-                  {toast.type === 'pending' && <Loader2 size={15} className="animate-spin text-[var(--muted)]" />}
-                  {toast.type === 'success' && <CheckCircle2 size={15} className="text-[var(--up)]" />}
-                  {toast.type === 'error' && <AlertCircle size={15} className="text-[var(--down)]" />}
+                  {toast.type === 'signing' && (
+                    <Loader2 size={15} className="animate-spin text-[var(--accent)]" />
+                  )}
+                  {toast.type === 'pending' && (
+                    <Loader2 size={15} className="animate-spin text-[var(--muted)]" />
+                  )}
+                  {toast.type === 'success' && (
+                    <CheckCircle2 size={15} className="text-[var(--up)]" />
+                  )}
+                  {toast.type === 'error' && (
+                    <AlertCircle size={15} className="text-[var(--down)]" />
+                  )}
+                  {toast.type === 'neutral' && (
+                    <Info size={15} className="text-[var(--muted)]" />
+                  )}
                   <span className="font-medium text-xs text-[var(--text)]">{toast.title}</span>
                 </div>
                 <button
@@ -107,14 +151,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
               {toast.hash && (
                 <div className="pl-5 pt-0.5">
-                  <a
-                    href={txLink(toast.hash)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)] hover:underline"
-                  >
-                    Xem trên Etherscan <ExternalLink size={10} />
-                  </a>
+                  {explorerHref ? (
+                    <a
+                      href={explorerHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)] hover:underline"
+                    >
+                      Xem trên Etherscan ({shortTxHash(toast.hash)}) <ExternalLink size={10} />
+                    </a>
+                  ) : (
+                    <span
+                      title={toast.hash}
+                      className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--muted)]"
+                    >
+                      Tx: {shortTxHash(toast.hash)}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -136,7 +189,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 Bạn đã sở hữu {celebrationLot}
               </h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Tác phẩm đã được chuyển thành công vào ví của bạn. Quyền sở hữu được cập nhật vĩnh viễn trên sổ cái Sepolia.
+                Tác phẩm đã được chuyển thành công vào ví của bạn. Quyền sở hữu được cập nhật vĩnh viễn trên sổ cái {ACTIVE_NETWORK.name}.
               </p>
             </div>
 

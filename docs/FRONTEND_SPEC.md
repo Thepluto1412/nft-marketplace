@@ -186,7 +186,7 @@ Giữ tương thích: `#/mine` chuyển hướng sang `#/portfolio`.
 ### 6.2 Chi tiết `#/item/:tokenId`
 
 Hai cột: trái tranh lớn (sticky); phải:
-1. Breadcrumb "Bàn giao dịch / Lot 003". Tiêu đề tên tác phẩm (Fraunces được phép ở đây và wordmark, nơi khác không).
+1. Breadcrumb "Bàn giao dịch / Lot 003". Tiêu đề tên tác phẩm (Be Vietnam Pro 700, cỡ 28–40).
 2. Hàng thông tin: Chủ sở hữu (AddressTag + link explorer) · Token ID (mono, nút copy) · Contract (rút gọn, copy).
 3. **Bảng hành động** (§7.3), có tách phí như inspector.
 4. Thuộc tính (attributes) dạng lưới chip.
@@ -277,7 +277,7 @@ Sơ đồ kiến trúc (React ↔ MetaMask ↔ Marketplace/MyNFT; đường đ�
 ## 8. Hệ thống thị giác
 
 - **Màu**: đúng token trong MASTER.md (`--bg #0D0F12`, `--panel #14181D`, `--raised #1C2127`, `--line #272E36`, `--text #ECEFF4`, `--muted #94A0B0`, `--accent #6E8BFF`, `--accent-hover #8AA2FF`, `--on-accent #0B1022`, `--up #52D6A0`, `--down #FF7B7B`, `--warn #F5C26B`). Thêm `--accent-soft: rgb(110 139 255 / .12)` cho nền dòng chọn/chip; `--overlay: rgb(5 6 8 / .72)` cho backdrop.
-- **Chữ**: Instrument Sans (UI), JetBrains Mono + `tabular-nums` (số/định danh), Fraunces (chỉ wordmark + tiêu đề trang chi tiết). Thang: 12 / 13 (bảng) / 14 (thân) / 16 / 20 / 28 / 40.
+- **Chữ** (sửa 01/12/2026): **Be Vietnam Pro** cho toàn bộ UI và tiêu đề (400/500/600/700), JetBrains Mono + `tabular-nums` cho số/định danh. **Bỏ Instrument Sans và Fraunces**: Instrument Sans không có subset tiếng Việt (trình duyệt mượn font hệ thống cho từng chữ có dấu), Fraunces dựng sai dấu chồng (thấy "số ́ 04", "điề ̀u" khi kiểm thử). Tiêu đề trang chi tiết và wordmark dùng Be Vietnam Pro 600–700 với letter-spacing âm nhẹ (-0.01em). Thang: 12 / 13 (bảng) / 14 (thân) / 16 / 20 / 28 / 40.
 - **Lưới**: 4px. Padding ô bảng 10×12. Chiều cao dòng bảng 52px (có thumb). Bo góc: 6px (input, chip, nút), 10px (panel, dialog).
 - **Độ sâu**: phẳng, phân lớp bằng nền + viền 1px. Bóng chỉ cho lớp nổi (dialog, drawer, toast, menu): `0 12px 32px rgb(0 0 0 / .45)`.
 - **Icon**: lucide-react, 16px trong bảng/nút, 20px tiêu đề, stroke 1.75.

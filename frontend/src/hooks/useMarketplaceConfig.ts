@@ -4,21 +4,25 @@ import { dataSource } from '../data'
 import { formatFeePercent } from '../lib/fee'
 
 export interface MarketplaceConfigState {
-  owner: string
+  owner: string | null
   feeBps: bigint | null
   feePercent: string
-  paused: boolean
+  paused: boolean | null
   accumulatedFeesWei: bigint | null
+  accumulatedFees: bigint | null
   error: string | null
 }
 
+export type MarketConfigState = MarketplaceConfigState
+
 export function useMarketplaceConfig() {
   const [config, setConfig] = useState<MarketplaceConfigState>({
-    owner: '',
+    owner: null,
     feeBps: null,
     feePercent: '—',
-    paused: false,
+    paused: null,
     accumulatedFeesWei: null,
+    accumulatedFees: null,
     error: null,
   })
   const [loading, setLoading] = useState(true)
@@ -36,15 +40,17 @@ export function useMarketplaceConfig() {
         feePercent: formatFeePercent(stats.feeBps),
         paused: stats.paused,
         accumulatedFeesWei: stats.accumulatedFeesWei,
+        accumulatedFees: stats.accumulatedFeesWei,
         error: null,
       })
     } catch (err) {
       setConfig({
-        owner: '',
+        owner: null,
         feeBps: null,
         feePercent: '—',
-        paused: false,
+        paused: null,
         accumulatedFeesWei: null,
+        accumulatedFees: null,
         error: decodeErrorText(err),
       })
     } finally {
@@ -53,12 +59,14 @@ export function useMarketplaceConfig() {
   }, [])
 
   useEffect(() => {
-    refresh(false)
+    void refresh(false)
     const unsubscribe = dataSource.subscribe(() => {
-      refresh(false)
+      void refresh(false)
     })
     return unsubscribe
   }, [refresh])
 
   return { ...config, loading, refresh }
 }
+
+export const useMarketConfig = useMarketplaceConfig

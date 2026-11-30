@@ -23,6 +23,7 @@ import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useTx } from '../hooks/useTx'
+import TxStatusBanner from '../components/TxStatusBanner'
 
 type Filter = 'all' | 'listed' | 'unlisted' | 'mine'
 type SortColumn = 'tokenId' | 'price' | 'lastSold' | 'priceChange'
@@ -64,10 +65,10 @@ function formatActivitySummary(evt: ActivityEvent): string {
 
 export default function Explore() {
   const navigate = useNavigate()
-  const { address, signer, chainId, connect, switchChain } = useWallet()
+  const { address, signer, balanceWei, isWrongNetwork, connect, switchNetwork } = useWallet()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
   const { setCelebrationLot } = useToast()
-  const { run, isBusy } = useTx()
+  const { run, state: txState, isBusy } = useTx()
 
   const [tokens, setTokens] = useState<NftItem[]>([])
   const [stats, setStats] = useState<MarketStats | null>(null)
@@ -260,28 +261,32 @@ export default function Explore() {
   // 6. Xử lý Mua nhanh trực tiếp từ bảng
   const handleQuickBuy = async (targetToken: NftItem) => {
     if (!signer || !address) {
-      connect()
+      await connect()
       return
     }
-    if (chainId !== ACTIVE_NETWORK.chainId) {
-      switchChain()
+    if (isWrongNetwork) {
+      await switchNetwork()
       return
     }
-    if (paused || targetToken.listing?.status !== 'active') return
+    if (paused || !targetToken.listing || targetToken.listing.status !== 'active') return
+    if (balanceWei !== null && balanceWei < targetToken.listing.priceWei) return
 
     const mkt = getWriteMarketContract(signer)
     await run(
-      async () =>
-        mkt.buyItem(getMyNftAddress(), targetToken.tokenId, {
-          value: targetToken.listing!.priceWei,
-        }),
+      {
+        contract: mkt,
+        method: 'buyItem',
+        args: [getMyNftAddress(), targetToken.tokenId],
+        overrides: { value: targetToken.listing.priceWei },
+      },
       {
         signingTitle: `Mua ${targetToken.lot}`,
+        pendingTitle: `Đang mua ${targetToken.lot}…`,
         successTitle: `Đã mua ${targetToken.lot}`,
-        onSuccess: async () => {
+        invalidateTokenId: targetToken.tokenId,
+        onConfirmed: () => {
           setCelebrationLot(targetToken.lot)
-          await dataSource.invalidateToken(targetToken.tokenId)
-          loadData(true)
+          void loadData(true)
         },
       },
     )
@@ -296,7 +301,6 @@ export default function Explore() {
     }
   }
 
-  const isWrongChain = Boolean(address && chainId !== ACTIVE_NETWORK.chainId)
   const selectedFeeSplit =
     selectedToken?.listing && feeBps !== null
       ? splitFee(selectedToken.listing.priceWei, feeBps)
@@ -682,13 +686,33 @@ export default function Explore() {
                           <td className="py-2.5 px-3 pr-4 text-right">
                             <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                               {isActive && !isSelf ? (
-                                <button
-                                  onClick={() => handleQuickBuy(token)}
-                                  disabled={isBusy}
-                                  className="btn-primary text-xs py-1 px-3 min-h-[32px]"
-                                >
-                                  Mua
-                                </button>
+                                isWrongNetwork ? (
+                                  <button
+                                    onClick={() => switchNetwork()}
+                                    className="btn-secondary text-xs py-1 px-2.5 min-h-[32px] text-[var(--warn)] border-[rgba(245,194,107,0.35)]"
+                                  >
+                                    Chuyển mạng
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => handleQuickBuy(token)}
+                                    disabled={
+                                      isBusy ||
+                                      Boolean(paused) ||
+                                      Boolean(balanceWei !== null && token.listing && balanceWei < token.listing.priceWei)
+                                    }
+                                    title={
+                                      paused
+                                        ? 'Sàn đang tạm dừng — không thể mua'
+                                        : balanceWei !== null && token.listing && balanceWei < token.listing.priceWei
+                                        ? 'Số dư không đủ'
+                                        : undefined
+                                    }
+                                    className="btn-primary text-xs py-1 px-3 min-h-[32px]"
+                                  >
+                                    Mua
+                                  </button>
+                                )
                               ) : (
                                 <Link
                                   to={`/nft/${token.tokenId}`}
@@ -795,13 +819,13 @@ export default function Explore() {
                     <Wallet size={15} />
                     <span>Kết nối ví để mua</span>
                   </button>
-                ) : isWrongChain ? (
-                  <button onClick={switchChain} className="btn-primary w-full py-2.5 bg-[var(--warn)] text-black">
-                    <span>Chuyển sang {ACTIVE_NETWORK.name}</span>
+                ) : isWrongNetwork ? (
+                  <button onClick={() => switchNetwork()} className="btn-primary w-full py-2.5 bg-[var(--warn)] text-black">
+                    <span>Chuyển mạng ({ACTIVE_NETWORK.name})</span>
                   </button>
                 ) : paused ? (
                   <button disabled className="btn-primary w-full py-2.5 opacity-50 cursor-not-allowed">
-                    <span>Sàn đang tạm dừng bảo trì</span>
+                    <span>Sàn đang tạm dừng — không thể mua</span>
                   </button>
                 ) : selectedToken.owner.toLowerCase() === address.toLowerCase() ? (
                   <Link
@@ -822,6 +846,10 @@ export default function Explore() {
                         : 'Người bán đã thu hồi quyền duyệt'}
                     </span>
                   </button>
+                ) : balanceWei !== null && balanceWei < selectedToken.listing.priceWei ? (
+                  <button disabled className="btn-primary w-full py-2.5 opacity-50 cursor-not-allowed">
+                    <span>Số dư không đủ</span>
+                  </button>
                 ) : (
                   <button
                     onClick={() => handleQuickBuy(selectedToken)}
@@ -831,13 +859,21 @@ export default function Explore() {
                     {isBusy ? (
                       <>
                         <Loader2 size={16} className="animate-spin" />
-                        <span>Đang xử lý giao dịch...</span>
+                        <span>
+                          {txState.status === 'preflight'
+                            ? 'Đang kiểm tra…'
+                            : txState.status === 'awaiting_signature'
+                            ? 'Chờ ký trong ví…'
+                            : 'Đang xác nhận…'}
+                        </span>
                       </>
                     ) : (
                       <span>Mua ngay · {formatEth(selectedToken.listing.priceWei)} ETH</span>
                     )}
                   </button>
                 )}
+
+                <TxStatusBanner state={txState} />
 
                 {/* Liên kết xem chi tiết đầy đủ */}
                 <Link

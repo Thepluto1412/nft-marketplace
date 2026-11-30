@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, ShoppingCart, RefreshCw, X, AlertCircle, Trend
 import { formatEther } from 'ethers'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
+import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { dataSource, type ActivityEvent, type NftItem } from '../data'
 import { getMarketAddress, getMyNftAddress, getWriteMarketContract } from '../chain/contracts'
@@ -13,6 +14,7 @@ import { getReadProvider } from '../chain/provider'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
 import GenerativeArt from '../components/GenerativeArt'
+import TxStatusBanner from '../components/TxStatusBanner'
 
 type DetailTab = 'history' | 'activity' | 'contract'
 
@@ -38,8 +40,9 @@ export default function NftDetail() {
   const { id } = useParams<{ id: string }>()
   const tokenId = Number(id)
 
-  const { signer, address, chainId } = useWallet()
-  const { showToast, updateToast, setCelebrationLot } = useToast()
+  const { signer, address, balanceWei, isWrongNetwork, connect, switchNetwork } = useWallet()
+  const { setCelebrationLot } = useToast()
+  const { run: runBuyTx, state: buyTxState, isBusy: isBuying, reset: resetBuyTx } = useTx()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
 
   const [token, setToken] = useState<NftItem | null>(null)
@@ -56,7 +59,6 @@ export default function NftDetail() {
   const [buyModalOpen, setBuyModalOpen] = useState(false)
   const [estimatedGasEth, setEstimatedGasEth] = useState<string>('—')
   const [estimatingGas, setEstimatingGas] = useState(false)
-  const [isBuying, setIsBuying] = useState(false)
 
   const lotText = isNaN(tokenId) ? '' : formatLot(tokenId)
 
@@ -111,7 +113,8 @@ export default function NftDetail() {
 
   // Chuẩn bị modal mua: ước tính gas thực tế (không có giá trị giả mặc định)
   const openBuyModal = async () => {
-    if (!token?.listing || !signer) return
+    if (!token?.listing || !signer || isWrongNetwork || paused) return
+    resetBuyTx()
     setBuyModalOpen(true)
     setEstimatingGas(true)
     setEstimatedGasEth('—')
@@ -135,30 +138,30 @@ export default function NftDetail() {
   }
 
   const handleConfirmBuy = async () => {
-    if (!signer || !token?.listing) return
-    setIsBuying(true)
-    const toastId = showToast('signing', `Đang chuẩn bị mua ${lotText}`, 'Vui lòng xác nhận giao dịch trên ví MetaMask.')
+    if (!signer || !token?.listing || isWrongNetwork || paused) return
+    if (balanceWei !== null && balanceWei < token.listing.priceWei) return
 
-    try {
-      const mkt = getWriteMarketContract(signer)
-      const tx = await mkt.buyItem(getMyNftAddress(), BigInt(tokenId), {
-        value: token.listing.priceWei,
-      })
-
-      updateToast(toastId, 'pending', `Giao dịch mua ${lotText} đang xử lý`, `Chờ xác nhận trên ${ACTIVE_NETWORK.name}...`, tx.hash)
-
-      const receipt = await tx.wait()
-      updateToast(toastId, 'success', `Mua ${lotText} thành công!`, 'Quyền sở hữu đã được chuyển vào ví của bạn.', receipt.hash)
-
-      setBuyModalOpen(false)
-      setCelebrationLot(lotText)
-      await dataSource.invalidateToken(tokenId)
-      load()
-    } catch (err: unknown) {
-      updateToast(toastId, 'error', 'Giao dịch mua thất bại', decodeErrorText(err))
-    } finally {
-      setIsBuying(false)
-    }
+    const mkt = getWriteMarketContract(signer)
+    await runBuyTx(
+      {
+        contract: mkt,
+        method: 'buyItem',
+        args: [getMyNftAddress(), BigInt(tokenId)],
+        overrides: { value: token.listing.priceWei },
+      },
+      {
+        signingTitle: `Đang chuẩn bị mua ${lotText}`,
+        pendingTitle: `Giao dịch mua ${lotText} đang xử lý`,
+        successTitle: `Mua ${lotText} thành công!`,
+        successMessage: 'Quyền sở hữu đã được chuyển vào ví của bạn.',
+        invalidateTokenId: tokenId,
+        onConfirmed: () => {
+          setBuyModalOpen(false)
+          setCelebrationLot(lotText)
+          void load()
+        },
+      },
+    )
   }
 
   // Phân chia phí sàn bằng BigInt
@@ -170,7 +173,12 @@ export default function NftDetail() {
   const isOwner = Boolean(address && token?.owner && address.toLowerCase() === token.owner.toLowerCase())
   const isSeller = Boolean(address && token?.listing?.seller && address.toLowerCase() === token.listing.seller.toLowerCase())
   const isListingActive = token?.listing?.status === 'active'
-  const canBuy = Boolean(isListingActive && !isOwner && !isSeller && !paused && chainId === ACTIVE_NETWORK.chainId)
+  const hasInsufficientBalance = Boolean(
+    balanceWei !== null && token?.listing && balanceWei < token.listing.priceWei,
+  )
+  const canBuy = Boolean(
+    isListingActive && !isOwner && !isSeller && !paused && !isWrongNetwork && !hasInsufficientBalance,
+  )
 
   if (loading) {
     return (
@@ -363,18 +371,20 @@ export default function NftDetail() {
                       ? 'Niêm yết này không còn hợp lệ vì NFT đã rời ví người bán (StaleListing).'
                       : 'Người bán đã thu hồi quyền chuyển NFT của sàn, không thể mua.'}
                   </p>
-                ) : canBuy ? (
+                ) : !address ? (
                   <button
-                    onClick={openBuyModal}
+                    onClick={connect}
                     className="btn-primary w-full text-xs font-sans h-11"
                   >
-                    <ShoppingCart size={15} />
-                    <span>Mua tác phẩm ngay</span>
+                    Kết nối ví để mua
                   </button>
-                ) : !address ? (
-                  <p className="text-xs text-[var(--muted)] text-center py-2">
-                    Vui lòng kết nối ví để mua tác phẩm này.
-                  </p>
+                ) : isWrongNetwork ? (
+                  <button
+                    onClick={() => switchNetwork()}
+                    className="btn-primary w-full text-xs font-sans h-11 bg-[var(--warn)] text-black"
+                  >
+                    Chuyển mạng ({ACTIVE_NETWORK.name})
+                  </button>
                 ) : isSeller || isOwner ? (
                   <Link
                     to="/mine"
@@ -383,9 +393,27 @@ export default function NftDetail() {
                     Bạn đang sở hữu tác phẩm này (Mở trang quản lý)
                   </Link>
                 ) : paused ? (
-                  <p className="text-xs text-[var(--warn)] text-center py-2 font-medium">
-                    Sàn giao dịch đang tạm dừng. Không thể thực hiện mua vào thời điểm này.
-                  </p>
+                  <button
+                    disabled
+                    className="btn-primary w-full text-xs font-sans h-11 opacity-50 cursor-not-allowed"
+                  >
+                    Sàn đang tạm dừng — không thể mua
+                  </button>
+                ) : hasInsufficientBalance ? (
+                  <button
+                    disabled
+                    className="btn-primary w-full text-xs font-sans h-11 opacity-50 cursor-not-allowed"
+                  >
+                    Số dư không đủ
+                  </button>
+                ) : canBuy ? (
+                  <button
+                    onClick={openBuyModal}
+                    className="btn-primary w-full text-xs font-sans h-11"
+                  >
+                    <ShoppingCart size={15} />
+                    <span>Mua tác phẩm ngay</span>
+                  </button>
                 ) : null}
               </>
             ) : (
@@ -638,8 +666,14 @@ export default function NftDetail() {
                 <h3 className="font-sans font-semibold text-lg text-[var(--text)]">Xác nhận mua tác phẩm</h3>
               </div>
               <button
-                onClick={() => setBuyModalOpen(false)}
-                className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1"
+                onClick={() => {
+                  if (!isBuying) {
+                    resetBuyTx()
+                    setBuyModalOpen(false)
+                  }
+                }}
+                disabled={isBuying}
+                className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1 disabled:opacity-40"
               >
                 <X size={16} />
               </button>
@@ -676,19 +710,33 @@ export default function NftDetail() {
               </div>
             </div>
 
+            <TxStatusBanner state={buyTxState} />
+
             <div className="pt-3 border-t border-[var(--line)] flex gap-2">
               <button
-                onClick={() => setBuyModalOpen(false)}
+                onClick={() => {
+                  if (!isBuying) {
+                    resetBuyTx()
+                    setBuyModalOpen(false)
+                  }
+                }}
+                disabled={isBuying}
                 className="btn-secondary flex-1 text-xs"
               >
                 Hủy bỏ
               </button>
               <button
                 onClick={handleConfirmBuy}
-                disabled={isBuying}
+                disabled={isBuying || paused || isWrongNetwork || hasInsufficientBalance}
                 className="btn-primary flex-1 text-xs"
               >
-                {isBuying ? 'Đang thực hiện...' : 'Xác nhận thanh toán'}
+                {isBuying
+                  ? buyTxState.status === 'preflight'
+                    ? 'Đang kiểm tra…'
+                    : buyTxState.status === 'awaiting_signature'
+                    ? 'Chờ ký ví…'
+                    : 'Đang xác nhận…'
+                  : 'Xác nhận thanh toán'}
               </button>
             </div>
           </div>

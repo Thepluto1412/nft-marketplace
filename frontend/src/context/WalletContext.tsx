@@ -1,122 +1,214 @@
 import {
-  createContext, useContext, useEffect, useState, useCallback,
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
   type ReactNode,
 } from 'react'
-import { BrowserProvider, type JsonRpcSigner, formatEther } from 'ethers'
-import { CHAIN_ID, CHAIN_NAME } from '../config'
+import { BrowserProvider, type JsonRpcSigner } from 'ethers'
+import { ACTIVE_NETWORK, NETWORKS, type NetworkConfig } from '../chain/networks'
+import { getInjectedEthereum } from '../chain/provider'
+import { decodeError, decodeErrorText } from '../chain/errors'
+import { formatEth } from '../lib/format'
 
 interface WalletState {
-  provider:     BrowserProvider | null
-  signer:       JsonRpcSigner   | null
-  address:      string | null
-  balanceEth:   string | null
-  chainId:      number | null
+  provider: BrowserProvider | null
+  signer: JsonRpcSigner | null
+  address: string | null
+  balanceWei: bigint | null
+  balanceEth: string | null
+  chainId: number | null
+  isWrongNetwork: boolean
   isConnecting: boolean
-  error:        string | null
-  connect:      () => Promise<void>
-  switchChain:  () => Promise<void>
-  disconnect:   () => void
-  copyAddress:  () => void
-  copied:       boolean
+  error: string | null
+  connect: () => Promise<void>
+  switchNetwork: (target?: NetworkConfig) => Promise<void>
+  switchChain: () => Promise<void>
+  disconnect: () => void
+  copyAddress: () => void
+  copied: boolean
 }
 
 const WalletCtx = createContext<WalletState>({} as WalletState)
 export const useWallet = () => useContext(WalletCtx)
 
-type EthWindow = Window & {
-  ethereum?: {
-    request: (args: { method: string; params?: unknown[] }) => Promise<unknown>
-    on:      (event: string, cb: (...args: unknown[]) => void) => void
-    removeListener: (event: string, cb: (...args: unknown[]) => void) => void
-  }
-}
-
-function getEth() {
-  return (window as EthWindow).ethereum
+function getRpcErrorCode(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined
+  const e = err as Record<string, unknown>
+  if (typeof e.code === 'number') return e.code
+  const data = e.data as Record<string, unknown> | undefined
+  const orig = data?.originalError as Record<string, unknown> | undefined
+  if (typeof orig?.code === 'number') return orig.code
+  const infoErr = (e.info as Record<string, unknown> | undefined)?.error as
+    | Record<string, unknown>
+    | undefined
+  if (typeof infoErr?.code === 'number') return infoErr.code
+  return undefined
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [provider,     setProvider]     = useState<BrowserProvider | null>(null)
-  const [signer,       setSigner]       = useState<JsonRpcSigner   | null>(null)
-  const [address,      setAddress]      = useState<string | null>(null)
-  const [balanceEth,   setBalanceEth]   = useState<string | null>(null)
-  const [chainId,      setChainId]      = useState<number | null>(null)
+  const [provider, setProvider] = useState<BrowserProvider | null>(null)
+  const [signer, setSigner] = useState<JsonRpcSigner | null>(null)
+  const [address, setAddress] = useState<string | null>(null)
+  const [balanceWei, setBalanceWei] = useState<bigint | null>(null)
+  const [balanceEth, setBalanceEth] = useState<string | null>(null)
+  const [chainId, setChainId] = useState<number | null>(null)
   const [isConnecting, setIsConnecting] = useState(false)
-  const [error,        setError]        = useState<string | null>(null)
-  const [copied,       setCopied]       = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
 
-  // Cập nhật số dư ETH của ví hiện tại
-  const updateBalance = useCallback(async (bp: BrowserProvider, addr: string) => {
+  const syncSeqRef = useRef(0)
+
+  const disconnect = useCallback(() => {
+    syncSeqRef.current += 1
+    setProvider(null)
+    setSigner(null)
+    setAddress(null)
+    setBalanceWei(null)
+    setBalanceEth(null)
+    setChainId(null)
+  }, [])
+
+  const updateBalance = useCallback(async (bp: BrowserProvider, addr: string, seq: number) => {
     try {
       const bal = await bp.getBalance(addr)
-      const formatted = formatEther(bal)
-      // Cắt gọn tối đa 4 chữ số thập phân
-      const parts = formatted.split('.')
-      const display = parts[1] ? `${parts[0]}.${parts[1].slice(0, 4)}` : parts[0]
-      setBalanceEth(display)
+      if (syncSeqRef.current !== seq) return
+      setBalanceWei(bal)
+      setBalanceEth(formatEth(bal, 4))
     } catch {
+      if (syncSeqRef.current !== seq) return
+      setBalanceWei(null)
       setBalanceEth(null)
     }
   }, [])
 
+  /**
+   * Tạo mới BrowserProvider + signer từ ví trình duyệt và đồng bộ trạng thái tài khoản/mạng.
+   */
+  const syncWallet = useCallback(
+    async (requestAccounts: boolean) => {
+      const eth = getInjectedEthereum()
+      if (!eth) {
+        if (requestAccounts) {
+          setError('Chưa phát hiện ví MetaMask trong trình duyệt.')
+        }
+        return
+      }
+
+      const seq = ++syncSeqRef.current
+
+      try {
+        const accounts = (await eth.request({
+          method: requestAccounts ? 'eth_requestAccounts' : 'eth_accounts',
+        })) as string[]
+
+        if (syncSeqRef.current !== seq) return
+
+        if (!accounts || accounts.length === 0) {
+          disconnect()
+          return
+        }
+
+        const bp = new BrowserProvider(eth)
+        const [sg, net] = await Promise.all([bp.getSigner(), bp.getNetwork()])
+        const addr = await sg.getAddress()
+
+        if (syncSeqRef.current !== seq) return
+
+        const cid = Number(net.chainId)
+        setProvider(bp)
+        setSigner(sg)
+        setAddress(addr)
+        setChainId(cid)
+        setError(null)
+
+        await updateBalance(bp, addr, seq)
+      } catch (err) {
+        if (syncSeqRef.current !== seq) return
+        if (!requestAccounts) return
+        const decoded = decodeError(err)
+        if (decoded.isRejected) {
+          setError(null)
+        } else {
+          setError(decodeErrorText(err))
+        }
+      }
+    },
+    [disconnect, updateBalance],
+  )
+
   const connect = useCallback(async () => {
     setError(null)
-    const eth = getEth()
-    if (!eth) { setError('no-metamask'); return }
     setIsConnecting(true)
     try {
-      const bp = new BrowserProvider(eth)
-      await bp.send('eth_requestAccounts', [])
-      const sg  = await bp.getSigner()
-      const net = await bp.getNetwork()
-      const addr = await sg.getAddress()
-      const cid = Number(net.chainId)
-
-      setProvider(bp)
-      setSigner(sg)
-      setAddress(addr)
-      setChainId(cid)
-
-      await updateBalance(bp, addr)
-    } catch (e) {
-      const msg = (e as { message?: string }).message ?? String(e)
-      setError(msg.toLowerCase().includes('reject') || msg.includes('4001') ? 'rejected' : msg)
+      await syncWallet(true)
     } finally {
       setIsConnecting(false)
     }
-  }, [updateBalance])
+  }, [syncWallet])
 
-  const switchChain = useCallback(async () => {
-    const eth = getEth()
-    if (!eth) return
-    try {
-      await eth.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }],
-      })
-    } catch (e) {
-      if ((e as { code?: number }).code === 4902) {
-        await eth.request({
-          method: 'wallet_addEthereumChain',
-          params: [{
-            chainId: `0x${CHAIN_ID.toString(16)}`,
-            chainName: CHAIN_NAME,
-            rpcUrls: ['https://ethereum-sepolia-rpc.publicnode.com'],
-            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-            blockExplorerUrls: ['https://sepolia.etherscan.io'],
-          }],
-        })
+  const switchNetwork = useCallback(
+    async (target: NetworkConfig = ACTIVE_NETWORK) => {
+      const eth = getInjectedEthereum()
+      if (!eth) {
+        setError('Chưa phát hiện ví MetaMask trong trình duyệt.')
+        return
       }
-    }
-  }, [])
 
-  const disconnect = useCallback(() => {
-    setProvider(null)
-    setSigner(null)
-    setAddress(null)
-    setBalanceEth(null)
-    setChainId(null)
-  }, [])
+      const targetNet = NETWORKS[target.key] ?? target
+      const hexChainId = `0x${targetNet.chainId.toString(16)}`
+      setError(null)
+
+      try {
+        await eth.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: hexChainId }],
+        })
+      } catch (err) {
+        if (getRpcErrorCode(err) === 4902) {
+          const addParams: {
+            chainId: string
+            chainName: string
+            rpcUrls: string[]
+            nativeCurrency: { name: string; symbol: string; decimals: number }
+            blockExplorerUrls?: string[]
+          } = {
+            chainId: hexChainId,
+            chainName: targetNet.name,
+            rpcUrls: [targetNet.rpcUrl],
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+          }
+          if (targetNet.explorer) {
+            addParams.blockExplorerUrls = [targetNet.explorer]
+          }
+
+          try {
+            await eth.request({
+              method: 'wallet_addEthereumChain',
+              params: [addParams],
+            })
+          } catch (addErr) {
+            const decodedAdd = decodeError(addErr)
+            if (!decodedAdd.isRejected) {
+              setError(decodeErrorText(addErr))
+            }
+            return
+          }
+        } else {
+          const decoded = decodeError(err)
+          if (!decoded.isRejected) {
+            setError(decodeErrorText(err))
+          }
+          return
+        }
+      }
+
+      await syncWallet(false)
+    },
+    [syncWallet],
+  )
 
   const copyAddress = useCallback(() => {
     if (!address) return
@@ -125,26 +217,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setCopied(false), 2000)
   }, [address])
 
-  // Lắng nghe sự kiện đổi tài khoản và đổi mạng từ MetaMask
+  // Lắng nghe sự kiện đổi tài khoản và đổi mạng từ MetaMask -> tạo lại BrowserProvider + signer
   useEffect(() => {
-    const eth = getEth()
+    const eth = getInjectedEthereum()
     if (!eth) return
 
     const onAccounts = (accounts: unknown) => {
       const list = accounts as string[]
-      if (list.length === 0) {
+      if (!list || list.length === 0) {
         disconnect()
       } else {
-        connect()
+        void syncWallet(false)
       }
     }
 
-    const onChain = (id: unknown) => {
-      const newChainId = parseInt(id as string, 16)
-      setChainId(newChainId)
-      if (address && provider) {
-        updateBalance(provider, address)
-      }
+    const onChain = () => {
+      void syncWallet(false)
     }
 
     eth.on('accountsChanged', onAccounts)
@@ -154,24 +242,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       eth.removeListener('accountsChanged', onAccounts)
       eth.removeListener('chainChanged', onChain)
     }
-  }, [connect, disconnect, address, provider, updateBalance])
+  }, [disconnect, syncWallet])
 
-  // Tự động kết nối nếu ví đã được người dùng ủy quyền từ trước
+  // Tự động khôi phục kết nối nếu ví đã được ủy quyền từ trước
   useEffect(() => {
-    const eth = getEth()
-    if (!eth) return
-    eth.request({ method: 'eth_accounts' })
-      .then(accs => {
-        if ((accs as string[]).length > 0) connect()
-      })
-      .catch(() => {})
-  }, [connect])
+    void syncWallet(false)
+  }, [syncWallet])
+
+  const isWrongNetwork = Boolean(
+    address && chainId !== null && chainId !== ACTIVE_NETWORK.chainId,
+  )
+
+  const switchChain = useCallback(() => switchNetwork(ACTIVE_NETWORK), [switchNetwork])
 
   return (
-    <WalletCtx.Provider value={{
-      provider, signer, address, balanceEth, chainId, isConnecting, error,
-      connect, switchChain, disconnect, copyAddress, copied,
-    }}>
+    <WalletCtx.Provider
+      value={{
+        provider,
+        signer,
+        address,
+        balanceWei,
+        balanceEth,
+        chainId,
+        isWrongNetwork,
+        isConnecting,
+        error,
+        connect,
+        switchNetwork,
+        switchChain,
+        disconnect,
+        copyAddress,
+        copied,
+      }}
+    >
       {children}
     </WalletCtx.Provider>
   )

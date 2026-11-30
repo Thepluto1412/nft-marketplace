@@ -3,7 +3,8 @@ import { formatEther, parseEther } from 'ethers'
 import { RefreshCw, X, Check, Tag, Loader2, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useWallet } from '../context/WalletContext'
-import { useToast } from '../context/ToastContext'
+import { useTx } from '../hooks/useTx'
+import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { dataSource, type NftItem } from '../data'
 import {
   getMarketAddress,
@@ -11,16 +12,20 @@ import {
   getWriteMarketContract,
   getWriteNftContract,
 } from '../chain/contracts'
-import { decodeErrorText } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { formatEth, formatLot, ipfsUrl } from '../lib/format'
 import GenerativeArt, { PATTERNS, type ArtPattern, createNftMetadataDataUri } from '../components/GenerativeArt'
+import TxStatusBanner from '../components/TxStatusBanner'
 
 type ActiveSection = 'portfolio' | 'mint' | 'proceeds'
 
 export default function Mine() {
-  const { signer, address, chainId } = useWallet()
-  const { showToast, updateToast } = useToast()
+  const { signer, address, isWrongNetwork, connect, switchNetwork } = useWallet()
+  const { paused } = useMarketplaceConfig()
+  const mintTx = useTx()
+  const listTx = useTx()
+  const cancelTx = useTx()
+  const withdrawTx = useTx()
 
   const [activeTab, setActiveTab] = useState<ActiveSection>('portfolio')
   const [myTokens, setMyTokens] = useState<NftItem[]>([])
@@ -33,22 +38,17 @@ export default function Mine() {
   const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('arcs')
   const [isAdvancedUri, setIsAdvancedUri] = useState(false)
   const [customUri, setCustomUri] = useState('')
-  const [isMinting, setIsMinting] = useState(false)
 
   // Drawer Đăng bán 2 bước
   const [listingToken, setListingToken] = useState<NftItem | null>(null)
   const [listPrice, setListPrice] = useState('')
   const [listStep, setListStep] = useState<'idle' | 'approving' | 'approved' | 'listing' | 'done'>('idle')
+  const [checkingApproval, setCheckingApproval] = useState(false)
+  const [skippedApprove, setSkippedApprove] = useState(false)
   const [listStepError, setListStepError] = useState<string | null>(null)
 
   // Modal Hủy bán có xác nhận
   const [cancellingToken, setCancellingToken] = useState<NftItem | null>(null)
-  const [isCancelling, setIsCancelling] = useState(false)
-
-  // Rút tiền bán tranh
-  const [isWithdrawing, setIsWithdrawing] = useState(false)
-
-  const isWrongChain = Boolean(address && chainId !== ACTIVE_NETWORK.chainId)
 
   const load = useCallback(async () => {
     if (!address) return
@@ -61,7 +61,7 @@ export default function Mine() {
       setMyTokens(mine)
       setProceeds(p)
     } catch {
-      // Ignored in minimal Phase 1 migration
+      // Lỗi tải danh mục sẽ hiển thị qua trạng thái tải lại
     } finally {
       setLoading(false)
     }
@@ -76,8 +76,7 @@ export default function Mine() {
   // Xử lý Mint Studio với Data URI Base64
   // ==========================================
   const handleMint = async () => {
-    if (!signer || !address) return
-    setIsMinting(true)
+    if (!signer || !address || isWrongNetwork) return
 
     let finalUri = customUri.trim()
     if (!isAdvancedUri) {
@@ -85,88 +84,128 @@ export default function Mine() {
       finalUri = createNftMetadataDataUri(mintName, mintDesc, tempId, selectedPattern)
     }
 
-    const toastId = showToast('signing', 'Chuẩn bị đúc NFT…', 'Vui lòng xác nhận giao dịch trên MetaMask.')
-
-    try {
-      const nft = getWriteNftContract(signer)
-      const tx = await nft.mint(address, finalUri)
-
-      updateToast(toastId, 'pending', `Đang đúc tác phẩm lên ${ACTIVE_NETWORK.name}…`, 'Chờ khối xác nhận giao dịch.', tx.hash)
-      await tx.wait(1)
-      updateToast(toastId, 'success', 'Đúc tác phẩm thành công', 'Tác phẩm mới đã xuất hiện trong danh mục của bạn.', tx.hash)
-
-      setMintName('')
-      setMintDesc('')
-      setCustomUri('')
-      await dataSource.refresh()
-      load()
-      setActiveTab('portfolio')
-    } catch (e) {
-      updateToast(toastId, 'error', 'Đúc tác phẩm thất bại', decodeErrorText(e))
-    } finally {
-      setIsMinting(false)
-    }
+    const nft = getWriteNftContract(signer)
+    await mintTx.run(
+      {
+        contract: nft,
+        method: 'mint',
+        args: [address, finalUri],
+      },
+      {
+        signingTitle: 'Chuẩn bị đúc NFT…',
+        pendingTitle: `Đang đúc tác phẩm lên ${ACTIVE_NETWORK.name}…`,
+        successTitle: 'Đúc tác phẩm thành công',
+        successMessage: 'Tác phẩm mới đã xuất hiện trong danh mục của bạn.',
+        onConfirmed: () => {
+          setMintName('')
+          setMintDesc('')
+          setCustomUri('')
+          void load()
+          setActiveTab('portfolio')
+        },
+      },
+    )
   }
 
   // ==========================================
-  // Quy trình Đăng bán 2 bước
+  // Quy trình Đăng bán 2 bước (kiểm tra approve trước)
   // ==========================================
-  const handleStartListing = (token: NftItem) => {
+  const handleStartListing = async (token: NftItem) => {
+    if (paused) return
+    listTx.reset()
     setListingToken(token)
     setListPrice('')
     setListStep('idle')
     setListStepError(null)
+    setSkippedApprove(false)
+
+    if (!address) return
+    setCheckingApproval(true)
+    try {
+      const alreadyApproved = await dataSource.isApprovedForMarket(token.tokenId, address)
+      if (alreadyApproved) {
+        setListStep('approved')
+        setSkippedApprove(true)
+      }
+    } catch {
+      // Nếu lỗi RPC khi kiểm tra trước, giữ ở bước 1 để người dùng chủ động kiểm tra/cấp quyền
+    } finally {
+      setCheckingApproval(false)
+    }
   }
 
   const handleStep1Approve = async () => {
-    if (!signer || !listingToken) return
+    if (!signer || !listingToken || isWrongNetwork || paused) return
     setListStep('approving')
     setListStepError(null)
 
-    const toastId = showToast('signing', 'Bước 1/2: Cấp quyền chuyển NFT…', 'Vui lòng xác nhận Approve trong MetaMask.')
-    try {
-      const nft = getWriteNftContract(signer)
-      const tx = await nft.approve(getMarketAddress(), BigInt(listingToken.tokenId))
+    const nft = getWriteNftContract(signer)
+    const res = await listTx.run(
+      {
+        contract: nft,
+        method: 'approve',
+        args: [getMarketAddress(), BigInt(listingToken.tokenId)],
+      },
+      {
+        signingTitle: 'Bước 1/2: Cấp quyền chuyển NFT…',
+        pendingTitle: 'Bước 1/2: Đang xác nhận quyền…',
+        successTitle: 'Bước 1/2 hoàn tất',
+        successMessage: 'Sàn đã được cấp quyền chuyển tác phẩm.',
+        skipRefresh: true,
+        onConfirmed: () => {
+          setListStep('approved')
+        },
+      },
+    )
 
-      updateToast(toastId, 'pending', 'Bước 1/2: Đang xác nhận quyền…', 'Chờ giao dịch approve hoàn tất.', tx.hash)
-      await tx.wait(1)
-      updateToast(toastId, 'success', 'Bước 1/2 hoàn tất', 'Sàn đã được cấp quyền chuyển tác phẩm.', tx.hash)
-
-      setListStep('approved')
-    } catch (e) {
-      const err = decodeErrorText(e)
-      setListStepError(err)
+    if (!res.ok) {
       setListStep('idle')
-      updateToast(toastId, 'error', 'Cấp quyền thất bại', err)
     }
   }
 
   const handleStep2ListItem = async () => {
-    if (!signer || !listingToken || !listPrice) return
+    if (!signer || !listingToken || !listPrice.trim() || isWrongNetwork || paused) return
+
+    let priceWei: bigint
+    try {
+      priceWei = parseEther(listPrice.trim())
+    } catch {
+      setListStepError('Giá ETH không hợp lệ.')
+      return
+    }
+    if (priceWei <= 0n) {
+      setListStepError('Giá phải lớn hơn 0.')
+      return
+    }
+
     setListStep('listing')
     setListStepError(null)
 
-    const toastId = showToast('signing', 'Bước 2/2: Niêm yết tác phẩm…', 'Vui lòng xác nhận giá niêm yết trên MetaMask.')
-    try {
-      const mkt = getWriteMarketContract(signer)
-      const priceWei = parseEther(listPrice)
-      const tx = await mkt.listItem(getMyNftAddress(), BigInt(listingToken.tokenId), priceWei)
+    const mkt = getWriteMarketContract(signer)
+    const res = await listTx.run(
+      {
+        contract: mkt,
+        method: 'listItem',
+        args: [getMyNftAddress(), BigInt(listingToken.tokenId), priceWei],
+      },
+      {
+        signingTitle: 'Bước 2/2: Niêm yết tác phẩm…',
+        pendingTitle: 'Bước 2/2: Đang niêm yết lên sàn…',
+        successTitle: 'Niêm yết thành công',
+        successMessage: `Tác phẩm ${formatLot(listingToken.tokenId)} đã được mở bán.`,
+        invalidateTokenId: listingToken.tokenId,
+        onConfirmed: () => {
+          setListStep('done')
+          setTimeout(() => {
+            setListingToken(null)
+            void load()
+          }, 600)
+        },
+      },
+    )
 
-      updateToast(toastId, 'pending', 'Bước 2/2: Đang niêm yết lên sàn…', 'Chờ khối xác nhận niêm yết.', tx.hash)
-      await tx.wait(1)
-      updateToast(toastId, 'success', 'Niêm yết thành công', `Tác phẩm ${formatLot(listingToken.tokenId)} đã được mở bán.`, tx.hash)
-
-      await dataSource.invalidateToken(listingToken.tokenId)
-      setListStep('done')
-      setTimeout(() => {
-        setListingToken(null)
-        load()
-      }, 800)
-    } catch (e) {
-      const err = decodeErrorText(e)
-      setListStepError(err)
+    if (!res.ok) {
       setListStep('approved')
-      updateToast(toastId, 'error', 'Niêm yết thất bại', err)
     }
   }
 
@@ -174,74 +213,85 @@ export default function Mine() {
   // Hủy niêm yết từ thẻ có hộp xác nhận
   // ==========================================
   const handleConfirmCancel = async () => {
-    if (!signer || !cancellingToken) return
-    setIsCancelling(true)
+    if (!signer || !cancellingToken || isWrongNetwork) return
     const lot = formatLot(cancellingToken.tokenId)
-    const toastId = showToast('signing', 'Hủy niêm yết…', `Vui lòng xác nhận hủy bán ${lot} trên ví.`)
+    const mkt = getWriteMarketContract(signer)
 
-    try {
-      const mkt = getWriteMarketContract(signer)
-      const tx = await mkt.cancelListing(getMyNftAddress(), BigInt(cancellingToken.tokenId))
-
-      updateToast(toastId, 'pending', 'Đang xử lý hủy niêm yết…', `Chờ xác nhận hủy trên ${ACTIVE_NETWORK.name}.`, tx.hash)
-      await tx.wait(1)
-      updateToast(toastId, 'success', 'Đã hủy niêm yết', `Tác phẩm ${lot} đã được đưa về trạng thái lưu giữ riêng.`, tx.hash)
-
-      await dataSource.invalidateToken(cancellingToken.tokenId)
-      setCancellingToken(null)
-      load()
-    } catch (e) {
-      updateToast(toastId, 'error', 'Hủy niêm yết thất bại', decodeErrorText(e))
-    } finally {
-      setIsCancelling(false)
-    }
+    await cancelTx.run(
+      {
+        contract: mkt,
+        method: 'cancelListing',
+        args: [getMyNftAddress(), BigInt(cancellingToken.tokenId)],
+      },
+      {
+        signingTitle: `Hủy niêm yết ${lot}…`,
+        pendingTitle: `Đang xử lý hủy niêm yết ${lot}…`,
+        successTitle: 'Đã hủy niêm yết',
+        successMessage: `Tác phẩm ${lot} đã được đưa về trạng thái lưu giữ riêng.`,
+        invalidateTokenId: cancellingToken.tokenId,
+        onConfirmed: () => {
+          setCancellingToken(null)
+          void load()
+        },
+      },
+    )
   }
 
   // ==========================================
   // Rút tiền bán tranh (Pull-Payment)
   // ==========================================
   const handleWithdraw = async () => {
-    if (!signer) return
-    setIsWithdrawing(true)
-    const toastId = showToast('signing', 'Rút doanh thu…', 'Vui lòng xác nhận giao dịch rút tiền trên MetaMask.')
+    if (!signer || isWrongNetwork || proceeds === 0n) return
+    const mkt = getWriteMarketContract(signer)
 
-    try {
-      const mkt = getWriteMarketContract(signer)
-      const tx = await mkt.withdrawProceeds()
-
-      updateToast(toastId, 'pending', 'Đang chuyển ETH về ví…', 'Giao dịch rút doanh thu đang xử lý.', tx.hash)
-      await tx.wait(1)
-      updateToast(toastId, 'success', 'Rút tiền thành công', 'Toàn bộ số dư doanh thu đã được chuyển về ví của bạn.', tx.hash)
-
-      load()
-    } catch (e) {
-      updateToast(toastId, 'error', 'Rút tiền thất bại', decodeErrorText(e))
-    } finally {
-      setIsWithdrawing(false)
-    }
+    await withdrawTx.run(
+      {
+        contract: mkt,
+        method: 'withdrawProceeds',
+        args: [],
+      },
+      {
+        signingTitle: 'Rút doanh thu…',
+        pendingTitle: 'Đang chuyển ETH về ví…',
+        successTitle: 'Rút tiền thành công',
+        successMessage: 'Toàn bộ số dư doanh thu đã được chuyển về ví của bạn.',
+        onConfirmed: () => {
+          void load()
+        },
+      },
+    )
   }
 
   if (!address) {
     return (
       <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
-        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-4">
           <h2 className="font-serif text-2xl text-[var(--text)]">Danh mục đầu tư cá nhân</h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Vui lòng kết nối ví MetaMask ở góc phải phía trên để xem các tác phẩm bạn sở hữu hoặc đúc NFT mới.
           </p>
+          <button onClick={connect} className="btn-primary text-xs py-2 px-4">
+            Kết nối ví
+          </button>
         </div>
       </main>
     )
   }
 
-  if (isWrongChain) {
+  if (isWrongNetwork) {
     return (
       <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
-        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-4">
           <p className="font-serif text-2xl text-[var(--warn)]">Mạng không tương thích</p>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Vui lòng chuyển mạng ví sang {ACTIVE_NETWORK.name} để tương tác với bộ sưu tập của bạn.
           </p>
+          <button
+            onClick={() => switchNetwork()}
+            className="btn-primary text-xs py-2 px-4 bg-[var(--warn)] text-black"
+          >
+            Chuyển mạng ({ACTIVE_NETWORK.name})
+          </button>
         </div>
       </main>
     )
@@ -325,10 +375,10 @@ export default function Mine() {
           {proceeds > 0n && (
             <button
               onClick={handleWithdraw}
-              disabled={isWithdrawing}
+              disabled={withdrawTx.isBusy}
               className="btn-primary text-xs py-1.5 px-3"
             >
-              Rút tiền
+              {withdrawTx.isBusy ? 'Đang rút…' : 'Rút tiền'}
             </button>
           )}
         </div>
@@ -354,6 +404,12 @@ export default function Mine() {
               <span>Làm mới</span>
             </button>
           </div>
+
+          {paused && (
+            <p className="text-xs text-[var(--warn)]">
+              Sàn đang tạm dừng — không thể đăng bán mới. Hủy niêm yết và rút tiền vẫn hoạt động.
+            </p>
+          )}
 
           <div className="bg-[var(--panel)] border border-[var(--line)] rounded overflow-hidden">
             {loading ? (
@@ -459,14 +515,19 @@ export default function Mine() {
                               {!isListed ? (
                                 <button
                                   onClick={() => handleStartListing(token)}
+                                  disabled={Boolean(paused)}
+                                  title={paused ? 'Sàn đang tạm dừng — không thể niêm yết' : undefined}
                                   className="btn-primary text-xs py-1 px-3 min-h-[32px]"
                                 >
                                   <Tag size={12} />
-                                  <span>Đăng bán</span>
+                                  <span>{paused ? 'Đang tạm dừng' : 'Đăng bán'}</span>
                                 </button>
                               ) : (
                                 <button
-                                  onClick={() => setCancellingToken(token)}
+                                  onClick={() => {
+                                    cancelTx.reset()
+                                    setCancellingToken(token)
+                                  }}
                                   className="btn-danger text-xs py-1 px-3 min-h-[32px]"
                                 >
                                   Hủy bán
@@ -583,13 +644,17 @@ export default function Mine() {
               )}
             </div>
 
-            <div className="pt-3">
+            <div className="pt-3 space-y-3">
               <button
                 onClick={handleMint}
-                disabled={isMinting || (!isAdvancedUri && !mintName.trim()) || (isAdvancedUri && !customUri.trim())}
+                disabled={
+                  mintTx.isBusy ||
+                  (!isAdvancedUri && !mintName.trim()) ||
+                  (isAdvancedUri && !customUri.trim())
+                }
                 className="btn-primary w-full py-2.5"
               >
-                {isMinting ? (
+                {mintTx.isBusy ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
                     <span>Đang đúc tác phẩm lên {ACTIVE_NETWORK.name}...</span>
@@ -598,6 +663,7 @@ export default function Mine() {
                   <span>Xác nhận đúc NFT</span>
                 )}
               </button>
+              <TxStatusBanner state={mintTx.state} />
             </div>
           </div>
         </div>
@@ -624,12 +690,13 @@ export default function Mine() {
             </div>
             <button
               onClick={handleWithdraw}
-              disabled={proceeds === 0n || isWithdrawing}
+              disabled={proceeds === 0n || withdrawTx.isBusy}
               className="btn-primary text-xs py-2 px-4"
             >
-              {isWithdrawing ? 'Đang chuyển tiền...' : 'Rút toàn bộ doanh thu'}
+              {withdrawTx.isBusy ? 'Đang chuyển tiền...' : 'Rút toàn bộ doanh thu'}
             </button>
           </div>
+          <TxStatusBanner state={withdrawTx.state} />
         </div>
       )}
 
@@ -645,8 +712,14 @@ export default function Mine() {
                   {listingToken.lot}
                 </span>
                 <button
-                  onClick={() => setListingToken(null)}
-                  className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                  onClick={() => {
+                    if (!listTx.isBusy) {
+                      listTx.reset()
+                      setListingToken(null)
+                    }
+                  }}
+                  disabled={listTx.isBusy}
+                  className="p-1 text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-40"
                 >
                   <X size={16} />
                 </button>
@@ -674,7 +747,13 @@ export default function Mine() {
                   </div>
                   <div>
                     <span className="text-[var(--text)] font-medium">Bước 1: Cấp quyền chuyển tác phẩm</span>
-                    <p className="text-[11px] text-[var(--muted)]">Cho phép sàn Marketplace quản lý token khi khớp lệnh</p>
+                    <p className="text-[11px] text-[var(--muted)]">
+                      {checkingApproval
+                        ? 'Đang kiểm tra trạng thái approve hiện tại…'
+                        : skippedApprove
+                        ? 'Đã cấp quyền cho sàn trước đó — bỏ qua bước 1.'
+                        : 'Cho phép sàn Marketplace quản lý token khi khớp lệnh'}
+                    </p>
                   </div>
                 </div>
 
@@ -705,56 +784,72 @@ export default function Mine() {
                   type="text"
                   placeholder="0.005"
                   value={listPrice}
-                  onChange={(e) => setListPrice(e.target.value)}
+                  onChange={(e) => {
+                    setListPrice(e.target.value)
+                    if (listStepError) setListStepError(null)
+                  }}
                   className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
+
+              {paused && (
+                <div className="p-3 bg-[rgba(245,194,107,0.12)] border border-[rgba(245,194,107,0.3)] rounded text-xs text-[var(--warn)]">
+                  Sàn đang tạm dừng — không thể niêm yết mới.
+                </div>
+              )}
 
               {listStepError && (
                 <div className="p-3 bg-[rgba(255,123,123,0.12)] border border-[rgba(255,123,123,0.3)] rounded text-xs text-[var(--down)]">
                   {listStepError}
                 </div>
               )}
+
+              <TxStatusBanner state={listTx.state} />
             </div>
 
             <div className="pt-4 border-t border-[var(--line)] flex gap-2">
               <button
-                onClick={() => setListingToken(null)}
+                onClick={() => {
+                  if (!listTx.isBusy) {
+                    listTx.reset()
+                    setListingToken(null)
+                  }
+                }}
+                disabled={listTx.isBusy}
                 className="btn-secondary flex-1 text-xs"
               >
                 Hủy
               </button>
 
-              {listStep === 'idle' && (
+              {checkingApproval ? (
+                <button disabled className="btn-primary flex-1 text-xs opacity-60">
+                  <Loader2 size={14} className="animate-spin" /> Đang kiểm tra…
+                </button>
+              ) : listStep === 'idle' ? (
                 <button
                   onClick={handleStep1Approve}
+                  disabled={Boolean(paused) || listTx.isBusy}
                   className="btn-primary flex-1 text-xs"
                 >
                   Bắt đầu: Bước 1 Cấp quyền
                 </button>
-              )}
-
-              {listStep === 'approving' && (
+              ) : listStep === 'approving' ? (
                 <button disabled className="btn-primary flex-1 text-xs opacity-60">
                   <Loader2 size={14} className="animate-spin" /> Đang cấp quyền...
                 </button>
-              )}
-
-              {listStep === 'approved' && (
+              ) : listStep === 'approved' ? (
                 <button
                   onClick={handleStep2ListItem}
-                  disabled={!listPrice.trim() || Number(listPrice) <= 0}
+                  disabled={Boolean(paused) || listTx.isBusy || !listPrice.trim()}
                   className="btn-primary flex-1 text-xs"
                 >
                   Tiếp tục: Bước 2 Niêm yết
                 </button>
-              )}
-
-              {listStep === 'listing' && (
+              ) : listStep === 'listing' ? (
                 <button disabled className="btn-primary flex-1 text-xs opacity-60">
                   <Loader2 size={14} className="animate-spin" /> Đang niêm yết...
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
@@ -770,19 +865,26 @@ export default function Mine() {
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Bạn có chắc chắn muốn hủy bán tác phẩm <strong>{cancellingToken.lot}</strong>? Tác phẩm sẽ được rút khỏi bảng giao dịch công khai.
             </p>
+            <TxStatusBanner state={cancelTx.state} />
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setCancellingToken(null)}
+                onClick={() => {
+                  if (!cancelTx.isBusy) {
+                    cancelTx.reset()
+                    setCancellingToken(null)
+                  }
+                }}
+                disabled={cancelTx.isBusy}
                 className="btn-secondary flex-1 text-xs"
               >
                 Giữ lại
               </button>
               <button
                 onClick={handleConfirmCancel}
-                disabled={isCancelling}
+                disabled={cancelTx.isBusy}
                 className="btn-danger flex-1 text-xs"
               >
-                {isCancelling ? 'Đang hủy...' : 'Đồng ý hủy'}
+                {cancelTx.isBusy ? 'Đang hủy...' : 'Đồng ý hủy'}
               </button>
             </div>
           </div>

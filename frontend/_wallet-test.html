@@ -1,0 +1,13 @@
+<!doctype html><html lang="vi"><head><meta charset="UTF-8"><title>wallet test</title></head><body><div id="root"></div>
+<script>
+// Local-only test shim: routes wallet calls to the Hardhat node's unlocked dev accounts.
+const rpc = async (method, params=[]) => { const r = await fetch('http://127.0.0.1:8545',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:Date.now(),method,params})}).then(r=>r.json()); if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; e.data = r.error.data; throw e;} return r.result; };
+window.__idx = Number(new URLSearchParams(location.search).get('acct') || 0);
+window.ethereum = { isMetaMask: true, _l:{}, on(ev,fn){(this._l[ev]=this._l[ev]||[]).push(fn)}, removeListener(ev,fn){this._l[ev]=(this._l[ev]||[]).filter(f=>f!==fn)},
+  async request({method, params}) { const accts = await rpc('eth_accounts'); const me = accts[window.__idx];
+    if (method==='eth_requestAccounts'||method==='eth_accounts') return [me];
+    if (method==='eth_sendTransaction') params[0].from = me;
+    return rpc(method, params||[]); } };
+window.__switch = async (i) => { window.__idx = i; const a = (await rpc('eth_accounts'))[i]; (window.ethereum._l.accountsChanged||[]).forEach(f=>f([a])); return a; };
+</script>
+<script type="module" src="/src/main.tsx"></script></body></html>

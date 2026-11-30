@@ -11,10 +11,11 @@ import Mine from './pages/Mine'
 import Admin from './pages/Admin'
 import About from './pages/About'
 import NotFound from './pages/NotFound'
-import { MYNFT_ADDRESS, MARKET_ADDRESS, CHAIN_ID, addrLink } from './config'
+import { ACTIVE_NETWORK, addrLink } from './chain/networks'
+import { shortAddr } from './lib/format'
 
 function AppContent() {
-  const { address, chainId, switchChain, error: walletError } = useWallet()
+  const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
 
   useEffect(() => {
@@ -22,7 +23,10 @@ function AppContent() {
     document.documentElement.classList.add('dark')
   }, [])
 
-  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
+  const myNftAddress = ACTIVE_NETWORK.myNftAddress
+  const marketAddress = ACTIVE_NETWORK.marketAddress
+  const myNftHref = addrLink(myNftAddress)
+  const marketHref = addrLink(marketAddress)
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
@@ -33,20 +37,20 @@ function AppContent() {
         </Banner>
       )}
 
-      {/* 2. Banner sai mạng Sepolia */}
-      {isWrongChain && (
+      {/* 2. Banner sai mạng */}
+      {isWrongNetwork && (
         <Banner
           variant="error"
           action={
             <button
-              onClick={switchChain}
+              onClick={() => switchNetwork()}
               className="underline font-medium hover:text-white"
             >
-              Chuyển sang Sepolia
+              Chuyển mạng ({ACTIVE_NETWORK.name})
             </button>
           }
         >
-          Bạn đang ở mạng khác (Chain ID: {chainId}). Vui lòng chuyển sang Ethereum Sepolia (ID: {CHAIN_ID}).
+          Bạn đang ở mạng khác (Chain ID: {chainId}). Vui lòng chuyển sang {ACTIVE_NETWORK.name} (ID: {ACTIVE_NETWORK.chainId}).
         </Banner>
       )}
 
@@ -78,24 +82,44 @@ function AppContent() {
           <div className="flex items-center gap-3">
             <span className="font-serif font-semibold text-[var(--text)]">Atelier d'Art</span>
             <span className="text-[var(--line)]">|</span>
-            <span>Bàn giao dịch NFT chuyên biệt trên Ethereum Sepolia</span>
+            <span>Bàn giao dịch NFT chuyên biệt trên {ACTIVE_NETWORK.name}</span>
           </div>
 
           <div className="flex items-center gap-4 tabular font-mono">
-            <span>MyNFT: <a href={addrLink(MYNFT_ADDRESS)} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">{MYNFT_ADDRESS.slice(0, 6)}...{MYNFT_ADDRESS.slice(-4)}</a></span>
-            <span>Market: <a href={addrLink(MARKET_ADDRESS)} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">{MARKET_ADDRESS.slice(0, 6)}...{MARKET_ADDRESS.slice(-4)}</a></span>
+            <span>
+              MyNFT:{' '}
+              {myNftHref ? (
+                <a href={myNftHref} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">
+                  {myNftAddress ? shortAddr(myNftAddress) : '—'}
+                </a>
+              ) : (
+                <span>{myNftAddress ? shortAddr(myNftAddress) : '—'}</span>
+              )}
+            </span>
+            <span>
+              Market:{' '}
+              {marketHref ? (
+                <a href={marketHref} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">
+                  {marketAddress ? shortAddr(marketAddress) : '—'}
+                </a>
+              ) : (
+                <span>{marketAddress ? shortAddr(marketAddress) : '—'}</span>
+              )}
+            </span>
           </div>
 
           <div className="flex items-center gap-4">
             <Link to="/about" className="hover:text-[var(--text)] transition-colors">Kiến trúc kỹ thuật</Link>
-            <a
-              href={`https://sepolia.etherscan.io/address/${MARKET_ADDRESS}`}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[var(--text)] transition-colors"
-            >
-              Hợp đồng Etherscan
-            </a>
+            {marketHref && (
+              <a
+                href={marketHref}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-[var(--text)] transition-colors"
+              >
+                Hợp đồng Etherscan
+              </a>
+            )}
           </div>
         </div>
       </footer>
