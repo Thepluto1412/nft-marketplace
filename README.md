@@ -30,15 +30,17 @@ npx hardhat test
 npx hardhat coverage
 ```
 
-## Chạy thử trên mạng local
+## Mạng dùng cho dự án: Sepolia
+
+Mọi thứ chạy trên Sepolia (testnet, SepoliaETH miễn phí từ faucet): contract đã deploy, dữ liệu mẫu và giao diện.
+Bộ test `npx hardhat test` vẫn chạy trên mạng Hardhat dựng sẵn trong bộ nhớ: đó là trình chạy test, không phải nơi deploy.
 
 ```bash
-# Terminal 1
-npx hardhat node
+# Dữ liệu mẫu: bộ sưu tập 35 tác phẩm "Địa hình" (chỉ chạy một lần, xem chú thích trong scripts/seed.js)
+npx hardhat run scripts/seed.js --network sepolia
 
-# Terminal 2
-npx hardhat run scripts/deploy.js --network localhost
-npx hardhat run scripts/demo.js --network localhost
+# Giao diện (mặc định đọc Sepolia)
+cd frontend && npm install && npm run dev   # http://localhost:5173, ví MetaMask để ở mạng Sepolia
 ```
 
 ## Deploy lên Sepolia

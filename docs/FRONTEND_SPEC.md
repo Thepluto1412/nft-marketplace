@@ -147,7 +147,7 @@ Giữ tương thích: `#/mine` chuyển hướng sang `#/portfolio`.
 ```
 
 - `Quản trị*`: chỉ hiện trong nav khi `account == owner()`; route vẫn truy cập được.
-- **Network pill**: chấm `--up` khi đúng mạng; chấm `--warn` + nút "Chuyển sang Sepolia" (`wallet_switchEthereumChain`, nếu chưa có thì `wallet_addEthereumChain`) khi sai mạng. Hỗ trợ Hardhat local `31337`.
+- **Network pill**: chấm `--up` khi đúng mạng; chấm `--warn` + nút "Chuyển sang Sepolia" (`wallet_switchEthereumChain`, nếu chưa có thì `wallet_addEthereumChain`) khi sai mạng. Chỉ hỗ trợ Sepolia.
 - **Ticker**: mọi ô có tooltip giải thích nguồn số (ví dụ "Tổng giá các event ItemSold"). Giá sàn = min giá listing `active`. Không có listing → `—`.
 - Ô khối cuối có chấm nhấp nháy nhẹ mỗi khi có block mới (xem §8).
 - Chưa cài MetaMask → nút ví thành "Cài MetaMask" (link), app vẫn đọc qua `VITE_READ_RPC_URL`.
@@ -341,15 +341,17 @@ Tương phản AA; focus ring 2px `--accent` offset 2px (chỉ `:focus-visible`)
 
 Niêm yết · Hủy niêm yết · Mua ngay · Giá sàn (floor) · Khối lượng (volume) · Phí sàn · Tiền bán chờ rút · Rút về ví · Cho phép (approve) · Chủ sở hữu · Người bán · Lot · Tác phẩm · Tạm dừng / Mở lại · Không hợp lệ (stale/unapproved) · Đồng bộ tới khối.
 
-## 12. Kịch bản demo khi bảo vệ (chạy trên `npx hardhat node` + `scripts/seed.js`)
+## 12. Kịch bản demo khi bảo vệ (chạy trên Sepolia với MetaMask, bộ sưu tập đã seed bằng `scripts/seed.js --network sepolia`)
+
+Chuẩn bị: hai ví MetaMask thử trên Sepolia, mỗi ví có ít SepoliaETH từ faucet. Ví #1 là ví deploy (owner sàn), ví #2 là người mua.
 
 1. Mở app khi chưa nối ví → vẫn thấy bàn giao dịch (chỉ đọc).
-2. Nối ví tài khoản #1 (owner) → nav hiện "Quản trị".
+2. Nối ví #1 (owner) → nav hiện "Quản trị".
 3. Danh mục → Mint tác phẩm mới → Niêm yết (thấy 2 bước Approve + List).
-4. Đổi sang tài khoản #2 → chọn dòng → xem tách phí → Mua → thấy event mới trượt vào, giá sàn/khối lượng đổi.
-5. Tài khoản #1 → Danh mục → Rút tiền bán.
-6. **Listing cũ**: tài khoản #3 niêm yết rồi tự chuyển NFT sang ví khác (bằng script/console) → bàn giao dịch hiện "Không hợp lệ", nút Mua bị khóa với lý do → minh họa kiểm tra `StaleListing`.
-7. Quản trị: đổi phí 250 → 500 (bảng tách phí cập nhật ngay), Tạm dừng → banner vàng, nút Mua khóa; Mở lại; Rút phí.
+4. Trong MetaMask đổi sang ví #2 → chọn tác phẩm → xem tách phí → Mua → thấy event mới trượt vào, giá sàn/khối lượng đổi.
+5. Đổi lại ví #1 → Danh mục → Rút tiền bán.
+6. **Listing cũ**: ví #1 niêm yết một tác phẩm rồi chuyển NFT đó sang ví #2 ngoài sàn (MetaMask → NFT → Gửi, hoặc Etherscan → Write Contract → `transferFrom`) → bàn giao dịch hiện "Không hợp lệ", nút Mua bị khóa với lý do → minh họa kiểm tra `StaleListing`.
+7. Quản trị: đổi phí (ví dụ 1000 → 500) (bảng tách phí cập nhật ngay), Tạm dừng → banner vàng, nút Mua khóa; Mở lại; Rút phí.
 8. Thử mua NFT của chính mình → thông báo `CannotBuyOwnItem` tiếng Việt (bắt ở preflight).
 
 ## 12b. Hiện trạng code (kiểm tra ngày 01/12/2026) và quyết định
@@ -382,6 +384,6 @@ xóa `components/NftCard.tsx` (không dùng); thêm `frontend/dist` vào `.gitig
 
 - `npm run build` sạch lỗi TypeScript; không cảnh báo console khi chạy demo §12.
 - Mọi mục §1 đạt; tìm kiếm toàn mã không còn chuỗi `Verified`, `%` phí hardcode, hay dữ liệu giả.
-- Demo §12 chạy trọn vẹn trên Hardhat local với 3 tài khoản.
+- Demo §12 chạy trọn vẹn trên Sepolia với 2 ví MetaMask.
 - Đổi `VITE_DATA_SOURCE=api` không làm vỡ build (ApiDataSource tồn tại, có thể chưa có server).
 - Lighthouse Accessibility ≥ 90 trên trang Bàn giao dịch.

@@ -9,10 +9,11 @@
  * Xem trước bộ sưu tập (không cần chuỗi):
  *   node scripts/art/render-gallery.js   → art/dia-hinh/gallery.html
  *
- * Chạy trên localhost:
- *   npx hardhat run scripts/seed.js --network localhost
+ * Chạy trên Sepolia (dùng khóa ví deploy trong .env, cần SepoliaETH lấy từ faucet):
+ *   npx hardhat run scripts/seed.js --network sepolia
  *
- * Lưu ý: KHÔNG chạy trên Sepolia trong các phiên tự động.
+ * Lưu ý: mỗi lần chạy mint THÊM 35 tác phẩm (không chạy lại nếu đã seed).
+ * Khoảng 87 giao dịch, gần 68 triệu gas, mất 45–55 phút. Chỉ chạy khi người dùng đồng ý.
  */
 
 const { ethers, network } = require("hardhat");

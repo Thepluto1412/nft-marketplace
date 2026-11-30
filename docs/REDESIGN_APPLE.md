@@ -166,7 +166,7 @@ không dùng cobalt cho chữ trang trí hay icon tĩnh.
 │ …  (auto-fill, minmax 200px)                     │  Giá / Phí sàn / Người bán  │
 │                                                  │  [      Mua ngay      ]    │
 └──────────────────────────────────────────────────┴───────────────────────────┘
-  chân trang: ● Đồng bộ tới khối #89 │ Hardhat Local │ MyNFT 0x5FbD… │ Market 0xe7f1…
+  chân trang: ● Đồng bộ tới khối #12 246 379 │ Sepolia │ MyNFT 0x2062… │ Market 0x9fDC…
 ```
 
 **Hẹp (< 768 px).** Lưới 2 cột, bộ lọc thu vào một nút, hộp mua là bottom sheet:

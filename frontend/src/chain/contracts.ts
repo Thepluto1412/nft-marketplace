@@ -20,11 +20,11 @@ function requireAddress(addr: string, envKey: string): string {
 }
 
 export function getMyNftAddress(): string {
-  return requireAddress(ACTIVE_NETWORK.myNftAddress, 'VITE_LOCAL_MYNFT')
+  return requireAddress(ACTIVE_NETWORK.myNftAddress, 'VITE_SEPOLIA_MYNFT')
 }
 
 export function getMarketAddress(): string {
-  return requireAddress(ACTIVE_NETWORK.marketAddress, 'VITE_LOCAL_MARKET')
+  return requireAddress(ACTIVE_NETWORK.marketAddress, 'VITE_SEPOLIA_MARKET')
 }
 
 export function getReadNftContract(): Contract {

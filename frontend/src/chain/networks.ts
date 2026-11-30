@@ -1,4 +1,5 @@
-export type NetworkKey = 'sepolia' | 'localhost'
+// Dự án chạy duy nhất trên Sepolia (testnet). Không còn cấu hình chuỗi Hardhat local.
+export type NetworkKey = 'sepolia'
 
 export interface NetworkConfig {
   key: NetworkKey
@@ -17,38 +18,26 @@ const readRpcOverride =
   (env.VITE_READ_RPC_URL as string | undefined)?.trim() ||
   (env.VITE_PUBLIC_RPC as string | undefined)?.trim()
 
-export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
-  sepolia: {
-    key: 'sepolia',
-    chainId: 11155111,
-    name: 'Sepolia',
-    rpcUrl: readRpcOverride || 'https://ethereum-sepolia-rpc.publicnode.com',
-    deployBlock: 12162692,
-    myNftAddress:
-      (env.VITE_SEPOLIA_MYNFT as string | undefined)?.trim() ||
-      '0x2062f74F44642FF8C363cCcF502472B9B6a64EB2',
-    marketAddress:
-      (env.VITE_SEPOLIA_MARKET as string | undefined)?.trim() ||
-      '0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e',
-    explorer: 'https://sepolia.etherscan.io',
-  },
-  localhost: {
-    key: 'localhost',
-    chainId: 31337,
-    name: 'Hardhat Local',
-    rpcUrl: readRpcOverride || 'http://127.0.0.1:8545',
-    deployBlock: 0,
-    myNftAddress: (env.VITE_LOCAL_MYNFT as string | undefined)?.trim() || '',
-    marketAddress: (env.VITE_LOCAL_MARKET as string | undefined)?.trim() || '',
-    explorer: null,
-  },
+export const SEPOLIA: NetworkConfig = {
+  key: 'sepolia',
+  chainId: 11155111,
+  name: 'Sepolia',
+  rpcUrl: readRpcOverride || 'https://ethereum-sepolia-rpc.publicnode.com',
+  deployBlock: 12162692,
+  myNftAddress:
+    (env.VITE_SEPOLIA_MYNFT as string | undefined)?.trim() ||
+    '0x2062f74F44642FF8C363cCcF502472B9B6a64EB2',
+  marketAddress:
+    (env.VITE_SEPOLIA_MARKET as string | undefined)?.trim() ||
+    '0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e',
+  explorer: 'https://sepolia.etherscan.io',
 }
 
-const rawNetwork = ((env.VITE_NETWORK as string | undefined) || 'sepolia').toLowerCase()
-export const ACTIVE_NETWORK_KEY: NetworkKey =
-  rawNetwork === 'localhost' ? 'localhost' : 'sepolia'
+export const NETWORKS: Record<NetworkKey, NetworkConfig> = { sepolia: SEPOLIA }
 
-export const ACTIVE_NETWORK: NetworkConfig = NETWORKS[ACTIVE_NETWORK_KEY]
+export const ACTIVE_NETWORK_KEY: NetworkKey = 'sepolia'
+
+export const ACTIVE_NETWORK: NetworkConfig = SEPOLIA
 
 export function txLink(hash: string): string | null {
   if (!ACTIVE_NETWORK.explorer || !hash) return null
