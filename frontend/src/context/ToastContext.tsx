@@ -4,19 +4,38 @@ import { ACTIVE_NETWORK, txLink } from '../chain/networks'
 
 export type ToastType = 'signing' | 'pending' | 'success' | 'error' | 'neutral'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface ToastItem {
   id: string
   type: ToastType
   title: string
   message?: string
   hash?: string
+  action?: ToastAction
   timestamp: number
 }
 
 interface ToastContextValue {
   toasts: ToastItem[]
-  showToast: (type: ToastType, title: string, message?: string, hash?: string) => string
-  updateToast: (id: string, type: ToastType, title: string, message?: string, hash?: string) => void
+  showToast: (
+    type: ToastType,
+    title: string,
+    message?: string,
+    hash?: string,
+    action?: ToastAction,
+  ) => string
+  updateToast: (
+    id: string,
+    type: ToastType,
+    title: string,
+    message?: string,
+    hash?: string,
+    action?: ToastAction,
+  ) => void
   removeToast: (id: string) => void
   celebrationLot: string | null
   setCelebrationLot: (lot: string | null) => void
@@ -57,8 +76,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 
   const scheduleAutoRemove = useCallback(
-    (id: string, type: ToastType) => {
+    (id: string, type: ToastType, hasAction = false) => {
       clearTimer(id)
+      // Toast có nút hành động không tự đóng (WCAG 2.2.1): người dùng cần đủ thời gian để bấm.
+      if (hasAction) return
       if (type === 'success' || type === 'error' || type === 'neutral') {
         const delay = type === 'neutral' ? 4500 : 5000
         const timer = setTimeout(() => {
@@ -71,27 +92,40 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 
   const showToast = useCallback(
-    (type: ToastType, title: string, message?: string, hash?: string) => {
+    (
+      type: ToastType,
+      title: string,
+      message?: string,
+      hash?: string,
+      action?: ToastAction,
+    ) => {
       const id = `${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
-      const item: ToastItem = { id, type, title, message, hash, timestamp: Date.now() }
+      const item: ToastItem = { id, type, title, message, hash, action, timestamp: Date.now() }
       setToasts((prev) => [...prev.slice(-4), item])
-      scheduleAutoRemove(id, type)
+      scheduleAutoRemove(id, type, Boolean(action))
       return id
     },
     [scheduleAutoRemove],
   )
 
   const updateToast = useCallback(
-    (id: string, type: ToastType, title: string, message?: string, hash?: string) => {
+    (
+      id: string,
+      type: ToastType,
+      title: string,
+      message?: string,
+      hash?: string,
+      action?: ToastAction,
+    ) => {
       setToasts((prev) =>
         prev.map((t) => {
           if (t.id === id) {
-            return { ...t, type, title, message, hash: hash ?? t.hash }
+            return { ...t, type, title, message, hash: hash ?? t.hash, action }
           }
           return t
         }),
       )
-      scheduleAutoRemove(id, type)
+      scheduleAutoRemove(id, type, Boolean(action))
     },
     [scheduleAutoRemove],
   )
@@ -179,6 +213,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       Tx: {shortTxHash(toast.hash)}
                     </span>
                   )}
+                </div>
+              )}
+
+              {toast.action && (
+                <div className="pl-6 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toast.action?.onClick()
+                      removeToast(toast.id)
+                    }}
+                    className="btn-primary text-xs py-1 px-2.5 min-h-[30px]"
+                  >
+                    {toast.action.label}
+                  </button>
                 </div>
               )}
             </div>

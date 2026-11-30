@@ -1,3 +1,5 @@
+import { formatLot } from '../lib/format'
+
 export type ArtPattern = 'arcs' | 'grid' | 'blocks' | 'diagonals'
 
 export const PATTERNS: { id: ArtPattern; name: string }[] = [
@@ -85,6 +87,18 @@ export function generateSvgString(tokenId: number, patternOverride?: ArtPattern)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%"><rect width="200" height="200" fill="${C_BONE}" />${content.trim()}<rect x="24" y="24" width="152" height="152" fill="none" stroke="${C_GRAPHITE}" stroke-width="1.5" /></svg>`.replace(/\s+/g, ' ')
 }
 
+export interface CustomArtAttribute {
+  trait_type: string
+  value: string
+}
+
+/**
+ * Tính kích thước byte UTF-8 của chuỗi data URI hoặc văn bản.
+ */
+export function getByteSize(text: string): number {
+  return new TextEncoder().encode(text).length
+}
+
 /**
  * Tạo chuỗi Base64 Data URI cho metadata JSON của tác phẩm.
  * Tối ưu kích thước nhỏ gọn dưới 2KB on-chain.
@@ -92,26 +106,50 @@ export function generateSvgString(tokenId: number, patternOverride?: ArtPattern)
 export function createNftMetadataDataUri(
   name: string,
   description: string,
-  tokenId: number,
+  seed: number,
   pattern?: ArtPattern,
+  customAttributes?: CustomArtAttribute[],
 ): string {
-  const svg = generateSvgString(tokenId, pattern)
-  const svgBase64 = typeof window !== 'undefined' ? window.btoa(svg) : Buffer.from(svg).toString('base64')
+  const safeSeed = Number.isFinite(seed) ? Math.max(0, Math.floor(seed)) : 0
+  const svg = generateSvgString(safeSeed, pattern)
+  const svgBase64 =
+    typeof window !== 'undefined' ? window.btoa(svg) : Buffer.from(svg).toString('base64')
   const imageUri = `data:image/svg+xml;base64,${svgBase64}`
 
-  const metadata = {
-    name: name.trim() || `Tác phẩm #${tokenId}`,
-    description: description.trim() || 'Tác phẩm hình học số trên Atelier d\'Art.',
+  const patternName =
+    (pattern ? PATTERNS.find((p) => p.id === pattern)?.name : undefined) ??
+    PATTERNS[safeSeed % PATTERNS.length].name
+
+  const extraAttrs = (customAttributes ?? [])
+    .map((a) => ({ trait_type: a.trait_type.trim(), value: a.value.trim() }))
+    .filter((a) => a.trait_type.length > 0 && a.value.length > 0)
+
+  const metadata: {
+    name: string
+    description?: string
+    image: string
+    attributes: { trait_type: string; value: string | number }[]
+  } = {
+    name: name.trim() || formatLot(safeSeed),
     image: imageUri,
     attributes: [
-      { trait_type: 'Bố cục', value: pattern || PATTERNS[tokenId % 4].name },
-      { trait_type: 'Mã token', value: tokenId },
-      { trait_type: 'Phong cách', value: 'Hình học phẳng (Bone/Cobalt)' },
+      { trait_type: 'Bố cục', value: patternName },
+      { trait_type: 'Seed', value: safeSeed },
+      ...extraAttrs,
     ],
   }
 
+  if (description.trim()) {
+    metadata.description = description.trim()
+  } else {
+    metadata.description = 'Tác phẩm hình học trên Atelier.'
+  }
+
   const jsonStr = JSON.stringify(metadata)
-  const jsonBase64 = typeof window !== 'undefined' ? window.btoa(unescape(encodeURIComponent(jsonStr))) : Buffer.from(jsonStr).toString('base64')
+  const jsonBase64 =
+    typeof window !== 'undefined'
+      ? window.btoa(unescape(encodeURIComponent(jsonStr)))
+      : Buffer.from(jsonStr).toString('base64')
   return `data:application/json;base64,${jsonBase64}`
 }
 

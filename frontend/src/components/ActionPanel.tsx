@@ -1,13 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
-import { parseEther } from 'ethers'
-import { Wallet, ExternalLink, Check, Loader2 } from 'lucide-react'
+import { Wallet, ExternalLink, Loader2 } from 'lucide-react'
 import { dataSource, type NftItem } from '../data'
-import {
-  getMarketAddress,
-  getMyNftAddress,
-  getWriteMarketContract,
-  getWriteNftContract,
-} from '../chain/contracts'
+import { getMyNftAddress, getWriteMarketContract } from '../chain/contracts'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { splitFee } from '../lib/fee'
@@ -18,6 +12,7 @@ import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useTx } from '../hooks/useTx'
 import TxStatusBanner from './TxStatusBanner'
 import ModalDialog from './ModalDialog'
+import ListingModal from './ListingModal'
 
 interface ActionPanelProps {
   token: NftItem
@@ -35,15 +30,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
   const [buyOpen, setBuyOpen] = useState(false)
   const [freshToken, setFreshToken] = useState<NftItem>(token)
   const [cancelOpen, setCancelOpen] = useState(false)
-
-  // Dialog Niêm yết / Đổi giá 2 bước
   const [listMode, setListMode] = useState<'list' | 'relist' | null>(null)
-  const [listStep, setListStep] = useState<'cancel' | 'approve' | 'price'>('approve')
-  const [checkingApproval, setCheckingApproval] = useState(false)
-  const [alreadyApproved, setAlreadyApproved] = useState(false)
-  const [approveAll, setApproveAll] = useState(false)
-  const [priceInput, setPriceInput] = useState('')
-  const [priceError, setPriceError] = useState<string | null>(null)
 
   const hasInjected = Boolean(getInjectedEthereum())
 
@@ -159,129 +146,9 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
   }
 
   // 3. Mở dialog Niêm yết hoặc Đổi giá
-  const checkApprovalForListing = async () => {
-    if (!address) return
-    setCheckingApproval(true)
-    try {
-      const approved = await dataSource.isApprovedForMarket(token.tokenId, address)
-      setAlreadyApproved(approved)
-      if (approved) setListStep('price')
-    } catch {
-      setAlreadyApproved(false)
-    } finally {
-      setCheckingApproval(false)
-    }
-  }
-
-  const openListDialog = async (mode: 'list' | 'relist') => {
+  const openListDialog = (mode: 'list' | 'relist') => {
     tx.reset()
     setListMode(mode)
-    setPriceInput('')
-    setPriceError(null)
-    setApproveAll(false)
-    setAlreadyApproved(false)
-
-    if (mode === 'relist') {
-      setListStep('cancel')
-    } else {
-      setListStep('approve')
-      await checkApprovalForListing()
-    }
-  }
-
-  const handleRelistCancelStep = async () => {
-    if (!signer || isWrongNetwork) return
-    const mkt = getWriteMarketContract(signer)
-    const res = await tx.run(
-      {
-        contract: mkt,
-        method: 'cancelListing',
-        args: [getMyNftAddress(), BigInt(token.tokenId)],
-      },
-      {
-        signingTitle: `Bước 1: Hủy niêm yết ${token.lot}`,
-        pendingTitle: `Đang hủy niêm yết cũ…`,
-        successTitle: `Đã hủy niêm yết cũ`,
-        skipRefresh: true,
-      },
-    )
-    if (res.ok) {
-      tx.reset()
-      setListStep('approve')
-      await checkApprovalForListing()
-    }
-  }
-
-  const handleApproveStep = async () => {
-    if (!signer || isWrongNetwork || paused) return
-    const nft = getWriteNftContract(signer)
-    const res = await tx.run(
-      approveAll
-        ? {
-            contract: nft,
-            method: 'setApprovalForAll',
-            args: [getMarketAddress(), true],
-          }
-        : {
-            contract: nft,
-            method: 'approve',
-            args: [getMarketAddress(), BigInt(token.tokenId)],
-          },
-      {
-        signingTitle: 'Cho phép sàn chuyển NFT',
-        pendingTitle: 'Đang xác nhận quyền cho sàn…',
-        successTitle: 'Đã cho phép sàn chuyển NFT',
-        skipRefresh: true,
-      },
-    )
-    if (res.ok) {
-      tx.reset()
-      setAlreadyApproved(true)
-      setListStep('price')
-    }
-  }
-
-  const parsePriceWei = (raw: string): bigint | null => {
-    const trimmed = raw.trim()
-    if (!trimmed) return null
-    try {
-      const val = parseEther(trimmed)
-      return val > 0n ? val : null
-    } catch {
-      return null
-    }
-  }
-
-  const previewPriceWei = parsePriceWei(priceInput)
-  const previewFeeSplit =
-    previewPriceWei !== null && feeBps !== null ? splitFee(previewPriceWei, feeBps) : null
-
-  const handleListPriceStep = async () => {
-    if (!signer || isWrongNetwork || paused) return
-    const wei = parsePriceWei(priceInput)
-    if (!wei) {
-      setPriceError('Nhập giá ETH hợp lệ lớn hơn 0 (tối đa 18 chữ số thập phân).')
-      return
-    }
-    setPriceError(null)
-    const mkt = getWriteMarketContract(signer)
-    await tx.run(
-      {
-        contract: mkt,
-        method: 'listItem',
-        args: [getMyNftAddress(), BigInt(token.tokenId), wei],
-      },
-      {
-        signingTitle: `Niêm yết ${token.lot}`,
-        pendingTitle: `Đang niêm yết ${token.lot}…`,
-        successTitle: `Đã niêm yết ${token.lot}`,
-        invalidateTokenId: token.tokenId,
-        onConfirmed: () => {
-          setListMode(null)
-          onSuccess?.()
-        },
-      },
-    )
   }
 
   // =========================================================
@@ -600,8 +467,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       >
         <div className="space-y-4 text-xs">
           <p className="text-[var(--muted)] leading-relaxed">
-            Giao dịch này sẽ gọi <code className="text-[var(--text)]">cancelListing</code> để gỡ{' '}
-            <strong className="text-[var(--text)]">{token.lot}</strong> khỏi bảng giao dịch.
+            <strong className="text-[var(--text)]">{token.lot}</strong> sẽ được gỡ khỏi bàn giao dịch. NFT vẫn nằm trong ví của bạn và bạn có thể niêm yết lại bất cứ lúc nào.
           </p>
 
           <TxStatusBanner state={tx.state} />
@@ -633,169 +499,15 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       </ModalDialog>
 
       {/* =========================================================
-          DIALOG NIÊM YẾT / ĐỔI GIÁ 2 BƯỚC
+          DIALOG NIÊM YẾT / ĐỔI GIÁ 2 BƯỚC (dùng chung ListingModal)
           ========================================================= */}
-      <ModalDialog
+      <ListingModal
         open={listMode !== null}
-        onClose={() => {
-          if (!tx.isBusy) {
-            tx.reset()
-            setListMode(null)
-          }
-        }}
-        disableClose={tx.isBusy}
-        title={listMode === 'relist' ? 'Đổi giá niêm yết' : 'Niêm yết tác phẩm'}
-        subtitle={token.lot}
-      >
-        <div className="space-y-4 text-xs">
-          {listMode === 'relist' && (
-            <p className="text-[var(--muted)] leading-relaxed">
-              Hợp đồng không có hàm sửa giá trực tiếp. Quy trình gồm 2 bước: Hủy niêm yết hiện tại, sau đó Niêm yết lại với giá mới.
-            </p>
-          )}
-
-          {/* Tiến trình các bước */}
-          <div className="space-y-2 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3">
-            {listMode === 'relist' && (
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[11px] font-semibold ${
-                    listStep !== 'cancel'
-                      ? 'bg-[var(--up)] text-[var(--on-accent)]'
-                      : 'bg-[var(--accent)] text-[var(--on-accent)]'
-                  }`}
-                >
-                  {listStep !== 'cancel' ? <Check size={12} /> : '1'}
-                </span>
-                <span className="text-[var(--text)] font-medium">Hủy niêm yết hiện tại</span>
-              </div>
-            )}
-
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[11px] font-semibold ${
-                  listStep === 'price'
-                    ? 'bg-[var(--up)] text-[var(--on-accent)]'
-                    : listStep === 'approve'
-                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
-                    : 'bg-[var(--panel)] text-[var(--muted)] border border-[var(--line)]'
-                }`}
-              >
-                {listStep === 'price' ? <Check size={12} /> : listMode === 'relist' ? '2' : '1'}
-              </span>
-              <span className="text-[var(--text)] font-medium">
-                {checkingApproval
-                  ? 'Đang kiểm tra quyền chuyển NFT…'
-                  : alreadyApproved
-                  ? 'Đã cho phép sàn chuyển NFT'
-                  : 'Cho phép sàn chuyển NFT'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[11px] font-semibold ${
-                  listStep === 'price'
-                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
-                    : 'bg-[var(--panel)] text-[var(--muted)] border border-[var(--line)]'
-                }`}
-              >
-                {listMode === 'relist' ? '3' : '2'}
-              </span>
-              <span className="text-[var(--text)] font-medium">Đặt giá và niêm yết</span>
-            </div>
-          </div>
-
-          {listStep === 'approve' && (
-            <label className="flex items-center gap-2 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={approveAll}
-                onChange={(e) => setApproveAll(e.target.checked)}
-                className="rounded border-[var(--line)] bg-[var(--raised)]"
-              />
-              <span>Cho phép mọi NFT của tôi trên sàn này</span>
-            </label>
-          )}
-
-          {listStep === 'price' && (
-            <div className="space-y-2">
-              <label htmlFor="action-panel-price" className="block font-medium text-[var(--text)]">
-                Giá niêm yết (ETH)
-              </label>
-              <input
-                id="action-panel-price"
-                type="text"
-                inputMode="decimal"
-                placeholder="0.005"
-                value={priceInput}
-                onChange={(e) => {
-                  setPriceInput(e.target.value)
-                  if (priceError) setPriceError(null)
-                }}
-                className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
-              />
-              {previewFeeSplit ? (
-                <p className="text-[var(--muted)] tabular font-mono">
-                  Bạn sẽ nhận {formatEthExact(previewFeeSplit.sellerWei)} ETH sau phí sàn {feePercent}.
-                </p>
-              ) : null}
-              {priceError && <p className="text-[var(--down)]">{priceError}</p>}
-            </div>
-          )}
-
-          <TxStatusBanner state={tx.state} />
-
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (!tx.isBusy) {
-                  tx.reset()
-                  setListMode(null)
-                }
-              }}
-              disabled={tx.isBusy}
-              className="btn-secondary flex-1"
-            >
-              Hủy bỏ
-            </button>
-
-            {listStep === 'cancel' ? (
-              <button
-                type="button"
-                onClick={() => void handleRelistCancelStep()}
-                disabled={tx.isBusy || isWrongNetwork}
-                className="btn-danger flex-1"
-              >
-                {tx.isBusy ? 'Đang hủy…' : 'Hủy niêm yết cũ'}
-              </button>
-            ) : listStep === 'approve' ? (
-              <button
-                type="button"
-                onClick={() => void handleApproveStep()}
-                disabled={tx.isBusy || checkingApproval || Boolean(paused) || isWrongNetwork}
-                className="btn-primary flex-1"
-              >
-                {checkingApproval
-                  ? 'Đang kiểm tra…'
-                  : tx.isBusy
-                  ? 'Đang cấp quyền…'
-                  : 'Cho phép sàn'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleListPriceStep()}
-                disabled={tx.isBusy || Boolean(paused) || isWrongNetwork || !priceInput.trim()}
-                className="btn-primary flex-1"
-              >
-                {tx.isBusy ? 'Đang niêm yết…' : 'Niêm yết'}
-              </button>
-            )}
-          </div>
-        </div>
-      </ModalDialog>
+        token={token}
+        mode={listMode ?? 'list'}
+        onClose={() => setListMode(null)}
+        onSuccess={onSuccess}
+      />
     </div>
   )
 }

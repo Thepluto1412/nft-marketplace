@@ -1,41 +1,92 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, RefreshCw, AlertCircle, TrendingUp, History, FileText } from 'lucide-react'
-import { formatEther } from 'ethers'
+import { ZeroAddress } from 'ethers'
+import {
+  ArrowLeft,
+  ExternalLink,
+  RefreshCw,
+  AlertCircle,
+  AlertTriangle,
+  Copy,
+  Check,
+  ChevronDown,
+  Sparkles,
+  Tag,
+  X,
+  TrendingUp,
+  ArrowRight,
+} from 'lucide-react'
+import { useWallet } from '../context/WalletContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { dataSource, type ActivityEvent, type NftItem } from '../data'
-import { getMarketAddress, getMyNftAddress } from '../chain/contracts'
+import { dataSource, type ActivityEvent, type ActivityType, type NftItem } from '../data'
+import { getMyNftAddress } from '../chain/contracts'
 import { decodeErrorText } from '../chain/errors'
-import { ACTIVE_NETWORK, addrLink, txLink } from '../chain/networks'
+import { addrLink, txLink } from '../chain/networks'
 import { splitFee } from '../lib/fee'
-import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
+import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
 import GenerativeArt from '../components/GenerativeArt'
 import ActionPanel from '../components/ActionPanel'
 
-type DetailTab = 'history' | 'activity' | 'contract'
-
-interface PriceHistoryPoint {
-  blockNumber: number
-  priceEth: number
-  txHash: string
+function decodeRawMetadataJson(token: NftItem): string | null {
+  const uri = token.tokenURI
+  try {
+    if (uri.startsWith('data:application/json;base64,')) {
+      const b64 = uri.slice('data:application/json;base64,'.length)
+      const binary = atob(b64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i)
+      }
+      const jsonStr = new TextDecoder('utf-8').decode(bytes)
+      return JSON.stringify(JSON.parse(jsonStr), null, 2)
+    }
+    if (uri.startsWith('data:application/json')) {
+      const commaIdx = uri.indexOf(',')
+      if (commaIdx >= 0) {
+        const rawPayload = uri.slice(commaIdx + 1)
+        const jsonStr = rawPayload.startsWith('{') ? rawPayload : decodeURIComponent(rawPayload)
+        return JSON.stringify(JSON.parse(jsonStr), null, 2)
+      }
+    }
+  } catch {
+    // Fallback sang token.meta bên dưới nếu URI gốc lỗi định dạng
+  }
+  if (token.meta) {
+    return JSON.stringify(token.meta, null, 2)
+  }
+  return null
 }
 
-function describeActivity(ev: ActivityEvent): string {
-  if (ev.type === 'mint') return 'Đúc tác phẩm lần đầu'
-  if (ev.type === 'transfer') {
-    return `Chuyển quyền sở hữu tới ví ${ev.to ? shortAddr(ev.to) : '—'}`
-  }
-  if (ev.type === 'list') {
-    return `Niêm yết bán với giá ${ev.priceWei !== undefined ? formatEthExact(ev.priceWei) : '—'} ETH`
-  }
-  if (ev.type === 'cancel') return 'Hủy niêm yết'
-  return `Được mua với giá ${ev.priceWei !== undefined ? formatEthExact(ev.priceWei) : '—'} ETH`
+function truncateMiddle(text: string, head = 38, tail = 16): string {
+  if (text.length <= head + tail + 3) return text
+  return `${text.slice(0, head)}…${text.slice(-tail)}`
+}
+
+const ACTIVITY_META: Record<
+  ActivityType,
+  { label: string; badgeClass: string; iconColor: string }
+> = {
+  mint: { label: 'Mint', badgeClass: 'badge', iconColor: 'text-[var(--muted)]' },
+  list: { label: 'Niêm yết', badgeClass: 'badge badge-accent', iconColor: 'text-[var(--accent)]' },
+  cancel: { label: 'Hủy niêm yết', badgeClass: 'badge badge-down', iconColor: 'text-[var(--down)]' },
+  sale: { label: 'Bán', badgeClass: 'badge badge-up', iconColor: 'text-[var(--up)]' },
+  transfer: { label: 'Chuyển quyền', badgeClass: 'badge', iconColor: 'text-[var(--muted)]' },
+}
+
+function ActivityGlyph({ type }: { type: ActivityType }) {
+  const cls = ACTIVITY_META[type].iconColor
+  if (type === 'sale') return <TrendingUp size={13} className={cls} aria-hidden="true" />
+  if (type === 'list') return <Tag size={13} className={cls} aria-hidden="true" />
+  if (type === 'cancel') return <X size={13} className={cls} aria-hidden="true" />
+  if (type === 'mint') return <Sparkles size={13} className={cls} aria-hidden="true" />
+  return <ArrowRight size={13} className={cls} aria-hidden="true" />
 }
 
 export default function NftDetail() {
   const { id } = useParams<{ id: string }>()
   const tokenId = Number(id)
 
+  const { address } = useWallet()
   const { feeBps, feePercent } = useMarketplaceConfig()
 
   const [token, setToken] = useState<NftItem | null>(null)
@@ -44,14 +95,44 @@ export default function NftDetail() {
   const [isRpcError, setIsRpcError] = useState(false)
   const [rpcErrorMsg, setRpcErrorMsg] = useState('')
   const [imgError, setImgError] = useState(false)
-  const [provenance, setProvenance] = useState<ActivityEvent[]>([])
-  const [priceHistory, setPriceHistory] = useState<PriceHistoryPoint[]>([])
-  const [activeTab, setActiveTab] = useState<DetailTab>('history')
 
-  const lotText = isNaN(tokenId) ? '' : formatLot(tokenId)
+  const [history, setHistory] = useState<ActivityEvent[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  const [metaExpanded, setMetaExpanded] = useState(false)
+  const [copiedField, setCopiedField] = useState<string | null>(null)
+
+  const validTokenId = Number.isInteger(tokenId) && tokenId >= 0
+  const lotText = validTokenId ? formatLot(tokenId) : ''
+
+  const copyText = useCallback((key: string, value: string) => {
+    void navigator.clipboard.writeText(value)
+    setCopiedField(key)
+    setTimeout(() => {
+      setCopiedField((prev) => (prev === key ? null : prev))
+    }, 1800)
+  }, [])
+
+  const loadHistory = useCallback(async () => {
+    if (!validTokenId) return
+    setHistoryLoading(true)
+    setHistoryError(null)
+    try {
+      const evts = await dataSource.getNftHistory(tokenId)
+      const chronological = evts
+        .slice()
+        .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
+      setHistory(chronological)
+    } catch (err) {
+      setHistoryError(decodeErrorText(err))
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [tokenId, validTokenId])
 
   const load = useCallback(async () => {
-    if (!Number.isInteger(tokenId) || tokenId < 0) {
+    if (!validTokenId) {
       setIsNonExistent(true)
       setLoading(false)
       return
@@ -61,73 +142,86 @@ export default function NftDetail() {
     setIsNonExistent(false)
     setIsRpcError(false)
     setImgError(false)
+    setHistoryError(null)
 
     try {
-      const [item, history] = await Promise.all([
+      const [itemResult, historyResult] = await Promise.allSettled([
         dataSource.getNft(tokenId),
-        dataSource.getNftHistory(tokenId).catch(() => [] as ActivityEvent[]),
+        dataSource.getNftHistory(tokenId),
       ])
 
+      if (itemResult.status === 'rejected') {
+        throw itemResult.reason
+      }
+
+      const item = itemResult.value
       if (!item) {
         setIsNonExistent(true)
         setToken(null)
+        document.title = 'Lot chưa được mint — Atelier'
       } else {
         setToken(item)
         document.title = `${item.meta?.name || lotText} — Atelier`
       }
 
-      setProvenance(history)
-      const sales = history
-        .filter((e) => e.type === 'sale' && e.priceWei !== undefined)
-        .slice()
-        .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
-        .map((e) => ({
-          blockNumber: e.block,
-          priceEth: Number(formatEther(e.priceWei!)),
-          txHash: e.txHash,
-        }))
-      setPriceHistory(sales)
+      if (historyResult.status === 'fulfilled') {
+        const chronological = historyResult.value
+          .slice()
+          .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
+        setHistory(chronological)
+        setHistoryError(null)
+      } else {
+        setHistory([])
+        setHistoryError(decodeErrorText(historyResult.reason))
+      }
     } catch (err) {
       setIsRpcError(true)
       setRpcErrorMsg(decodeErrorText(err))
     } finally {
       setLoading(false)
     }
-  }, [tokenId, lotText])
+  }, [tokenId, validTokenId, lotText])
 
   useEffect(() => {
-    load()
+    void load()
   }, [load])
-
-  // Phân chia phí sàn bằng BigInt
-  const feeSplit =
-    token?.listing && feeBps !== null
-      ? splitFee(token.listing.priceWei, feeBps)
-      : null
-
-  const isListingActive = token?.listing?.status === 'active'
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto px-4 py-16 text-center text-xs text-[var(--muted)] space-y-3">
-        <div className="w-8 h-8 mx-auto border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-        <p className="font-mono">Đang đọc thông tin tác phẩm từ {ACTIVE_NETWORK.name}...</p>
+      <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-6">
+        <div className="h-4 w-40 skeleton-shimmer rounded-[6px]" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="lg:col-span-6 aspect-square w-full skeleton-shimmer rounded-[10px]" />
+          <div className="lg:col-span-6 space-y-5">
+            <div className="h-10 w-2/3 skeleton-shimmer rounded-[6px]" />
+            <div className="h-20 w-full skeleton-shimmer rounded-[10px]" />
+            <div className="h-44 w-full skeleton-shimmer rounded-[10px]" />
+            <div className="h-36 w-full skeleton-shimmer rounded-[10px]" />
+          </div>
+        </div>
       </div>
     )
   }
 
   if (isNonExistent) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-        <span className="badge badge-down">Mã không tồn tại</span>
-        <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Tác phẩm không tồn tại</h2>
-        <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Token ID #{tokenId} chưa từng được đúc trên hợp đồng MyNFT hoặc đã bị thu hồi.
-        </p>
-        <div className="pt-4">
-          <Link to="/" className="btn-secondary text-xs">
-            <ArrowLeft size={14} /> Quay lại thị trường
-          </Link>
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <div className="panel-surface p-8 space-y-4">
+          <span className="badge badge-down">Không tồn tại</span>
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">
+            Lot này chưa được mint
+          </h1>
+          <p className="text-sm text-[var(--muted)] leading-relaxed">
+            {validTokenId
+              ? `${lotText} (Token ID ${tokenId}) chưa từng được mint trên hợp đồng MyNFT.`
+              : 'Mã token trong đường dẫn không hợp lệ.'}
+          </p>
+          <div className="pt-2">
+            <Link to="/" className="btn-secondary">
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>Quay lại Bàn giao dịch</span>
+            </Link>
+          </div>
         </div>
       </div>
     )
@@ -135,47 +229,62 @@ export default function NftDetail() {
 
   if (isRpcError || !token) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-        <AlertCircle size={28} className="mx-auto text-[var(--down)]" />
-        <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Lỗi kết nối RPC</h2>
-        <p className="text-xs text-[var(--muted)] leading-relaxed">{rpcErrorMsg}</p>
-        <div className="pt-4 flex justify-center gap-3">
-          <button onClick={load} className="btn-primary text-xs">
-            <RefreshCw size={14} /> Thử tải lại
-          </button>
-          <Link to="/" className="btn-secondary text-xs">
-            Quay lại thị trường
-          </Link>
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <div className="panel-surface p-8 space-y-4">
+          <AlertCircle size={28} className="mx-auto text-[var(--down)]" aria-hidden="true" />
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">
+            Không đọc được thông tin tác phẩm
+          </h1>
+          <p className="text-sm text-[var(--muted)] leading-relaxed">{rpcErrorMsg}</p>
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={() => void load()} className="btn-primary">
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+            <Link to="/" className="btn-secondary">
+              Quay lại Bàn giao dịch
+            </Link>
+          </div>
         </div>
       </div>
     )
   }
 
-  const name = token.meta?.name || `Tác phẩm #${tokenId}`
+  const name = token.meta?.name || lotText
+  const isOwner = Boolean(address && token.owner.toLowerCase() === address.toLowerCase())
+  const isListingActive = token.listing?.status === 'active'
+  const isStaleListing = token.listing?.status === 'stale'
+  const isUnapprovedListing = token.listing?.status === 'unapproved'
+
+  const feeSplit =
+    token.listing && feeBps !== null ? splitFee(token.listing.priceWei, feeBps) : null
+
   const ownerHref = addrLink(token.owner)
   const sellerHref = token.listing?.seller ? addrLink(token.listing.seller) : null
   const myNftAddress = getMyNftAddress()
-  const marketAddress = getMarketAddress()
   const myNftHref = addrLink(myNftAddress)
-  const marketHref = addrLink(marketAddress)
+  const rawMetadataJson = decodeRawMetadataJson(token)
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
-      {/* Nút quay lại */}
-      <Link
-        to="/"
-        className="inline-flex items-center gap-2 text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
-      >
-        <ArrowLeft size={14} />
-        <span>Quay lại thị trường</span>
-      </Link>
+    <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-6">
+      {/* Breadcrumb: Bàn giao dịch / Lot 003 */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[var(--muted)]">
+        <Link
+          to="/"
+          className="hover:text-[var(--text)] transition-colors duration-180 inline-flex items-center gap-1.5"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          <span>Bàn giao dịch</span>
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="tabular font-mono text-[var(--text)]">{lotText}</span>
+      </nav>
 
-      <div className="grid md:grid-cols-12 gap-8 items-start">
-        {/* =========================================================
-            BÊN TRÁI: TRANH LỚN
-            ========================================================= */}
-        <div className="md:col-span-6 bg-[var(--panel)] border border-[var(--line)] rounded p-4">
-          <div className="aspect-square w-full bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden flex items-center justify-center relative">
+      {/* Bố cục hai cột ≥1024px, một cột dưới 1024px (tranh lên trên) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* BÊN TRÁI: Tranh lớn sticky, tỷ lệ 1:1, nền bone tinh giản (§8b) */}
+        <div className="lg:col-span-6 lg:sticky lg:top-[104px] space-y-2.5">
+          <div className="aspect-square w-full bg-[#E7E3D8] border border-[var(--line)] rounded-[10px] overflow-hidden">
             {token.meta?.image && !imgError ? (
               <img
                 src={ipfsUrl(token.meta.image)}
@@ -184,350 +293,461 @@ export default function NftDetail() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <GenerativeArt tokenId={tokenId} />
+              <GenerativeArt tokenId={token.tokenId} />
             )}
-            <div className="absolute top-3 left-3 px-2.5 py-1 bg-[rgba(13,15,18,0.85)] border border-[var(--line)] text-xs font-mono text-[var(--text)] rounded">
-              {lotText}
-            </div>
           </div>
+
+          {token.metaError && (
+            <p className="flex items-start gap-2 text-xs text-[var(--warn)]">
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Không tải được metadata gốc ({token.metaError}) — đang hiển thị tranh thuật toán theo {lotText}.
+              </span>
+            </p>
+          )}
         </div>
 
-        {/* =========================================================
-            BÊN PHẢI: THÔNG TIN CHI TIẾT & HỘP MUA
-            ========================================================= */}
-        <div className="md:col-span-6 space-y-5">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-[var(--muted)]">{lotText}</span>
+        {/* BÊN PHẢI: Chi tiết, Hành động, Thuộc tính, Lịch sử, Metadata gốc */}
+        <div className="lg:col-span-6 space-y-5 min-w-0">
+          {/* Tiêu đề & Trạng thái */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="tabular font-mono text-xs text-[var(--muted)]">{lotText}</span>
               <span
-                className={`badge ${
+                className={
                   isListingActive
-                    ? 'badge-accent'
+                    ? 'badge badge-accent'
                     : token.listing
-                    ? 'badge-warn'
-                    : ''
-                }`}
+                    ? 'badge badge-warn'
+                    : 'badge'
+                }
               >
                 {isListingActive
-                  ? 'Đang niêm yết'
+                  ? 'Đang bán'
                   : token.listing
                   ? 'Không hợp lệ'
                   : 'Chưa niêm yết'}
               </span>
             </div>
 
-            <h1 className="font-sans font-semibold text-3xl text-[var(--text)] mt-2 leading-tight">
+            <h1 className="font-sans font-bold text-2xl sm:text-3xl text-[var(--text)] leading-tight break-words">
               {name}
             </h1>
 
-            {token.meta?.description ? (
-              <p className="text-xs text-[var(--muted)] mt-2 leading-relaxed">
+            {token.meta?.description && (
+              <p className="text-sm text-[var(--muted)] leading-relaxed break-words">
                 {token.meta.description}
               </p>
-            ) : null}
-          </div>
-
-          {/* Người sở hữu & Người bán */}
-          <div className="grid grid-cols-2 gap-4 py-3 border-y border-[var(--line)] text-xs font-mono">
-            <div>
-              <p className="text-[11px] text-[var(--muted)] mb-1">Chủ sở hữu</p>
-              {ownerHref ? (
-                <a
-                  href={ownerHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[var(--text)] hover:text-[var(--accent)] transition-colors inline-flex items-center gap-1"
-                >
-                  {shortAddr(token.owner)} <ExternalLink size={10} />
-                </a>
-              ) : (
-                <span className="text-[var(--text)]">{shortAddr(token.owner)}</span>
-              )}
-            </div>
-            {token.listing && (
-              <div>
-                <p className="text-[11px] text-[var(--muted)] mb-1">Người niêm yết</p>
-                {sellerHref ? (
-                  <a
-                    href={sellerHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[var(--text)] hover:text-[var(--accent)] transition-colors inline-flex items-center gap-1"
-                  >
-                    {shortAddr(token.listing.seller)} <ExternalLink size={10} />
-                  </a>
-                ) : (
-                  <span className="text-[var(--text)]">{shortAddr(token.listing.seller)}</span>
-                )}
-              </div>
             )}
           </div>
 
-          {/* Hộp Giá & Bảng hành động (§7.3 dùng chung ActionPanel) */}
-          <div className="bg-[var(--panel)] border border-[var(--line)] rounded-[10px] p-5 space-y-4">
+          {/* Banner --warn cho listing stale / unapproved (§6.2) */}
+          {isStaleListing && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-[10px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
+            >
+              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Niêm yết này không còn hợp lệ vì NFT đã rời ví người bán. Giao dịch mua sẽ bị contract từ chối (StaleListing).
+              </span>
+            </div>
+          )}
+
+          {isUnapprovedListing && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-[10px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
+            >
+              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Niêm yết này không còn hợp lệ vì người bán đã thu hồi quyền chuyển NFT của sàn. Giao dịch mua sẽ bị contract từ chối.
+              </span>
+            </div>
+          )}
+
+          {/* Hàng thông tin: Chủ sở hữu / Token ID / Contract (nhãn/giá trị, KHÔNG ghép ·) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 panel-surface p-4">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs text-[var(--muted)]">Chủ sở hữu</div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {ownerHref ? (
+                  <a
+                    href={ownerHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={token.owner}
+                    className="tabular font-mono text-sm text-[var(--text)] hover:text-[var(--accent)] hover:underline inline-flex items-center gap-1 transition-colors duration-180"
+                  >
+                    <span>{shortAddr(token.owner)}</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span title={token.owner} className="tabular font-mono text-sm text-[var(--text)]">
+                    {shortAddr(token.owner)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copyText('owner', token.owner)}
+                  aria-label="Sao chép địa chỉ chủ sở hữu"
+                  title="Sao chép địa chỉ chủ sở hữu"
+                  className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
+                >
+                  {copiedField === 'owner' ? (
+                    <Check size={13} className="text-[var(--up)]" aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                </button>
+                {isOwner && <span className="badge badge-accent">Bạn</span>}
+              </div>
+            </div>
+
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs text-[var(--muted)]">Token ID</div>
+              <div className="flex items-center gap-1.5">
+                <span className="tabular font-mono text-sm text-[var(--text)]">{token.tokenId}</span>
+                <button
+                  type="button"
+                  onClick={() => copyText('tokenId', String(token.tokenId))}
+                  aria-label="Sao chép Token ID"
+                  title="Sao chép Token ID"
+                  className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
+                >
+                  {copiedField === 'tokenId' ? (
+                    <Check size={13} className="text-[var(--up)]" aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs text-[var(--muted)]">Contract</div>
+              <div className="flex items-center gap-1.5">
+                {myNftHref ? (
+                  <a
+                    href={myNftHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={myNftAddress}
+                    className="tabular font-mono text-sm text-[var(--text)] hover:text-[var(--accent)] hover:underline inline-flex items-center gap-1 transition-colors duration-180"
+                  >
+                    <span>{shortAddr(myNftAddress)}</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span title={myNftAddress} className="tabular font-mono text-sm text-[var(--text)]">
+                    {shortAddr(myNftAddress)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copyText('contract', myNftAddress)}
+                  aria-label="Sao chép địa chỉ contract"
+                  title="Sao chép địa chỉ contract"
+                  className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
+                >
+                  {copiedField === 'contract' ? (
+                    <Check size={13} className="text-[var(--up)]" aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Bảng hành động (§7.3 dùng chung ActionPanel) + tách phí */}
+          <section aria-label="Giao dịch tác phẩm" className="panel-surface p-5 space-y-4">
             {token.listing && (
-              <>
-                <div className="flex items-baseline justify-between">
-                  <div>
-                    <p className="text-xs text-[var(--muted)] mb-0.5">Giá chào bán</p>
-                    <p
-                      className="tabular font-mono text-2xl font-bold text-[var(--text)]"
-                      title={`${token.listing.priceWei.toString()} wei`}
-                    >
-                      {formatEth(token.listing.priceWei)} <span className="text-sm font-normal text-[var(--muted)]">ETH</span>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[11px] text-[var(--muted)]">Phí sàn ({feePercent})</span>
-                    <p className="tabular font-mono text-xs text-[var(--muted)]">
-                      {feeSplit ? `${formatEthExact(feeSplit.feeWei)} ETH` : '—'}
-                    </p>
-                  </div>
+              <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3.5 space-y-2 text-xs">
+                <div className="flex justify-between items-baseline gap-2">
+                  <span className="text-[var(--muted)]">Giá niêm yết</span>
+                  <span
+                    className="tabular font-mono text-xl font-bold text-[var(--text)]"
+                    title={`${token.listing.priceWei.toString()} wei`}
+                  >
+                    {formatEth(token.listing.priceWei)} ETH
+                  </span>
                 </div>
 
-                <div className="pt-2 border-t border-[var(--line)] flex justify-between text-xs text-[var(--muted)]">
-                  <span>Người bán thực nhận</span>
-                  <span className="tabular font-mono text-[var(--text)] font-medium">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[var(--muted)]">Người bán</span>
+                  {sellerHref ? (
+                    <a
+                      href={sellerHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={token.listing.seller}
+                      className="tabular font-mono text-[var(--text)] hover:text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>{shortAddr(token.listing.seller)}</span>
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span title={token.listing.seller} className="tabular font-mono text-[var(--text)]">
+                      {shortAddr(token.listing.seller)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[var(--muted)]">Phí sàn ({feePercent})</span>
+                  <span
+                    className="tabular font-mono text-[var(--muted)]"
+                    title={feeSplit ? `${feeSplit.feeWei.toString()} wei` : undefined}
+                  >
+                    {feeSplit ? `${formatEthExact(feeSplit.feeWei)} ETH` : '—'}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--line)] flex justify-between items-center gap-2">
+                  <span className="text-[var(--muted)]">Người bán nhận</span>
+                  <span
+                    className="tabular font-mono font-medium text-[var(--text)]"
+                    title={feeSplit ? `${feeSplit.sellerWei.toString()} wei` : undefined}
+                  >
                     {feeSplit ? `${formatEthExact(feeSplit.sellerWei)} ETH` : '—'}
                   </span>
                 </div>
-              </>
+              </div>
             )}
 
             <ActionPanel token={token} onSuccess={() => void load()} />
-          </div>
+          </section>
 
-          {/* HỆ THỐNG TAB NÂNG CAO: LỊCH SỬ GIÁ / HOẠT ĐỘNG / HỢP ĐỒNG */}
-          <div className="bg-[var(--panel)] border border-[var(--line)] rounded overflow-hidden">
-            <div className="flex items-center border-b border-[var(--line)] bg-[var(--raised)] text-xs select-none">
-              <button
-                onClick={() => setActiveTab('history')}
-                className={`flex items-center gap-1.5 px-4 py-2.5 font-medium transition-colors ${
-                  activeTab === 'history'
-                    ? 'border-b-2 border-[var(--accent)] text-[var(--text)] bg-[var(--panel)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <TrendingUp size={13} />
-                <span>Lịch sử giá</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('activity')}
-                className={`flex items-center gap-1.5 px-4 py-2.5 font-medium transition-colors ${
-                  activeTab === 'activity'
-                    ? 'border-b-2 border-[var(--accent)] text-[var(--text)] bg-[var(--panel)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <History size={13} />
-                <span>Hoạt động ({provenance.length})</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('contract')}
-                className={`flex items-center gap-1.5 px-4 py-2.5 font-medium transition-colors ${
-                  activeTab === 'contract'
-                    ? 'border-b-2 border-[var(--accent)] text-[var(--text)] bg-[var(--panel)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <FileText size={13} />
-                <span>Hợp đồng</span>
-              </button>
+          {/* Thuộc tính (attributes) dạng lưới chip */}
+          <section aria-labelledby="attributes-heading" className="panel-surface p-5 space-y-3">
+            <h2 id="attributes-heading" className="font-sans font-semibold text-base text-[var(--text)]">
+              Thuộc tính
+            </h2>
+
+            {token.meta?.attributes && token.meta.attributes.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {token.meta.attributes.map((attr, idx) => (
+                  <div
+                    key={`${attr.trait_type}-${idx}`}
+                    className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-2.5 space-y-1 min-w-0"
+                  >
+                    <div className="text-xs text-[var(--muted)] break-words">{attr.trait_type}</div>
+                    <div
+                      className={`text-sm font-medium text-[var(--text)] break-words ${
+                        typeof attr.value === 'number' ? 'tabular font-mono' : ''
+                      }`}
+                    >
+                      {String(attr.value)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--muted)]">Tác phẩm này không có thuộc tính kèm theo.</p>
+            )}
+          </section>
+
+          {/* Lịch sử timeline từ getNftHistory (không nuốt lỗi) */}
+          <section aria-labelledby="history-heading" className="panel-surface p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="history-heading" className="font-sans font-semibold text-base text-[var(--text)]">
+                Lịch sử
+              </h2>
+              {!historyError && (
+                <span className="text-xs text-[var(--muted)]">
+                  <span className="tabular font-mono text-[var(--text)]">{history.length}</span> sự kiện
+                </span>
+              )}
             </div>
 
-            <div className="p-4 text-xs">
-              {/* TAB 1: BIỂU ĐỒ LỊCH SỬ GIÁ (SVG THUẦN TÚY TỪ ITEMSOLD THẬT) */}
-              {activeTab === 'history' && (
-                <div>
-                  {priceHistory.length < 2 ? (
-                    <div className="py-8 text-center text-xs text-[var(--muted)] space-y-2">
-                      <TrendingUp size={24} className="mx-auto opacity-40 text-[var(--muted)]" />
-                      <p className="font-medium text-[var(--text)]">Chưa đủ dữ liệu lịch sử giá</p>
-                      <p className="max-w-xs mx-auto text-[11px] leading-relaxed">
-                        Cần tối thiểu 2 lần khớp lệnh on-chain qua Marketplace để vẽ đường xu hướng. Hiện có {priceHistory.length} giao dịch mua được ghi nhận.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-center text-[11px] text-[var(--muted)]">
-                        <span>Biểu đồ giá khớp lệnh (ETH)</span>
-                        <span className="tabular font-mono">
-                          Biên độ: {Math.min(...priceHistory.map((p) => p.priceEth))} – {Math.max(...priceHistory.map((p) => p.priceEth))} ETH
-                        </span>
-                      </div>
-
-                      <div className="w-full h-36 bg-[var(--raised)] border border-[var(--line)] rounded p-2 flex items-center justify-center">
-                        <svg className="w-full h-full" viewBox="0 0 360 120">
-                          <line x1="20" y1="20" x2="340" y2="20" stroke="var(--line)" strokeDasharray="3 3" />
-                          <line x1="20" y1="60" x2="340" y2="60" stroke="var(--line)" strokeDasharray="3 3" />
-                          <line x1="20" y1="100" x2="340" y2="100" stroke="var(--line)" strokeDasharray="3 3" />
-
-                          {(() => {
-                            const minP = Math.min(...priceHistory.map((p) => p.priceEth))
-                            const maxP = Math.max(...priceHistory.map((p) => p.priceEth))
-                            const range = maxP - minP || 1
-
-                            const coords = priceHistory.map((p, i) => {
-                              const x = 30 + (i / (priceHistory.length - 1)) * 300
-                              const y = 95 - ((p.priceEth - minP) / range) * 70
-                              return { x, y, ...p }
-                            })
-
-                            const pathStr = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ')
-
-                            return (
-                              <>
-                                <path
-                                  d={pathStr}
-                                  fill="none"
-                                  stroke="var(--accent)"
-                                  strokeWidth="2.5"
-                                  className="transition-all duration-300"
-                                />
-                                {coords.map((c, i) => (
-                                  <g key={i}>
-                                    <circle
-                                      cx={c.x}
-                                      cy={c.y}
-                                      r="4"
-                                      fill="var(--accent)"
-                                      stroke="var(--panel)"
-                                      strokeWidth="2"
-                                    />
-                                    <text
-                                      x={c.x}
-                                      y={c.y - 8}
-                                      fill="var(--text)"
-                                      fontSize="9"
-                                      textAnchor="middle"
-                                      className="font-mono tabular"
-                                    >
-                                      {c.priceEth}
-                                    </text>
-                                  </g>
-                                ))}
-                              </>
-                            )
-                          })()}
-                        </svg>
-                      </div>
-                    </div>
-                  )}
+            {historyLoading ? (
+              <div className="space-y-2.5">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="h-16 w-full skeleton-shimmer rounded-[6px]" />
+                ))}
+              </div>
+            ) : historyError ? (
+              <div
+                role="alert"
+                className="p-4 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-start gap-2 text-[var(--down)]">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Không đọc được lịch sử giao dịch: {historyError}</span>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => void loadHistory()}
+                  className="btn-secondary shrink-0"
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            ) : history.length === 0 ? (
+              <p className="text-xs text-[var(--muted)]">
+                Chưa ghi nhận sự kiện nào cho {lotText}.
+              </p>
+            ) : (
+              <ol className="relative space-y-3 before:content-[''] before:absolute before:left-[13px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--line)]">
+                {history.map((ev, idx) => {
+                  const meta = ACTIVITY_META[ev.type]
+                  const evTxHref = txLink(ev.txHash)
+                  const showFrom = Boolean(ev.from && ev.from !== ZeroAddress)
+                  const showTo = Boolean(ev.to && ev.to !== ZeroAddress)
 
-              {/* TAB 2: BẢNG SỰ KIỆN HOẠT ĐỘNG (PROVENANCE) */}
-              {activeTab === 'activity' && (
-                <div className="space-y-2">
-                  {provenance.length === 0 ? (
-                    <p className="text-center py-6 text-[var(--muted)]">
-                      Chưa ghi nhận sự kiện giao dịch nào trên hợp đồng.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-[var(--line)]">
-                      {provenance.map((ev, idx) => {
-                        const evHref = txLink(ev.txHash)
-                        return (
-                          <div key={`${ev.txHash}-${ev.logIndex}-${idx}`} className="py-2.5 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`badge text-[10px] ${
-                                  ev.type === 'sale'
-                                    ? 'badge-up'
-                                    : ev.type === 'list'
-                                    ? 'badge-accent'
-                                    : 'badge-down'
-                                }`}
-                              >
-                                {ev.type === 'sale'
-                                  ? 'KHỚP LỆNH'
-                                  : ev.type === 'list'
-                                  ? 'NIÊM YẾT'
-                                  : ev.type === 'cancel'
-                                  ? 'HỦY'
-                                  : ev.type === 'mint'
-                                  ? 'ĐÚC'
-                                  : 'CHUYỂN'}
+                  return (
+                    <li
+                      key={`${ev.txHash}-${ev.logIndex}-${idx}`}
+                      className="relative flex items-start gap-3"
+                    >
+                      <span className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--raised)] flex items-center justify-center shrink-0 relative z-10 mt-1">
+                        <ActivityGlyph type={ev.type} />
+                      </span>
+
+                      <div className="flex-1 min-w-0 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={meta.badgeClass}>{meta.label}</span>
+                          {ev.priceWei !== undefined && (
+                            <span
+                              className="tabular font-mono font-semibold text-[var(--text)]"
+                              title={`${ev.priceWei.toString()} wei`}
+                            >
+                              {formatEthExact(ev.priceWei)} ETH
+                            </span>
+                          )}
+                        </div>
+
+                        {(showFrom || showTo) && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--muted)]">
+                            {showFrom && ev.from && (
+                              <span className="inline-flex items-center gap-1">
+                                <span>Từ</span>
+                                <span title={ev.from} className="tabular font-mono text-[var(--text)]">
+                                  {shortAddr(ev.from)}
+                                </span>
                               </span>
-                              <span className="text-[var(--text)]">{describeActivity(ev)}</span>
-                            </div>
-                            {evHref ? (
-                              <a
-                                href={evHref}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="font-mono text-[11px] text-[var(--muted)] hover:text-[var(--text)] shrink-0 flex items-center gap-1"
-                              >
-                                <span>Khối {ev.block}</span>
-                                <ExternalLink size={10} />
-                              </a>
-                            ) : (
-                              <span className="font-mono text-[11px] text-[var(--muted)] shrink-0">
-                                Khối {ev.block}
+                            )}
+                            {showTo && ev.to && (
+                              <span className="inline-flex items-center gap-1">
+                                <span>Đến</span>
+                                <span title={ev.to} className="tabular font-mono text-[var(--text)]">
+                                  {shortAddr(ev.to)}
+                                </span>
                               </span>
                             )}
                           </div>
-                        )
-                      })}
-                    </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--muted)]">
+                          <span>
+                            {ev.timestamp !== undefined ? (
+                              timeAgo(ev.timestamp)
+                            ) : (
+                              <>
+                                Khối <span className="tabular font-mono">{ev.block}</span>
+                              </>
+                            )}
+                          </span>
+
+                          {evTxHref ? (
+                            <a
+                              href={evTxHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={ev.txHash}
+                              className="tabular font-mono text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+                            >
+                              <span>{shortAddr(ev.txHash)}</span>
+                              <ExternalLink size={11} aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span title={ev.txHash} className="tabular font-mono">
+                              {shortAddr(ev.txHash)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </section>
+
+          {/* Metadata gốc có thể mở rộng (§6.2) */}
+          <section className="panel-surface overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={metaExpanded}
+              aria-controls="raw-metadata-panel"
+              onClick={() => setMetaExpanded((prev) => !prev)}
+              className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
+            >
+              <span className="font-sans font-semibold text-base text-[var(--text)]">
+                Metadata gốc
+              </span>
+              <ChevronDown
+                size={16}
+                aria-hidden="true"
+                className={`text-[var(--muted)] transition-transform duration-180 ${
+                  metaExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {metaExpanded && (
+              <div
+                id="raw-metadata-panel"
+                className="px-5 pb-5 pt-3 border-t border-[var(--line)] space-y-3 text-xs"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--muted)]">Token URI</span>
+                    <button
+                      type="button"
+                      onClick={() => copyText('tokenURI', token.tokenURI)}
+                      className="btn-secondary py-1 px-2.5 min-h-[28px] text-xs"
+                    >
+                      {copiedField === 'tokenURI' ? (
+                        <>
+                          <Check size={12} className="text-[var(--up)]" aria-hidden="true" />
+                          <span>Đã sao chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} aria-hidden="true" />
+                          <span>Sao chép URI</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p
+                    title={token.tokenURI}
+                    className="font-mono text-[var(--text)] bg-[var(--raised)] border border-[var(--line)] rounded-[6px] px-3 py-2 break-all"
+                  >
+                    {token.tokenURI ? truncateMiddle(token.tokenURI, 44, 20) : '—'}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[var(--muted)]">JSON đã giải mã</span>
+                  {rawMetadataJson ? (
+                    <pre className="p-3 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] font-mono text-xs text-[var(--text)] overflow-x-auto max-h-72 leading-relaxed">
+                      {rawMetadataJson}
+                    </pre>
+                  ) : (
+                    <p className="text-[var(--muted)]">
+                      {token.metaError || 'Không giải mã được nội dung JSON từ tokenURI.'}
+                    </p>
                   )}
                 </div>
-              )}
-
-              {/* TAB 3: THÔNG TIN HỢP ĐỒNG */}
-              {activeTab === 'contract' && (
-                <div className="space-y-3 font-mono text-xs">
-                  <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
-                    <span className="text-[var(--muted)] font-sans">Chuẩn token</span>
-                    <span className="text-[var(--text)]">ERC-721</span>
-                  </div>
-                  <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
-                    <span className="text-[var(--muted)] font-sans">Mạng thử nghiệm</span>
-                    <span className="text-[var(--text)]">
-                      {ACTIVE_NETWORK.name} (Chain ID: {ACTIVE_NETWORK.chainId})
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
-                    <span className="text-[var(--muted)] font-sans">Mã Token ID</span>
-                    <span className="text-[var(--text)]">#{tokenId}</span>
-                  </div>
-                  <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
-                    <span className="text-[var(--muted)] font-sans">Hợp đồng MyNFT</span>
-                    {myNftHref ? (
-                      <a
-                        href={myNftHref}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                      >
-                        {shortAddr(myNftAddress)} <ExternalLink size={10} />
-                      </a>
-                    ) : (
-                      <span className="text-[var(--text)]">{shortAddr(myNftAddress)}</span>
-                    )}
-                  </div>
-                  <div className="flex justify-between items-center py-1.5">
-                    <span className="text-[var(--muted)] font-sans">Hợp đồng Marketplace</span>
-                    {marketHref ? (
-                      <a
-                        href={marketHref}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                      >
-                        {shortAddr(marketAddress)} <ExternalLink size={10} />
-                      </a>
-                    ) : (
-                      <span className="text-[var(--text)]">{shortAddr(marketAddress)}</span>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
+          </section>
         </div>
       </div>
-
     </div>
   )
 }

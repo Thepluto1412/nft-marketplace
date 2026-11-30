@@ -8,7 +8,7 @@ import type {
 import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { dataSource } from '../data'
-import { useToast } from '../context/ToastContext'
+import { useToast, type ToastAction } from '../context/ToastContext'
 
 export type TxStatus =
   | 'idle'
@@ -44,6 +44,14 @@ export interface TxConfirmedContext {
   hash: string
   blockNumber: number
   receipt: ContractTransactionReceipt
+  toastId: string
+}
+
+export interface TxResolvedSuccess {
+  title?: string
+  message?: string
+  action?: ToastAction
+  invalidateTokenId?: number
 }
 
 export interface TxRunOptions {
@@ -57,6 +65,7 @@ export interface TxRunOptions {
   errorTitle?: string
   invalidateTokenId?: number
   skipRefresh?: boolean
+  resolveSuccess?: (ctx: TxConfirmedContext) => TxResolvedSuccess | void
   onConfirmed?: (ctx: TxConfirmedContext) => void | Promise<void>
 }
 
@@ -145,22 +154,26 @@ export function useTx() {
 
         // 4. Đã xác nhận -> làm mới DataSource + gọi callback onConfirmed
         const blockNumber = receipt.blockNumber
+        const confirmedCtx: TxConfirmedContext = { hash, blockNumber, receipt, toastId }
+        const resolved = options?.resolveSuccess?.(confirmedCtx)
         setState({ status: 'confirmed', hash, blockNumber, receipt })
         updateToast(
           toastId,
           'success',
-          options?.successTitle || 'Giao dịch thành công',
-          options?.successMessage || `Đã xác nhận tại khối #${blockNumber}.`,
+          resolved?.title || options?.successTitle || 'Giao dịch thành công',
+          resolved?.message || options?.successMessage || `Đã xác nhận tại khối #${blockNumber}.`,
           hash,
+          resolved?.action,
         )
 
-        if (options?.invalidateTokenId !== undefined) {
-          await dataSource.invalidateToken(options.invalidateTokenId)
+        const targetTokenId = resolved?.invalidateTokenId ?? options?.invalidateTokenId
+        if (targetTokenId !== undefined) {
+          await dataSource.invalidateToken(targetTokenId)
         } else if (!options?.skipRefresh) {
           await dataSource.refresh()
         }
 
-        await options?.onConfirmed?.({ hash, blockNumber, receipt })
+        await options?.onConfirmed?.(confirmedCtx)
 
         return { ok: true, status: 'confirmed', hash, blockNumber, receipt }
       } catch (err) {
