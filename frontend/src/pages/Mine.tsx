@@ -4,8 +4,16 @@ import { RefreshCw, X, Check, Tag, Loader2, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
-import { nftContract, mktContract, fetchAllListings, type NftListing } from '../services/contracts'
-import { MYNFT_ADDRESS, MARKET_ADDRESS, CHAIN_ID, formatLot, ipfsUrl, parseContractError } from '../config'
+import { dataSource, type NftItem } from '../data'
+import {
+  getMarketAddress,
+  getMyNftAddress,
+  getWriteMarketContract,
+  getWriteNftContract,
+} from '../chain/contracts'
+import { decodeErrorText } from '../chain/errors'
+import { ACTIVE_NETWORK } from '../chain/networks'
+import { formatEth, formatLot, ipfsUrl } from '../lib/format'
 import GenerativeArt, { PATTERNS, type ArtPattern, createNftMetadataDataUri } from '../components/GenerativeArt'
 
 type ActiveSection = 'portfolio' | 'mint' | 'proceeds'
@@ -15,7 +23,7 @@ export default function Mine() {
   const { showToast, updateToast } = useToast()
 
   const [activeTab, setActiveTab] = useState<ActiveSection>('portfolio')
-  const [myTokens, setMyTokens] = useState<NftListing[]>([])
+  const [myTokens, setMyTokens] = useState<NftItem[]>([])
   const [proceeds, setProceeds] = useState<bigint>(0n)
   const [loading, setLoading] = useState(false)
 
@@ -28,37 +36,32 @@ export default function Mine() {
   const [isMinting, setIsMinting] = useState(false)
 
   // Drawer Đăng bán 2 bước
-  const [listingToken, setListingToken] = useState<NftListing | null>(null)
+  const [listingToken, setListingToken] = useState<NftItem | null>(null)
   const [listPrice, setListPrice] = useState('')
   const [listStep, setListStep] = useState<'idle' | 'approving' | 'approved' | 'listing' | 'done'>('idle')
   const [listStepError, setListStepError] = useState<string | null>(null)
 
   // Modal Hủy bán có xác nhận
-  const [cancellingToken, setCancellingToken] = useState<NftListing | null>(null)
+  const [cancellingToken, setCancellingToken] = useState<NftItem | null>(null)
   const [isCancelling, setIsCancelling] = useState(false)
 
   // Rút tiền bán tranh
   const [isWithdrawing, setIsWithdrawing] = useState(false)
 
-  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
+  const isWrongChain = Boolean(address && chainId !== ACTIVE_NETWORK.chainId)
 
   const load = useCallback(async () => {
     if (!address) return
     setLoading(true)
     try {
-      const all = await fetchAllListings(60)
-      setMyTokens(
-        all.filter(
-          (t) =>
-            t.owner.toLowerCase() === address.toLowerCase() ||
-            (t.seller?.toLowerCase() ?? '') === address.toLowerCase()
-        )
-      )
-      const mkt = mktContract()
-      const p = (await mkt.proceeds(address)) as bigint
+      const [mine, p] = await Promise.all([
+        dataSource.getNftsByOwner(address),
+        dataSource.getProceeds(address),
+      ])
+      setMyTokens(mine)
       setProceeds(p)
     } catch {
-      // Ignored
+      // Ignored in minimal Phase 1 migration
     } finally {
       setLoading(false)
     }
@@ -85,20 +88,21 @@ export default function Mine() {
     const toastId = showToast('signing', 'Chuẩn bị đúc NFT…', 'Vui lòng xác nhận giao dịch trên MetaMask.')
 
     try {
-      const nft = nftContract(signer)
+      const nft = getWriteNftContract(signer)
       const tx = await nft.mint(address, finalUri)
 
-      updateToast(toastId, 'pending', 'Đang đúc tác phẩm lên Sepolia…', 'Chờ khối xác nhận giao dịch.', tx.hash)
+      updateToast(toastId, 'pending', `Đang đúc tác phẩm lên ${ACTIVE_NETWORK.name}…`, 'Chờ khối xác nhận giao dịch.', tx.hash)
       await tx.wait(1)
       updateToast(toastId, 'success', 'Đúc tác phẩm thành công', 'Tác phẩm mới đã xuất hiện trong danh mục của bạn.', tx.hash)
 
       setMintName('')
       setMintDesc('')
       setCustomUri('')
+      await dataSource.refresh()
       load()
       setActiveTab('portfolio')
     } catch (e) {
-      updateToast(toastId, 'error', 'Đúc tác phẩm thất bại', parseContractError(e))
+      updateToast(toastId, 'error', 'Đúc tác phẩm thất bại', decodeErrorText(e))
     } finally {
       setIsMinting(false)
     }
@@ -107,7 +111,7 @@ export default function Mine() {
   // ==========================================
   // Quy trình Đăng bán 2 bước
   // ==========================================
-  const handleStartListing = (token: NftListing) => {
+  const handleStartListing = (token: NftItem) => {
     setListingToken(token)
     setListPrice('')
     setListStep('idle')
@@ -121,8 +125,8 @@ export default function Mine() {
 
     const toastId = showToast('signing', 'Bước 1/2: Cấp quyền chuyển NFT…', 'Vui lòng xác nhận Approve trong MetaMask.')
     try {
-      const nft = nftContract(signer)
-      const tx = await nft.approve(MARKET_ADDRESS, BigInt(listingToken.tokenId))
+      const nft = getWriteNftContract(signer)
+      const tx = await nft.approve(getMarketAddress(), BigInt(listingToken.tokenId))
 
       updateToast(toastId, 'pending', 'Bước 1/2: Đang xác nhận quyền…', 'Chờ giao dịch approve hoàn tất.', tx.hash)
       await tx.wait(1)
@@ -130,7 +134,7 @@ export default function Mine() {
 
       setListStep('approved')
     } catch (e) {
-      const err = parseContractError(e)
+      const err = decodeErrorText(e)
       setListStepError(err)
       setListStep('idle')
       updateToast(toastId, 'error', 'Cấp quyền thất bại', err)
@@ -144,21 +148,22 @@ export default function Mine() {
 
     const toastId = showToast('signing', 'Bước 2/2: Niêm yết tác phẩm…', 'Vui lòng xác nhận giá niêm yết trên MetaMask.')
     try {
-      const mkt = mktContract(signer)
+      const mkt = getWriteMarketContract(signer)
       const priceWei = parseEther(listPrice)
-      const tx = await mkt.listItem(MYNFT_ADDRESS, BigInt(listingToken.tokenId), priceWei)
+      const tx = await mkt.listItem(getMyNftAddress(), BigInt(listingToken.tokenId), priceWei)
 
       updateToast(toastId, 'pending', 'Bước 2/2: Đang niêm yết lên sàn…', 'Chờ khối xác nhận niêm yết.', tx.hash)
       await tx.wait(1)
       updateToast(toastId, 'success', 'Niêm yết thành công', `Tác phẩm ${formatLot(listingToken.tokenId)} đã được mở bán.`, tx.hash)
 
+      await dataSource.invalidateToken(listingToken.tokenId)
       setListStep('done')
       setTimeout(() => {
         setListingToken(null)
         load()
       }, 800)
     } catch (e) {
-      const err = parseContractError(e)
+      const err = decodeErrorText(e)
       setListStepError(err)
       setListStep('approved')
       updateToast(toastId, 'error', 'Niêm yết thất bại', err)
@@ -175,17 +180,18 @@ export default function Mine() {
     const toastId = showToast('signing', 'Hủy niêm yết…', `Vui lòng xác nhận hủy bán ${lot} trên ví.`)
 
     try {
-      const mkt = mktContract(signer)
-      const tx = await mkt.cancelListing(MYNFT_ADDRESS, BigInt(cancellingToken.tokenId))
+      const mkt = getWriteMarketContract(signer)
+      const tx = await mkt.cancelListing(getMyNftAddress(), BigInt(cancellingToken.tokenId))
 
-      updateToast(toastId, 'pending', 'Đang xử lý hủy niêm yết…', 'Chờ xác nhận hủy trên Sepolia.', tx.hash)
+      updateToast(toastId, 'pending', 'Đang xử lý hủy niêm yết…', `Chờ xác nhận hủy trên ${ACTIVE_NETWORK.name}.`, tx.hash)
       await tx.wait(1)
       updateToast(toastId, 'success', 'Đã hủy niêm yết', `Tác phẩm ${lot} đã được đưa về trạng thái lưu giữ riêng.`, tx.hash)
 
+      await dataSource.invalidateToken(cancellingToken.tokenId)
       setCancellingToken(null)
       load()
     } catch (e) {
-      updateToast(toastId, 'error', 'Hủy niêm yết thất bại', parseContractError(e))
+      updateToast(toastId, 'error', 'Hủy niêm yết thất bại', decodeErrorText(e))
     } finally {
       setIsCancelling(false)
     }
@@ -200,7 +206,7 @@ export default function Mine() {
     const toastId = showToast('signing', 'Rút doanh thu…', 'Vui lòng xác nhận giao dịch rút tiền trên MetaMask.')
 
     try {
-      const mkt = mktContract(signer)
+      const mkt = getWriteMarketContract(signer)
       const tx = await mkt.withdrawProceeds()
 
       updateToast(toastId, 'pending', 'Đang chuyển ETH về ví…', 'Giao dịch rút doanh thu đang xử lý.', tx.hash)
@@ -209,7 +215,7 @@ export default function Mine() {
 
       load()
     } catch (e) {
-      updateToast(toastId, 'error', 'Rút tiền thất bại', parseContractError(e))
+      updateToast(toastId, 'error', 'Rút tiền thất bại', decodeErrorText(e))
     } finally {
       setIsWithdrawing(false)
     }
@@ -234,14 +240,14 @@ export default function Mine() {
         <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
           <p className="font-serif text-2xl text-[var(--warn)]">Mạng không tương thích</p>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Vui lòng chuyển mạng ví sang Ethereum Sepolia để tương tác với bộ sưu tập của bạn.
+            Vui lòng chuyển mạng ví sang {ACTIVE_NETWORK.name} để tương tác với bộ sưu tập của bạn.
           </p>
         </div>
       </main>
     )
   }
 
-  const listedCount = myTokens.filter((t) => t.isListed).length
+  const listedCount = myTokens.filter((t) => Boolean(t.listing)).length
   const unlistedCount = myTokens.length - listedCount
 
   return (
@@ -338,7 +344,9 @@ export default function Mine() {
               Danh sách chi tiết các tác phẩm bạn đang sở hữu và quản lý niêm yết.
             </p>
             <button
-              onClick={load}
+              onClick={() => {
+                dataSource.refresh().then(load)
+              }}
               disabled={loading}
               className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
             >
@@ -381,8 +389,11 @@ export default function Mine() {
                   </thead>
                   <tbody className="divide-y divide-[var(--line)] text-xs">
                     {myTokens.map((token) => {
-                      const lot = formatLot(token.tokenId)
-                      const name = token.metadata?.name || lot
+                      const lot = token.lot
+                      const name = token.meta?.name || lot
+                      const isListed = Boolean(token.listing)
+                      const isInvalid =
+                        token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
 
                       return (
                         <tr key={token.tokenId} className="hover:bg-[var(--raised)] transition-colors">
@@ -390,9 +401,9 @@ export default function Mine() {
                           <td className="py-2.5 px-4">
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 shrink-0 bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden">
-                                {token.metadata?.image ? (
+                                {token.meta?.image ? (
                                   <img
-                                    src={ipfsUrl(token.metadata.image)}
+                                    src={ipfsUrl(token.meta.image)}
                                     alt={name}
                                     className="w-full h-full object-cover"
                                   />
@@ -409,15 +420,29 @@ export default function Mine() {
 
                           {/* Cột 2: Trạng thái */}
                           <td className="py-2.5 px-3">
-                            <span className={`badge ${token.isListed ? 'badge-accent' : ''}`}>
-                              {token.isListed ? 'Đang bán' : 'Chưa bán'}
+                            <span
+                              className={`badge ${
+                                token.listing?.status === 'active'
+                                  ? 'badge-accent'
+                                  : isInvalid
+                                  ? 'badge-warn'
+                                  : ''
+                              }`}
+                            >
+                              {token.listing?.status === 'active'
+                                ? 'Đang bán'
+                                : isInvalid
+                                ? 'Không hợp lệ'
+                                : 'Chưa bán'}
                             </span>
                           </td>
 
                           {/* Cột 3: Giá niêm yết */}
                           <td className="py-2.5 px-3 text-right tabular font-mono">
-                            {token.isListed ? (
-                              <span className="font-semibold text-[var(--text)]">{token.priceEth} ETH</span>
+                            {token.listing ? (
+                              <span className="font-semibold text-[var(--text)]">
+                                {formatEth(token.listing.priceWei)} ETH
+                              </span>
                             ) : (
                               <span className="text-[var(--muted)]">—</span>
                             )}
@@ -425,13 +450,13 @@ export default function Mine() {
 
                           {/* Cột 4: Bán gần nhất */}
                           <td className="py-2.5 px-3 text-right tabular font-mono text-[var(--muted)] hidden sm:table-cell">
-                            {token.lastSoldPrice ? `${token.lastSoldPrice} ETH` : '—'}
+                            {token.lastSale ? `${formatEth(token.lastSale.priceWei)} ETH` : '—'}
                           </td>
 
                           {/* Cột 5: Thao tác */}
                           <td className="py-2.5 px-4 text-right">
                             <div className="flex items-center justify-end gap-2">
-                              {!token.isListed ? (
+                              {!isListed ? (
                                 <button
                                   onClick={() => handleStartListing(token)}
                                   className="btn-primary text-xs py-1 px-3 min-h-[32px]"
@@ -507,7 +532,6 @@ export default function Mine() {
               />
             </div>
 
-            {/* Bộ chọn bố cục nghệ thuật thuật toán */}
             <div>
               <label className="block text-[var(--text)] font-medium mb-2">Bố cục nghệ thuật</label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -528,7 +552,6 @@ export default function Mine() {
               </div>
             </div>
 
-            {/* Khung xem trước trực tiếp */}
             <div className="pt-2">
               <span className="block text-[var(--muted)] mb-2">Xem trước tác phẩm SVG:</span>
               <div className="aspect-square max-w-[200px] mx-auto border border-[var(--line)] rounded overflow-hidden">
@@ -536,7 +559,6 @@ export default function Mine() {
               </div>
             </div>
 
-            {/* Tùy chọn nâng cao: Nhập URI thủ công */}
             <div className="pt-2 border-t border-[var(--line)]">
               <label className="flex items-center gap-2 cursor-pointer text-[var(--muted)] hover:text-[var(--text)]">
                 <input
@@ -570,7 +592,7 @@ export default function Mine() {
                 {isMinting ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Đang đúc tác phẩm lên Sepolia...</span>
+                    <span>Đang đúc tác phẩm lên {ACTIVE_NETWORK.name}...</span>
                   </>
                 ) : (
                   <span>Xác nhận đúc NFT</span>
@@ -620,7 +642,7 @@ export default function Mine() {
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
                 <span className="font-mono text-xs text-[var(--muted)]">
-                  {formatLot(listingToken.tokenId)}
+                  {listingToken.lot}
                 </span>
                 <button
                   onClick={() => setListingToken(null)}
@@ -633,11 +655,10 @@ export default function Mine() {
               <div>
                 <h3 className="font-serif text-xl text-[var(--text)]">Đăng bán tác phẩm</h3>
                 <p className="text-xs text-[var(--muted)] mt-1">
-                  {listingToken.metadata?.name || `Tác phẩm #${listingToken.tokenId}`}
+                  {listingToken.meta?.name || `Tác phẩm #${listingToken.tokenId}`}
                 </p>
               </div>
 
-              {/* Tiến trình 2 bước trực quan */}
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3 text-xs">
                   <div
@@ -676,7 +697,6 @@ export default function Mine() {
                 </div>
               </div>
 
-              {/* Ô nhập giá */}
               <div className="space-y-2 pt-2">
                 <label className="block text-xs font-medium text-[var(--text)]">
                   Giá chào bán (ETH)
@@ -697,7 +717,6 @@ export default function Mine() {
               )}
             </div>
 
-            {/* Các nút bấm thao tác */}
             <div className="pt-4 border-t border-[var(--line)] flex gap-2">
               <button
                 onClick={() => setListingToken(null)}
@@ -749,7 +768,7 @@ export default function Mine() {
           <div className="p-6 max-w-sm w-full bg-[var(--panel)] border border-[var(--line)] rounded shadow-2xl space-y-4">
             <h3 className="font-serif text-lg text-[var(--text)]">Xác nhận hủy niêm yết</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Bạn có chắc chắn muốn hủy bán tác phẩm <strong>{formatLot(cancellingToken.tokenId)}</strong>? Tác phẩm sẽ được rút khỏi bảng giao dịch công khai.
+              Bạn có chắc chắn muốn hủy bán tác phẩm <strong>{cancellingToken.lot}</strong>? Tác phẩm sẽ được rút khỏi bảng giao dịch công khai.
             </p>
             <div className="flex gap-2 pt-2">
               <button

@@ -5,30 +5,34 @@ import { formatEther } from 'ethers'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import {
-  fetchToken,
-  fetchTokenProvenance,
-  fetchTokenPriceHistory,
-  estimateBuyGas,
-  mktContract,
-  type NftListing,
-  type OnChainEvent,
-  type PriceHistoryPoint,
-} from '../services/contracts'
-import {
-  MYNFT_ADDRESS,
-  MARKET_ADDRESS,
-  CHAIN_ID,
-  formatLot,
-  shortAddr,
-  ipfsUrl,
-  addrLink,
-  txLink,
-  parseContractError,
-} from '../config'
+import { dataSource, type ActivityEvent, type NftItem } from '../data'
+import { getMarketAddress, getMyNftAddress, getWriteMarketContract } from '../chain/contracts'
+import { decodeErrorText } from '../chain/errors'
+import { ACTIVE_NETWORK, addrLink, txLink } from '../chain/networks'
+import { getReadProvider } from '../chain/provider'
+import { splitFee } from '../lib/fee'
+import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
 import GenerativeArt from '../components/GenerativeArt'
 
 type DetailTab = 'history' | 'activity' | 'contract'
+
+interface PriceHistoryPoint {
+  blockNumber: number
+  priceEth: number
+  txHash: string
+}
+
+function describeActivity(ev: ActivityEvent): string {
+  if (ev.type === 'mint') return 'Đúc tác phẩm lần đầu'
+  if (ev.type === 'transfer') {
+    return `Chuyển quyền sở hữu tới ví ${ev.to ? shortAddr(ev.to) : '—'}`
+  }
+  if (ev.type === 'list') {
+    return `Niêm yết bán với giá ${ev.priceWei !== undefined ? formatEthExact(ev.priceWei) : '—'} ETH`
+  }
+  if (ev.type === 'cancel') return 'Hủy niêm yết'
+  return `Được mua với giá ${ev.priceWei !== undefined ? formatEthExact(ev.priceWei) : '—'} ETH`
+}
 
 export default function NftDetail() {
   const { id } = useParams<{ id: string }>()
@@ -38,26 +42,26 @@ export default function NftDetail() {
   const { showToast, updateToast, setCelebrationLot } = useToast()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
 
-  const [token, setToken] = useState<NftListing | null>(null)
+  const [token, setToken] = useState<NftItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [isNonExistent, setIsNonExistent] = useState(false)
   const [isRpcError, setIsRpcError] = useState(false)
   const [rpcErrorMsg, setRpcErrorMsg] = useState('')
   const [imgError, setImgError] = useState(false)
-  const [provenance, setProvenance] = useState<OnChainEvent[]>([])
+  const [provenance, setProvenance] = useState<ActivityEvent[]>([])
   const [priceHistory, setPriceHistory] = useState<PriceHistoryPoint[]>([])
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
 
   // Modal mua tác phẩm
   const [buyModalOpen, setBuyModalOpen] = useState(false)
-  const [estimatedGasEth, setEstimatedGasEth] = useState<string>('~0.00018 ETH')
+  const [estimatedGasEth, setEstimatedGasEth] = useState<string>('—')
   const [estimatingGas, setEstimatingGas] = useState(false)
   const [isBuying, setIsBuying] = useState(false)
 
   const lotText = isNaN(tokenId) ? '' : formatLot(tokenId)
 
   const load = useCallback(async () => {
-    if (isNaN(tokenId)) {
+    if (!Number.isInteger(tokenId) || tokenId < 0) {
       setIsNonExistent(true)
       setLoading(false)
       return
@@ -69,28 +73,33 @@ export default function NftDetail() {
     setImgError(false)
 
     try {
-      const res = await fetchToken(tokenId)
-      if (res.isNonExistent) {
-        setIsNonExistent(true)
-      } else if (res.isRpcError) {
-        setIsRpcError(true)
-        setRpcErrorMsg(res.errorMessage || 'Lỗi kết nối RPC.')
-      } else {
-        setToken(res.token)
-        document.title = `${res.token?.metadata?.name || lotText} — Atelier d'Art`
-      }
-
-      // Quét dòng sự kiện provenance và lịch sử giá song song
-      const [evts, historyPoints] = await Promise.all([
-        fetchTokenProvenance(tokenId).catch(() => []),
-        fetchTokenPriceHistory(tokenId).catch(() => []),
+      const [item, history] = await Promise.all([
+        dataSource.getNft(tokenId),
+        dataSource.getNftHistory(tokenId).catch(() => [] as ActivityEvent[]),
       ])
 
-      setProvenance(evts)
-      setPriceHistory(historyPoints)
-    } catch {
+      if (!item) {
+        setIsNonExistent(true)
+        setToken(null)
+      } else {
+        setToken(item)
+        document.title = `${item.meta?.name || lotText} — Atelier d'Art`
+      }
+
+      setProvenance(history)
+      const sales = history
+        .filter((e) => e.type === 'sale' && e.priceWei !== undefined)
+        .slice()
+        .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
+        .map((e) => ({
+          blockNumber: e.block,
+          priceEth: Number(formatEther(e.priceWei!)),
+          txHash: e.txHash,
+        }))
+      setPriceHistory(sales)
+    } catch (err) {
       setIsRpcError(true)
-      setRpcErrorMsg('Không thể tải thông tin tác phẩm từ blockchain.')
+      setRpcErrorMsg(decodeErrorText(err))
     } finally {
       setLoading(false)
     }
@@ -100,60 +109,74 @@ export default function NftDetail() {
     load()
   }, [load])
 
-  // Chuẩn bị modal mua: ước tính gas thực tế
+  // Chuẩn bị modal mua: ước tính gas thực tế (không có giá trị giả mặc định)
   const openBuyModal = async () => {
-    if (!token || !signer) return
+    if (!token?.listing || !signer) return
     setBuyModalOpen(true)
     setEstimatingGas(true)
+    setEstimatedGasEth('—')
     try {
-      const est = await estimateBuyGas(tokenId, token.price, signer)
-      setEstimatedGasEth(`~${est.estimatedFeeEth.slice(0, 8)} ETH`)
+      const mkt = getWriteMarketContract(signer)
+      const provider = getReadProvider()
+      const [gasEst, feeData] = await Promise.all([
+        mkt.buyItem.estimateGas(getMyNftAddress(), tokenId, {
+          value: token.listing.priceWei,
+        }),
+        provider.getFeeData(),
+      ])
+      if (feeData.gasPrice) {
+        setEstimatedGasEth(`~${formatEth(gasEst * feeData.gasPrice, 6)} ETH`)
+      }
     } catch {
-      setEstimatedGasEth('~0.00018 ETH')
+      setEstimatedGasEth('—')
     } finally {
       setEstimatingGas(false)
     }
   }
 
   const handleConfirmBuy = async () => {
-    if (!signer || !token) return
+    if (!signer || !token?.listing) return
     setIsBuying(true)
     const toastId = showToast('signing', `Đang chuẩn bị mua ${lotText}`, 'Vui lòng xác nhận giao dịch trên ví MetaMask.')
 
     try {
-      const mkt = mktContract(signer)
-      const tx = await mkt.buyItem(token.owner, BigInt(tokenId), { value: token.price })
+      const mkt = getWriteMarketContract(signer)
+      const tx = await mkt.buyItem(getMyNftAddress(), BigInt(tokenId), {
+        value: token.listing.priceWei,
+      })
 
-      updateToast(toastId, 'pending', `Giao dịch mua ${lotText} đang xử lý`, 'Chờ xác nhận từ các khối Sepolia...', tx.hash)
+      updateToast(toastId, 'pending', `Giao dịch mua ${lotText} đang xử lý`, `Chờ xác nhận trên ${ACTIVE_NETWORK.name}...`, tx.hash)
 
       const receipt = await tx.wait()
       updateToast(toastId, 'success', `Mua ${lotText} thành công!`, 'Quyền sở hữu đã được chuyển vào ví của bạn.', receipt.hash)
 
       setBuyModalOpen(false)
       setCelebrationLot(lotText)
+      await dataSource.invalidateToken(tokenId)
       load()
     } catch (err: unknown) {
-      const parsed = parseContractError(err)
-      updateToast(toastId, 'error', 'Giao dịch mua thất bại', parsed)
+      updateToast(toastId, 'error', 'Giao dịch mua thất bại', decodeErrorText(err))
     } finally {
       setIsBuying(false)
     }
   }
 
-  // Phân chia phí sàn
-  const priceWei = token?.price ?? 0n
-  const feeWei = (priceWei * feeBps) / 10000n
-  const sellerReceivesWei = priceWei - feeWei
+  // Phân chia phí sàn bằng BigInt
+  const feeSplit =
+    token?.listing && feeBps !== null
+      ? splitFee(token.listing.priceWei, feeBps)
+      : null
 
   const isOwner = Boolean(address && token?.owner && address.toLowerCase() === token.owner.toLowerCase())
-  const isSeller = Boolean(address && token?.seller && address.toLowerCase() === token.seller.toLowerCase())
-  const canBuy = Boolean(token?.isListed && !isOwner && !isSeller && !paused && chainId === CHAIN_ID)
+  const isSeller = Boolean(address && token?.listing?.seller && address.toLowerCase() === token.listing.seller.toLowerCase())
+  const isListingActive = token?.listing?.status === 'active'
+  const canBuy = Boolean(isListingActive && !isOwner && !isSeller && !paused && chainId === ACTIVE_NETWORK.chainId)
 
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-16 text-center text-xs text-[var(--muted)] space-y-3">
         <div className="w-8 h-8 mx-auto border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-        <p className="font-mono">Đang đọc thông tin tác phẩm từ Sepolia...</p>
+        <p className="font-mono">Đang đọc thông tin tác phẩm từ {ACTIVE_NETWORK.name}...</p>
       </div>
     )
   }
@@ -193,7 +216,13 @@ export default function NftDetail() {
     )
   }
 
-  const name = token.metadata?.name || `Tác phẩm #${tokenId}`
+  const name = token.meta?.name || `Tác phẩm #${tokenId}`
+  const ownerHref = addrLink(token.owner)
+  const sellerHref = token.listing?.seller ? addrLink(token.listing.seller) : null
+  const myNftAddress = getMyNftAddress()
+  const marketAddress = getMarketAddress()
+  const myNftHref = addrLink(myNftAddress)
+  const marketHref = addrLink(marketAddress)
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
@@ -212,9 +241,9 @@ export default function NftDetail() {
             ========================================================= */}
         <div className="md:col-span-6 bg-[var(--panel)] border border-[var(--line)] rounded p-4">
           <div className="aspect-square w-full bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden flex items-center justify-center relative">
-            {token.metadata?.image && !imgError ? (
+            {token.meta?.image && !imgError ? (
               <img
-                src={ipfsUrl(token.metadata.image)}
+                src={ipfsUrl(token.meta.image)}
                 alt={name}
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover"
@@ -235,8 +264,20 @@ export default function NftDetail() {
           <div>
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs text-[var(--muted)]">{lotText}</span>
-              <span className={`badge ${token.isListed ? 'badge-accent' : ''}`}>
-                {token.isListed ? 'Đang niêm yết' : 'Chưa niêm yết'}
+              <span
+                className={`badge ${
+                  isListingActive
+                    ? 'badge-accent'
+                    : token.listing
+                    ? 'badge-warn'
+                    : ''
+                }`}
+              >
+                {isListingActive
+                  ? 'Đang niêm yết'
+                  : token.listing
+                  ? 'Không hợp lệ'
+                  : 'Chưa niêm yết'}
               </span>
             </div>
 
@@ -244,9 +285,9 @@ export default function NftDetail() {
               {name}
             </h1>
 
-            {token.metadata?.description ? (
+            {token.meta?.description ? (
               <p className="text-xs text-[var(--muted)] mt-2 leading-relaxed">
-                {token.metadata.description}
+                {token.meta.description}
               </p>
             ) : null}
           </div>
@@ -255,45 +296,56 @@ export default function NftDetail() {
           <div className="grid grid-cols-2 gap-4 py-3 border-y border-[var(--line)] text-xs font-mono">
             <div>
               <p className="text-[11px] text-[var(--muted)] mb-1">Chủ sở hữu</p>
-              <a
-                href={addrLink(token.owner)}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[var(--text)] hover:text-[var(--accent)] transition-colors inline-flex items-center gap-1"
-              >
-                {shortAddr(token.owner)} <ExternalLink size={10} />
-              </a>
-            </div>
-            {token.isListed && token.seller && (
-              <div>
-                <p className="text-[11px] text-[var(--muted)] mb-1">Người niêm yết</p>
+              {ownerHref ? (
                 <a
-                  href={addrLink(token.seller)}
+                  href={ownerHref}
                   target="_blank"
                   rel="noreferrer"
                   className="text-[var(--text)] hover:text-[var(--accent)] transition-colors inline-flex items-center gap-1"
                 >
-                  {shortAddr(token.seller)} <ExternalLink size={10} />
+                  {shortAddr(token.owner)} <ExternalLink size={10} />
                 </a>
+              ) : (
+                <span className="text-[var(--text)]">{shortAddr(token.owner)}</span>
+              )}
+            </div>
+            {token.listing && (
+              <div>
+                <p className="text-[11px] text-[var(--muted)] mb-1">Người niêm yết</p>
+                {sellerHref ? (
+                  <a
+                    href={sellerHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[var(--text)] hover:text-[var(--accent)] transition-colors inline-flex items-center gap-1"
+                  >
+                    {shortAddr(token.listing.seller)} <ExternalLink size={10} />
+                  </a>
+                ) : (
+                  <span className="text-[var(--text)]">{shortAddr(token.listing.seller)}</span>
+                )}
               </div>
             )}
           </div>
 
           {/* Hộp Giá & Mua Ngay */}
           <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-5 space-y-4">
-            {token.isListed ? (
+            {token.listing ? (
               <>
                 <div className="flex items-baseline justify-between">
                   <div>
                     <p className="text-xs text-[var(--muted)] mb-0.5">Giá chào bán</p>
-                    <p className="tabular font-mono text-2xl font-bold text-[var(--text)]">
-                      {token.priceEth} <span className="text-sm font-normal text-[var(--muted)]">ETH</span>
+                    <p
+                      className="tabular font-mono text-2xl font-bold text-[var(--text)]"
+                      title={`${token.listing.priceWei.toString()} wei`}
+                    >
+                      {formatEth(token.listing.priceWei)} <span className="text-sm font-normal text-[var(--muted)]">ETH</span>
                     </p>
                   </div>
                   <div className="text-right">
                     <span className="text-[11px] text-[var(--muted)]">Phí sàn ({feePercent})</span>
                     <p className="tabular font-mono text-xs text-[var(--muted)]">
-                      {formatEther(feeWei)} ETH
+                      {feeSplit ? `${formatEthExact(feeSplit.feeWei)} ETH` : '—'}
                     </p>
                   </div>
                 </div>
@@ -301,11 +353,17 @@ export default function NftDetail() {
                 <div className="pt-2 border-t border-[var(--line)] flex justify-between text-xs text-[var(--muted)]">
                   <span>Người bán thực nhận</span>
                   <span className="tabular font-mono text-[var(--text)] font-medium">
-                    {formatEther(sellerReceivesWei)} ETH
+                    {feeSplit ? `${formatEthExact(feeSplit.sellerWei)} ETH` : '—'}
                   </span>
                 </div>
 
-                {canBuy ? (
+                {!isListingActive ? (
+                  <p className="text-xs text-[var(--warn)] text-center py-2 font-medium">
+                    {token.listing.status === 'stale'
+                      ? 'Niêm yết này không còn hợp lệ vì NFT đã rời ví người bán (StaleListing).'
+                      : 'Người bán đã thu hồi quyền chuyển NFT của sàn, không thể mua.'}
+                  </p>
+                ) : canBuy ? (
                   <button
                     onClick={openBuyModal}
                     className="btn-primary w-full text-xs font-sans h-11"
@@ -392,21 +450,19 @@ export default function NftDetail() {
                       <div className="flex justify-between items-center text-[11px] text-[var(--muted)]">
                         <span>Biểu đồ giá khớp lệnh (ETH)</span>
                         <span className="tabular font-mono">
-                          Biên độ: {Math.min(...priceHistory.map(p => p.priceEth))} – {Math.max(...priceHistory.map(p => p.priceEth))} ETH
+                          Biên độ: {Math.min(...priceHistory.map((p) => p.priceEth))} – {Math.max(...priceHistory.map((p) => p.priceEth))} ETH
                         </span>
                       </div>
 
-                      {/* Render SVG Line Chart */}
                       <div className="w-full h-36 bg-[var(--raised)] border border-[var(--line)] rounded p-2 flex items-center justify-center">
                         <svg className="w-full h-full" viewBox="0 0 360 120">
-                          {/* Grid lines */}
                           <line x1="20" y1="20" x2="340" y2="20" stroke="var(--line)" strokeDasharray="3 3" />
                           <line x1="20" y1="60" x2="340" y2="60" stroke="var(--line)" strokeDasharray="3 3" />
                           <line x1="20" y1="100" x2="340" y2="100" stroke="var(--line)" strokeDasharray="3 3" />
 
                           {(() => {
-                            const minP = Math.min(...priceHistory.map(p => p.priceEth))
-                            const maxP = Math.max(...priceHistory.map(p => p.priceEth))
+                            const minP = Math.min(...priceHistory.map((p) => p.priceEth))
+                            const maxP = Math.max(...priceHistory.map((p) => p.priceEth))
                             const range = maxP - minP || 1
 
                             const coords = priceHistory.map((p, i) => {
@@ -467,39 +523,56 @@ export default function NftDetail() {
                     </p>
                   ) : (
                     <div className="divide-y divide-[var(--line)]">
-                      {provenance.map((ev, idx) => (
-                        <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`badge text-[10px] ${
-                                ev.name === 'ItemSold'
-                                  ? 'badge-up'
-                                  : ev.name === 'ItemListed'
-                                  ? 'badge-accent'
-                                  : 'badge-down'
-                              }`}
-                            >
-                              {ev.name === 'ItemSold' ? 'KHỚP LỆNH' : ev.name === 'ItemListed' ? 'NIÊM YẾT' : 'ĐÚC / CHUYỂN'}
-                            </span>
-                            <span className="text-[var(--text)]">{ev.summary}</span>
+                      {provenance.map((ev, idx) => {
+                        const evHref = txLink(ev.txHash)
+                        return (
+                          <div key={`${ev.txHash}-${ev.logIndex}-${idx}`} className="py-2.5 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`badge text-[10px] ${
+                                  ev.type === 'sale'
+                                    ? 'badge-up'
+                                    : ev.type === 'list'
+                                    ? 'badge-accent'
+                                    : 'badge-down'
+                                }`}
+                              >
+                                {ev.type === 'sale'
+                                  ? 'KHỚP LỆNH'
+                                  : ev.type === 'list'
+                                  ? 'NIÊM YẾT'
+                                  : ev.type === 'cancel'
+                                  ? 'HỦY'
+                                  : ev.type === 'mint'
+                                  ? 'ĐÚC'
+                                  : 'CHUYỂN'}
+                              </span>
+                              <span className="text-[var(--text)]">{describeActivity(ev)}</span>
+                            </div>
+                            {evHref ? (
+                              <a
+                                href={evHref}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-[11px] text-[var(--muted)] hover:text-[var(--text)] shrink-0 flex items-center gap-1"
+                              >
+                                <span>Khối {ev.block}</span>
+                                <ExternalLink size={10} />
+                              </a>
+                            ) : (
+                              <span className="font-mono text-[11px] text-[var(--muted)] shrink-0">
+                                Khối {ev.block}
+                              </span>
+                            )}
                           </div>
-                          <a
-                            href={txLink(ev.txHash)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-mono text-[11px] text-[var(--muted)] hover:text-[var(--text)] shrink-0 flex items-center gap-1"
-                          >
-                            <span>Khối {ev.blockNumber}</span>
-                            <ExternalLink size={10} />
-                          </a>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
               )}
 
-              {/* TAB 3: THÔNG TIN HỢP ĐỒNG (KHÔNG GHI CHỮ VERIFIED) */}
+              {/* TAB 3: THÔNG TIN HỢP ĐỒNG */}
               {activeTab === 'contract' && (
                 <div className="space-y-3 font-mono text-xs">
                   <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
@@ -508,7 +581,9 @@ export default function NftDetail() {
                   </div>
                   <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
                     <span className="text-[var(--muted)] font-sans">Mạng thử nghiệm</span>
-                    <span className="text-[var(--text)]">Ethereum Sepolia (Chain ID: 11155111)</span>
+                    <span className="text-[var(--text)]">
+                      {ACTIVE_NETWORK.name} (Chain ID: {ACTIVE_NETWORK.chainId})
+                    </span>
                   </div>
                   <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
                     <span className="text-[var(--muted)] font-sans">Mã Token ID</span>
@@ -516,36 +591,33 @@ export default function NftDetail() {
                   </div>
                   <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
                     <span className="text-[var(--muted)] font-sans">Hợp đồng MyNFT</span>
-                    <a
-                      href={addrLink(MYNFT_ADDRESS)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                    >
-                      {shortAddr(MYNFT_ADDRESS)} <ExternalLink size={10} />
-                    </a>
-                  </div>
-                  <div className="flex justify-between items-center py-1.5 border-b border-[var(--line)]">
-                    <span className="text-[var(--muted)] font-sans">Hợp đồng Marketplace</span>
-                    <a
-                      href={addrLink(MARKET_ADDRESS)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                    >
-                      {shortAddr(MARKET_ADDRESS)} <ExternalLink size={10} />
-                    </a>
+                    {myNftHref ? (
+                      <a
+                        href={myNftHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+                      >
+                        {shortAddr(myNftAddress)} <ExternalLink size={10} />
+                      </a>
+                    ) : (
+                      <span className="text-[var(--text)]">{shortAddr(myNftAddress)}</span>
+                    )}
                   </div>
                   <div className="flex justify-between items-center py-1.5">
-                    <span className="text-[var(--muted)] font-sans">Mã nguồn trên Etherscan</span>
-                    <a
-                      href={`https://sepolia.etherscan.io/address/${MARKET_ADDRESS}#code`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
-                    >
-                      Xem mã nguồn Etherscan <ExternalLink size={10} />
-                    </a>
+                    <span className="text-[var(--muted)] font-sans">Hợp đồng Marketplace</span>
+                    {marketHref ? (
+                      <a
+                        href={marketHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+                      >
+                        {shortAddr(marketAddress)} <ExternalLink size={10} />
+                      </a>
+                    ) : (
+                      <span className="text-[var(--text)]">{shortAddr(marketAddress)}</span>
+                    )}
                   </div>
                 </div>
               )}
@@ -557,7 +629,7 @@ export default function NftDetail() {
       {/* =========================================================
           MODAL XÁC NHẬN MUA TÁC PHẨM
           ========================================================= */}
-      {buyModalOpen && token && (
+      {buyModalOpen && token.listing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
           <div className="p-6 max-w-md w-full bg-[var(--panel)] text-left space-y-4 border border-[var(--line)] rounded shadow-2xl">
             <div className="flex items-start justify-between border-b border-[var(--line)] pb-3">
@@ -581,19 +653,19 @@ export default function NftDetail() {
               <div className="flex justify-between items-center">
                 <span className="text-[var(--muted)]">Người bán (Nhận tiền)</span>
                 <span className="tabular font-mono text-[var(--text)]">
-                  {shortAddr(token.seller || token.owner)}
+                  {shortAddr(token.listing.seller)}
                 </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-[var(--muted)]">Giá thanh toán</span>
                 <span className="tabular font-mono font-semibold text-[var(--text)]">
-                  {token.priceEth} ETH
+                  {formatEth(token.listing.priceWei)} ETH
                 </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-[var(--muted)]">Phí sàn trích lại ({feePercent})</span>
                 <span className="tabular font-mono text-[var(--muted)]">
-                  {formatEther(feeWei)} ETH
+                  {feeSplit ? `${formatEthExact(feeSplit.feeWei)} ETH` : '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center">

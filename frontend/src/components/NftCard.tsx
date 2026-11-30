@@ -1,19 +1,20 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { NftListing } from '../services/contracts'
-import { formatLot, shortAddr, ipfsUrl } from '../config'
+import type { NftItem } from '../data'
+import { formatEth, formatLot, shortAddr, ipfsUrl } from '../lib/format'
 import GenerativeArt from './GenerativeArt'
 
 interface NftCardProps {
-  token: NftListing
+  token: NftItem
 }
 
 export default function NftCard({ token }: NftCardProps) {
   const [imgError, setImgError] = useState(false)
   const lotText = formatLot(token.tokenId)
-  const name = token.metadata?.name || `${lotText}`
-  const rawImage = token.metadata?.image ? ipfsUrl(token.metadata.image) : null
+  const name = token.meta?.name || lotText
+  const rawImage = token.meta?.image ? ipfsUrl(token.meta.image) : null
   const showFallback = !rawImage || imgError
+  const isActive = token.listing?.status === 'active'
 
   return (
     <div className="bg-[var(--panel)] border border-[var(--line)] rounded flex flex-col overflow-hidden text-left hover:border-[var(--accent)] transition-colors">
@@ -35,9 +36,13 @@ export default function NftCard({ token }: NftCardProps) {
         )}
 
         <div className="absolute top-2.5 right-2.5">
-          {token.isListed ? (
+          {isActive ? (
             <span className="badge badge-accent">
               Đang bán
+            </span>
+          ) : token.listing ? (
+            <span className="badge badge-warn">
+              Không hợp lệ
             </span>
           ) : (
             <span className="badge">
@@ -60,9 +65,9 @@ export default function NftCard({ token }: NftCardProps) {
             {name}
           </Link>
 
-          {token.metadata?.description ? (
+          {token.meta?.description ? (
             <p className="text-xs text-[var(--muted)] mt-1 line-clamp-2 leading-relaxed">
-              {token.metadata.description}
+              {token.meta.description}
             </p>
           ) : null}
         </div>
@@ -70,9 +75,9 @@ export default function NftCard({ token }: NftCardProps) {
         <div className="mt-3.5 pt-2.5 border-t border-[var(--line)] flex items-end justify-between text-xs">
           <div>
             <p className="text-[11px] text-[var(--muted)] mb-0.5">Giá</p>
-            {token.isListed ? (
+            {token.listing ? (
               <p className="tabular font-mono text-sm font-semibold text-[var(--text)]">
-                {token.priceEth} <span className="text-[11px] font-normal text-[var(--muted)]">ETH</span>
+                {formatEth(token.listing.priceWei)} <span className="text-[11px] font-normal text-[var(--muted)]">ETH</span>
               </p>
             ) : (
               <p className="text-xs text-[var(--muted)] italic">

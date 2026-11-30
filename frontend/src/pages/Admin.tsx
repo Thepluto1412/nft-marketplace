@@ -5,8 +5,24 @@ import { ShieldAlert, Pause, Play, Percent, Landmark, ExternalLink, RefreshCw } 
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { mktContract, fetchAdminEvents, type OnChainEvent } from '../services/contracts'
-import { txLink, parseContractError } from '../config'
+import { dataSource, type AdminEvent } from '../data'
+import { getWriteMarketContract } from '../chain/contracts'
+import { decodeErrorText } from '../chain/errors'
+import { ACTIVE_NETWORK, txLink } from '../chain/networks'
+import { formatFeePercent } from '../lib/fee'
+import { formatEthExact } from '../lib/format'
+
+function describeAdminEvent(evt: AdminEvent): string {
+  if (evt.name === 'FeeUpdated' && evt.newFeeBps !== undefined) {
+    return `Cập nhật phí sàn thành ${formatFeePercent(evt.newFeeBps)} (${evt.newFeeBps} bps)`
+  }
+  if (evt.name === 'Paused') return 'Tạm dừng hoạt động sàn giao dịch'
+  if (evt.name === 'Unpaused') return 'Mở lại hoạt động sàn giao dịch'
+  if (evt.name === 'FeesWithdrawn' && evt.amountWei !== undefined) {
+    return `Rút ${formatEthExact(evt.amountWei)} ETH phí sàn về ví chủ sở hữu`
+  }
+  return evt.name
+}
 
 export default function Admin() {
   const { signer, address } = useWallet()
@@ -16,7 +32,7 @@ export default function Admin() {
   const [accFees, setAccFees] = useState<bigint>(0n)
   const [loadingAccFees, setLoadingAccFees] = useState(false)
   const [newFeeBps, setNewFeeBps] = useState('')
-  const [adminEvents, setAdminEvents] = useState<OnChainEvent[]>([])
+  const [adminEvents, setAdminEvents] = useState<AdminEvent[]>([])
 
   const [isTogglingPause, setIsTogglingPause] = useState(false)
   const [isSettingFee, setIsSettingFee] = useState(false)
@@ -29,13 +45,12 @@ export default function Admin() {
   const loadAdminData = useCallback(async () => {
     setLoadingAccFees(true)
     try {
-      const mkt = mktContract()
-      const fees = (await mkt.accumulatedFees()) as bigint
-      setAccFees(fees)
-
-      fetchAdminEvents(10)
-        .then((evts) => setAdminEvents(evts))
-        .catch(() => setAdminEvents([]))
+      const [stats, evts] = await Promise.all([
+        dataSource.getStats(),
+        dataSource.getAdminEvents(10),
+      ])
+      setAccFees(stats.accumulatedFeesWei)
+      setAdminEvents(evts)
     } catch {
       // Ignored
     } finally {
@@ -58,17 +73,17 @@ export default function Admin() {
     const toastId = showToast('signing', `${actionName}…`, 'Vui lòng xác nhận giao dịch trên MetaMask.')
 
     try {
-      const mkt = mktContract(signer)
+      const mkt = getWriteMarketContract(signer)
       const tx = paused ? await mkt.unpause() : await mkt.pause()
 
-      updateToast(toastId, 'pending', `Đang xử lý ${actionName.toLowerCase()}…`, 'Chờ khối Sepolia xác nhận.', tx.hash)
+      updateToast(toastId, 'pending', `Đang xử lý ${actionName.toLowerCase()}…`, `Chờ khối ${ACTIVE_NETWORK.name} xác nhận.`, tx.hash)
       await tx.wait(1)
       updateToast(toastId, 'success', `${actionName} thành công`, 'Trạng thái sàn đã được cập nhật.', tx.hash)
 
-      refresh()
+      await refresh()
       loadAdminData()
     } catch (e) {
-      updateToast(toastId, 'error', `${actionName} thất bại`, parseContractError(e))
+      updateToast(toastId, 'error', `${actionName} thất bại`, decodeErrorText(e))
     } finally {
       setIsTogglingPause(false)
     }
@@ -87,17 +102,18 @@ export default function Admin() {
     const toastId = showToast('signing', 'Cập nhật phí sàn…', 'Vui lòng xác nhận giao dịch đổi phí trong ví.')
 
     try {
-      const mkt = mktContract(signer)
+      const mkt = getWriteMarketContract(signer)
       const tx = await mkt.setFee(bps)
 
-      updateToast(toastId, 'pending', 'Đang lưu mức phí mới…', 'Chờ xác nhận giao dịch trên Sepolia.', tx.hash)
+      updateToast(toastId, 'pending', 'Đang lưu mức phí mới…', `Chờ xác nhận giao dịch trên ${ACTIVE_NETWORK.name}.`, tx.hash)
       await tx.wait(1)
-      updateToast(toastId, 'success', 'Cập nhật phí thành công', `Phí sàn mới: ${(Number(bps) / 100).toFixed(1)}% (${bps} bps).`, tx.hash)
+      updateToast(toastId, 'success', 'Cập nhật phí thành công', `Phí sàn mới: ${formatFeePercent(bps)} (${bps} bps).`, tx.hash)
 
       setNewFeeBps('')
-      refresh()
+      await refresh()
+      loadAdminData()
     } catch (e) {
-      updateToast(toastId, 'error', 'Đổi phí thất bại', parseContractError(e))
+      updateToast(toastId, 'error', 'Đổi phí thất bại', decodeErrorText(e))
     } finally {
       setIsSettingFee(false)
     }
@@ -110,16 +126,17 @@ export default function Admin() {
     const toastId = showToast('signing', 'Rút phí sàn tích lũy…', 'Vui lòng ký giao dịch rút phí.')
 
     try {
-      const mkt = mktContract(signer)
+      const mkt = getWriteMarketContract(signer)
       const tx = await mkt.withdrawFees()
 
       updateToast(toastId, 'pending', 'Đang chuyển phí sàn về ví owner…', 'Giao dịch đang được khai thác.', tx.hash)
       await tx.wait(1)
       updateToast(toastId, 'success', 'Rút phí thành công', 'Phí sàn tích lũy đã chuyển về ví cá nhân.', tx.hash)
 
+      await refresh()
       loadAdminData()
     } catch (e) {
-      updateToast(toastId, 'error', 'Rút phí thất bại', parseContractError(e))
+      updateToast(toastId, 'error', 'Rút phí thất bại', decodeErrorText(e))
     } finally {
       setIsWithdrawing(false)
     }
@@ -210,12 +227,12 @@ export default function Admin() {
             <h2 className="font-medium text-xs text-[var(--text)] uppercase tracking-wider">Tỷ lệ phí sàn (Fee Bps)</h2>
           </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Phí hiện hành đọc từ hợp đồng: <strong className="text-[var(--text)]">{feePercent}</strong> ({String(feeBps)} bps). Tối đa cho phép: 10% (1000 bps).
+            Phí hiện hành đọc từ hợp đồng: <strong className="text-[var(--text)]">{feePercent}</strong> ({feeBps !== null ? `${String(feeBps)} bps` : '—'}). Tối đa cho phép: 10% (1000 bps).
           </p>
           <div className="space-y-2 pt-1">
             <input
               type="number"
-              placeholder="Nhập bps (ví dụ: 250 = 2.5%)"
+              placeholder="Nhập bps (0 – 1000)"
               value={newFeeBps}
               onChange={(e) => setNewFeeBps(e.target.value)}
               className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
@@ -237,7 +254,7 @@ export default function Admin() {
             <h2 className="font-medium text-xs text-[var(--text)] uppercase tracking-wider">Phí sàn tích lũy</h2>
           </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Khoản phí 2.5% được trích lại từ các giao dịch mua thành công trên sàn:
+            Khoản phí sàn ({feePercent}) được trích lại từ các giao dịch mua thành công trên sàn:
           </p>
           <div className="pt-1 space-y-3">
             <p className="tabular font-mono text-2xl font-bold text-[var(--text)]">
@@ -261,27 +278,36 @@ export default function Admin() {
         <h2 className="font-serif text-lg text-[var(--text)]">Nhật ký sự kiện quản trị on-chain</h2>
         {adminEvents.length === 0 ? (
           <p className="text-xs text-[var(--muted)] py-4 text-center">
-            Chưa có sự kiện quản trị nào được ghi nhận trong các khối gần nhất.
+            Chưa có sự kiện quản trị nào được ghi nhận trong các khối đã đồng bộ.
           </p>
         ) : (
           <div className="divide-y divide-[var(--line)] text-xs">
-            {adminEvents.map((evt, idx) => (
-              <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="badge badge-accent text-[10px]">{evt.name}</span>
-                  <span className="text-[var(--text)]">{evt.summary}</span>
+            {adminEvents.map((evt, idx) => {
+              const href = txLink(evt.txHash)
+              return (
+                <div key={`${evt.txHash}-${evt.logIndex}-${idx}`} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="badge badge-accent text-[10px]">{evt.name}</span>
+                    <span className="text-[var(--text)]">{describeAdminEvent(evt)}</span>
+                  </div>
+                  {href ? (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="tabular font-mono text-[11px] text-[var(--muted)] hover:text-[var(--accent)] shrink-0 flex items-center gap-1"
+                    >
+                      <span>Khối {evt.blockNumber}</span>
+                      <ExternalLink size={10} />
+                    </a>
+                  ) : (
+                    <span className="tabular font-mono text-[11px] text-[var(--muted)] shrink-0">
+                      Khối {evt.blockNumber}
+                    </span>
+                  )}
                 </div>
-                <a
-                  href={txLink(evt.txHash)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="tabular font-mono text-[11px] text-[var(--muted)] hover:text-[var(--accent)] shrink-0 flex items-center gap-1"
-                >
-                  <span>Khối {evt.blockNumber}</span>
-                  <ExternalLink size={10} />
-                </a>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

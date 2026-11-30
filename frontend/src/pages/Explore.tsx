@@ -3,22 +3,64 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Search, ExternalLink, ArrowUpDown, Loader2, Wallet, AlertTriangle } from 'lucide-react'
 import GenerativeArt from '../components/GenerativeArt'
 import {
-  fetchAllListings,
-  fetchMarketRecentEvents,
-  estimateBuyGas,
-  mktContract,
-  type NftListing,
-  type OnChainEvent,
-} from '../services/contracts'
+  dataSource,
+  type ActivityEvent,
+  type MarketStats,
+  type NftItem,
+  type SyncProgress,
+} from '../data'
+import {
+  getMyNftAddress,
+  getReadMarketContract,
+  getWriteMarketContract,
+} from '../chain/contracts'
+import { decodeErrorText } from '../chain/errors'
+import { ACTIVE_NETWORK, addrLink, txLink } from '../chain/networks'
+import { getReadProvider } from '../chain/provider'
+import { splitFee } from '../lib/fee'
+import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useTx } from '../hooks/useTx'
-import { formatLot, shortAddr, ipfsUrl, txLink, addrLink, CHAIN_ID, MYNFT_ADDRESS } from '../config'
 
 type Filter = 'all' | 'listed' | 'unlisted' | 'mine'
 type SortColumn = 'tokenId' | 'price' | 'lastSold' | 'priceChange'
 type SortOrder = 'asc' | 'desc'
+
+function computePriceChange(item: NftItem): {
+  value: number
+  formatted: string
+  isPositive: boolean
+} | null {
+  if (!item.listing || !item.lastSale || item.lastSale.priceWei <= 0n) return null
+  const diffBps = Number(
+    ((item.listing.priceWei - item.lastSale.priceWei) * 1000n) / item.lastSale.priceWei,
+  )
+  const pct = diffBps / 10
+  return {
+    value: pct,
+    formatted: pct >= 0 ? `+${pct.toFixed(1)}%` : `${pct.toFixed(1)}%`,
+    isPositive: pct >= 0,
+  }
+}
+
+function formatActivitySummary(evt: ActivityEvent): string {
+  const lot = formatLot(evt.tokenId)
+  if (evt.type === 'sale' && evt.priceWei !== undefined) {
+    return `Khớp lệnh ${lot} giá ${formatEthExact(evt.priceWei)} ETH`
+  }
+  if (evt.type === 'list' && evt.priceWei !== undefined) {
+    return `Niêm yết ${lot} giá ${formatEthExact(evt.priceWei)} ETH`
+  }
+  if (evt.type === 'cancel') {
+    return `Hủy niêm yết ${lot}`
+  }
+  if (evt.type === 'mint') {
+    return `Đúc ${lot}`
+  }
+  return `Chuyển quyền ${lot}`
+}
 
 export default function Explore() {
   const navigate = useNavigate()
@@ -27,81 +69,111 @@ export default function Explore() {
   const { setCelebrationLot } = useToast()
   const { run, isBusy } = useTx()
 
-  const [tokens, setTokens] = useState<NftListing[]>([])
+  const [tokens, setTokens] = useState<NftItem[]>([])
+  const [stats, setStats] = useState<MarketStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
-  const [events, setEvents] = useState<OnChainEvent[]>([])
+  const [events, setEvents] = useState<ActivityEvent[]>([])
   const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null)
 
   // Sắp xếp
   const [sortCol, setSortCol] = useState<SortColumn>('tokenId')
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc')
 
-  // Ước tính gas cho bảng mua nhanh
-  const [estimatedGasFee, setEstimatedGasFee] = useState<string>('~0.00018 ETH')
+  // Ước tính gas cho bảng mua nhanh (không có giá trị giả mặc định)
+  const [estimatedGasFee, setEstimatedGasFee] = useState<string>('—')
 
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // 1. Tải danh sách token và sự kiện on-chain
+  // 1. Tải danh sách token, thống kê và sự kiện qua DataSource
   const loadData = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true)
     setError(null)
     try {
-      const [tokenData, recentEvents] = await Promise.all([
-        fetchAllListings(60),
-        fetchMarketRecentEvents(12),
+      const [listingPage, recentEvents, marketStats] = await Promise.all([
+        dataSource.getListings({ status: 'all' }),
+        dataSource.getActivity({ limit: 12 }),
+        dataSource.getStats(),
       ])
 
+      const tokenData = listingPage.items
       setTokens(tokenData)
       setEvents(recentEvents)
+      setStats(marketStats)
 
-      // Mặc định chọn token đầu tiên đang niêm yết hoặc token 0 nếu chưa chọn
+      // Mặc định chọn token đầu tiên đang niêm yết hợp lệ hoặc token đầu tiên
       setSelectedTokenId((prev) => {
         if (prev !== null && tokenData.some((t) => t.tokenId === prev)) return prev
-        const firstListed = tokenData.find((t) => t.isListed)
+        const firstListed = tokenData.find((t) => t.listing?.status === 'active')
         return firstListed ? firstListed.tokenId : tokenData[0]?.tokenId ?? null
       })
-    } catch {
+    } catch (err) {
       if (!isSilent) {
-        setError('Không thể tải dữ liệu từ RPC Sepolia. Vui lòng thử lại.')
+        setError(decodeErrorText(err))
       }
     } finally {
       if (!isSilent) setLoading(false)
     }
   }, [])
 
-  // Tải lần đầu và thiết lập Polling mỗi 14 giây
+  // Tải lần đầu và lắng nghe cập nhật block (gom tối đa 12s trong ChainDataSource)
   useEffect(() => {
-    loadData(false)
     document.title = "Thị trường — Atelier d'Art"
-
-    const interval = setInterval(() => {
+    const unsubProgress = dataSource.onSyncProgress((p) => setSyncProgress(p))
+    loadData(false)
+    const unsubData = dataSource.subscribe(() => {
       loadData(true)
-    }, 14000)
+    })
 
-    return () => clearInterval(interval)
+    return () => {
+      unsubProgress()
+      unsubData()
+    }
   }, [loadData])
 
   // Lấy đối tượng token đang chọn
   const selectedToken = tokens.find((t) => t.tokenId === selectedTokenId) ?? null
 
-  // 2. Ước tính gas khi chọn token khác
+  // 2. Ước tính gas thực tế khi chọn token khác (lỗi -> '—', không bịa số)
   useEffect(() => {
-    if (selectedToken && selectedToken.isListed && selectedToken.price > 0n) {
-      estimateBuyGas(selectedToken.tokenId, selectedToken.price, signer)
-        .then((est) => {
-          setEstimatedGasFee(`~${est.estimatedFeeEth.slice(0, 7)} ETH`)
-        })
-        .catch(() => setEstimatedGasFee('~0.00018 ETH'))
+    if (!selectedToken || selectedToken.listing?.status !== 'active') {
+      setEstimatedGasFee('—')
+      return
+    }
+    let cancelled = false
+    const listing = selectedToken.listing
+    const mkt = signer ? getWriteMarketContract(signer) : getReadMarketContract()
+    const provider = getReadProvider()
+
+    Promise.all([
+      mkt.buyItem.estimateGas(getMyNftAddress(), selectedToken.tokenId, {
+        value: listing.priceWei,
+      }),
+      provider.getFeeData(),
+    ])
+      .then(([gasEst, feeData]) => {
+        if (cancelled) return
+        if (!feeData.gasPrice) {
+          setEstimatedGasFee('—')
+          return
+        }
+        setEstimatedGasFee(`~${formatEth(gasEst * feeData.gasPrice, 5)} ETH`)
+      })
+      .catch(() => {
+        if (!cancelled) setEstimatedGasFee('—')
+      })
+
+    return () => {
+      cancelled = true
     }
   }, [selectedToken, signer])
 
   // 3. Phím tắt giao dịch chuyên nghiệp: /, J, K, Enter, Esc
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Bỏ qua nếu đang gõ trong ô input
       const target = e.target as HTMLElement
       const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
 
@@ -146,18 +218,17 @@ export default function Explore() {
   // 4. Lọc và sắp xếp tác phẩm
   const filteredTokens = tokens
     .filter((t) => {
-      if (filter === 'listed') return t.isListed
-      if (filter === 'unlisted') return !t.isListed
+      if (filter === 'listed') return t.listing?.status === 'active'
+      if (filter === 'unlisted') return !t.listing
       if (filter === 'mine') return address && t.owner.toLowerCase() === address.toLowerCase()
       return true
     })
     .filter((t) => {
       if (!query.trim()) return true
       const q = query.toLowerCase()
-      const lot = formatLot(t.tokenId).toLowerCase()
       return (
-        t.metadata?.name?.toLowerCase().includes(q) ||
-        lot.includes(q) ||
+        t.meta?.name?.toLowerCase().includes(q) ||
+        t.lot.toLowerCase().includes(q) ||
         String(t.tokenId).includes(q) ||
         t.owner.toLowerCase().includes(q)
       )
@@ -167,58 +238,52 @@ export default function Explore() {
       if (sortCol === 'tokenId') {
         comp = a.tokenId - b.tokenId
       } else if (sortCol === 'price') {
-        comp = Number(a.price - b.price)
+        const pA = a.listing?.priceWei ?? 0n
+        const pB = b.listing?.priceWei ?? 0n
+        comp = pA < pB ? -1 : pA > pB ? 1 : 0
       } else if (sortCol === 'lastSold') {
-        const pA = Number(a.lastSoldPrice || 0)
-        const pB = Number(b.lastSoldPrice || 0)
-        comp = pA - pB
+        const pA = a.lastSale?.priceWei ?? 0n
+        const pB = b.lastSale?.priceWei ?? 0n
+        comp = pA < pB ? -1 : pA > pB ? 1 : 0
       } else if (sortCol === 'priceChange') {
-        const vA = a.priceChange?.value ?? -999999
-        const vB = b.priceChange?.value ?? -999999
+        const vA = computePriceChange(a)?.value ?? -999999
+        const vB = computePriceChange(b)?.value ?? -999999
         comp = vA - vB
       }
       return sortOrder === 'asc' ? comp : -comp
     })
 
-  // 5. Tính toán 4 chỉ số on-chain thời gian thực
-  const listedTokens = tokens.filter((t) => t.isListed)
-  const floorPriceEth =
-    listedTokens.length > 0
-      ? listedTokens.reduce((min, t) => (t.price < min ? t.price : min), listedTokens[0].price)
-      : null
-
-  const totalVolumeEth = events
-    .filter((e) => e.name === 'ItemSold')
-    .reduce((sum, e) => sum + Number((e.args.priceEth as string) || 0), 0)
-
+  // 5. Chỉ số on-chain thật từ MarketStats
+  const activeListedTokens = tokens.filter((t) => t.listing?.status === 'active')
   const uniqueOwners = new Set(tokens.map((t) => t.owner.toLowerCase())).size
 
   // 6. Xử lý Mua nhanh trực tiếp từ bảng
-  const handleQuickBuy = async (targetToken: NftListing) => {
+  const handleQuickBuy = async (targetToken: NftItem) => {
     if (!signer || !address) {
       connect()
       return
     }
-    if (chainId !== CHAIN_ID) {
+    if (chainId !== ACTIVE_NETWORK.chainId) {
       switchChain()
       return
     }
-    if (paused) return
+    if (paused || targetToken.listing?.status !== 'active') return
 
-    const mkt = mktContract(signer)
+    const mkt = getWriteMarketContract(signer)
     await run(
       async () =>
-        mkt.buyItem(MYNFT_ADDRESS, targetToken.tokenId, {
-          value: targetToken.price,
+        mkt.buyItem(getMyNftAddress(), targetToken.tokenId, {
+          value: targetToken.listing!.priceWei,
         }),
       {
-        signingTitle: `Mua ${formatLot(targetToken.tokenId)}`,
-        successTitle: `Đã mua ${formatLot(targetToken.tokenId)}`,
-        onSuccess: () => {
-          setCelebrationLot(formatLot(targetToken.tokenId))
+        signingTitle: `Mua ${targetToken.lot}`,
+        successTitle: `Đã mua ${targetToken.lot}`,
+        onSuccess: async () => {
+          setCelebrationLot(targetToken.lot)
+          await dataSource.invalidateToken(targetToken.tokenId)
           loadData(true)
         },
-      }
+      },
     )
   }
 
@@ -231,7 +296,11 @@ export default function Explore() {
     }
   }
 
-  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
+  const isWrongChain = Boolean(address && chainId !== ACTIVE_NETWORK.chainId)
+  const selectedFeeSplit =
+    selectedToken?.listing && feeBps !== null
+      ? splitFee(selectedToken.listing.priceWei, feeBps)
+      : null
 
   return (
     <div className="w-full min-h-[calc(100vh-56px)] flex flex-col bg-[var(--bg)] text-[var(--text)]">
@@ -247,36 +316,49 @@ export default function Explore() {
         <div className="flex-1 overflow-hidden relative h-full flex items-center">
           {events.length > 0 ? (
             <div className="ticker-track flex items-center gap-6 px-4 text-xs font-mono">
-              {events.concat(events).map((evt, idx) => (
-                <div key={`${evt.txHash}-${idx}`} className="flex items-center gap-2 whitespace-nowrap">
-                  <span
-                    className={`badge text-[10px] ${
-                      evt.name === 'ItemSold'
-                        ? 'badge-up'
-                        : evt.name === 'ItemListed'
-                        ? 'badge-accent'
-                        : 'badge-down'
-                    }`}
-                  >
-                    {evt.name === 'ItemSold' ? 'KHỚP LỆNH' : evt.name === 'ItemListed' ? 'NIÊM YẾT' : 'HỦY LỆNH'}
-                  </span>
-                  <span className="text-[var(--text)]">{evt.summary}</span>
-                  <a
-                    href={txLink(evt.txHash)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[var(--muted)] hover:text-[var(--accent)]"
-                    title="Xem trên Etherscan"
-                  >
-                    <ExternalLink size={11} />
-                  </a>
-                  <span className="text-[var(--line)] mx-1">·</span>
-                </div>
-              ))}
+              {events.concat(events).map((evt, idx) => {
+                const href = txLink(evt.txHash)
+                return (
+                  <div key={`${evt.txHash}-${evt.logIndex}-${idx}`} className="flex items-center gap-2 whitespace-nowrap">
+                    <span
+                      className={`badge text-[10px] ${
+                        evt.type === 'sale'
+                          ? 'badge-up'
+                          : evt.type === 'list'
+                          ? 'badge-accent'
+                          : 'badge-down'
+                      }`}
+                    >
+                      {evt.type === 'sale'
+                        ? 'KHỚP LỆNH'
+                        : evt.type === 'list'
+                        ? 'NIÊM YẾT'
+                        : evt.type === 'cancel'
+                        ? 'HỦY LỆNH'
+                        : evt.type === 'mint'
+                        ? 'ĐÚC MỚI'
+                        : 'CHUYỂN'}
+                    </span>
+                    <span className="text-[var(--text)]">{formatActivitySummary(evt)}</span>
+                    {href && (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[var(--muted)] hover:text-[var(--accent)]"
+                        title="Xem trên Explorer"
+                      >
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                    <span className="text-[var(--line)] mx-1">·</span>
+                  </div>
+                )
+              })}
             </div>
           ) : (
             <div className="px-4 text-xs font-mono text-[var(--muted)]">
-              Đang quét nhật ký giao dịch on-chain từ Sepolia...
+              Đang đồng bộ nhật ký sự kiện on-chain từ {ACTIVE_NETWORK.name}...
             </div>
           )}
         </div>
@@ -291,8 +373,11 @@ export default function Explore() {
           <div className="flex flex-col">
             <span className="text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase">Giá sàn</span>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="tabular font-mono text-lg font-semibold text-[var(--text)]">
-                {floorPriceEth !== null ? (Number(floorPriceEth) / 1e18).toFixed(4) : '—'}
+              <span
+                className="tabular font-mono text-lg font-semibold text-[var(--text)]"
+                title={stats?.floorWei != null ? `${stats.floorWei.toString()} wei` : undefined}
+              >
+                {stats?.floorWei != null ? formatEth(stats.floorWei) : '—'}
               </span>
               <span className="text-xs text-[var(--muted)]">ETH</span>
             </div>
@@ -304,8 +389,11 @@ export default function Explore() {
               Khối lượng tích lũy
             </span>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="tabular font-mono text-lg font-semibold text-[var(--text)]">
-                {totalVolumeEth > 0 ? totalVolumeEth.toFixed(4) : '0.0000'}
+              <span
+                className="tabular font-mono text-lg font-semibold text-[var(--text)]"
+                title={stats ? `${stats.volumeWei.toString()} wei` : undefined}
+              >
+                {stats ? formatEth(stats.volumeWei) : '—'}
               </span>
               <span className="text-xs text-[var(--muted)]">ETH</span>
             </div>
@@ -316,9 +404,9 @@ export default function Explore() {
             <span className="text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase">Đang bán / Tổng</span>
             <div className="flex items-baseline gap-1.5 mt-0.5">
               <span className="tabular font-mono text-lg font-semibold text-[var(--text)]">
-                {listedTokens.length}
+                {stats ? stats.activeListings : activeListedTokens.length}
               </span>
-              <span className="text-xs text-[var(--muted)]">/ {tokens.length} tác phẩm</span>
+              <span className="text-xs text-[var(--muted)]">/ {stats ? stats.totalMinted : tokens.length} tác phẩm</span>
             </div>
           </div>
 
@@ -363,7 +451,7 @@ export default function Explore() {
                     : 'text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
-                Đang bán ({listedTokens.length})
+                Đang bán ({activeListedTokens.length})
               </button>
               <button
                 onClick={() => setFilter('unlisted')}
@@ -373,7 +461,7 @@ export default function Explore() {
                     : 'text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
-                Chưa bán ({tokens.length - listedTokens.length})
+                Chưa bán ({tokens.filter((t) => !t.listing).length})
               </button>
               {address && (
                 <button
@@ -418,6 +506,11 @@ export default function Explore() {
           <div className="bg-[var(--panel)] border border-[var(--line)] rounded overflow-hidden">
             {loading ? (
               <div className="p-4 space-y-3">
+                {syncProgress && (
+                  <p className="text-[11px] font-mono text-[var(--muted)]">
+                    Đang đọc event từ khối {syncProgress.fromBlock} → {syncProgress.toBlock} ({syncProgress.percent}%)
+                  </p>
+                )}
                 {[...Array(6)].map((_, i) => (
                   <div key={i} className="h-12 w-full skeleton-shimmer rounded" />
                 ))}
@@ -483,6 +576,11 @@ export default function Explore() {
                     {filteredTokens.map((token) => {
                       const isSelected = selectedTokenId === token.tokenId
                       const isSelf = Boolean(address && token.owner.toLowerCase() === address.toLowerCase())
+                      const priceChange = computePriceChange(token)
+                      const ownerHref = addrLink(token.owner)
+                      const isActive = token.listing?.status === 'active'
+                      const isInvalidListing =
+                        token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
 
                       return (
                         <tr
@@ -498,13 +596,12 @@ export default function Explore() {
                           <td className="py-2.5 px-3 pl-4">
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 shrink-0 bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden">
-                                {token.metadata?.image ? (
+                                {token.meta?.image ? (
                                   <img
-                                    src={ipfsUrl(token.metadata.image)}
-                                    alt={token.metadata.name || formatLot(token.tokenId)}
+                                    src={ipfsUrl(token.meta.image)}
+                                    alt={token.meta.name || token.lot}
                                     className="w-full h-full object-cover"
                                     onError={(e) => {
-                                      // Render generative art khi ảnh lỗi
                                       e.currentTarget.style.display = 'none'
                                     }}
                                   />
@@ -513,11 +610,14 @@ export default function Explore() {
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <div className="tabular font-mono text-[11px] text-[var(--muted)]">
-                                  {formatLot(token.tokenId)}
+                                <div className="tabular font-mono text-[11px] text-[var(--muted)] flex items-center gap-1.5">
+                                  <span>{token.lot}</span>
+                                  {isInvalidListing && (
+                                    <span className="text-[10px] text-[var(--warn)]">Không hợp lệ</span>
+                                  )}
                                 </div>
                                 <div className="font-medium text-[var(--text)] truncate max-w-[180px] sm:max-w-[220px]">
-                                  {token.metadata?.name || `Tác phẩm #${token.tokenId}`}
+                                  {token.meta?.name || `Tác phẩm #${token.tokenId}`}
                                 </div>
                               </div>
                             </div>
@@ -525,10 +625,13 @@ export default function Explore() {
 
                           {/* Cột 2: Giá (Căn phải, JetBrains Mono) */}
                           <td className="py-2.5 px-3 text-right">
-                            {token.isListed ? (
+                            {token.listing ? (
                               <div className="flex flex-col items-end">
-                                <span className="tabular font-mono font-semibold text-[var(--text)]">
-                                  {token.priceEth} ETH
+                                <span
+                                  className="tabular font-mono font-semibold text-[var(--text)]"
+                                  title={`${token.listing.priceWei.toString()} wei`}
+                                >
+                                  {formatEth(token.listing.priceWei)} ETH
                                 </span>
                               </div>
                             ) : (
@@ -538,15 +641,15 @@ export default function Explore() {
 
                           {/* Cột 3: Bán gần nhất (Ẩn trên mobile) */}
                           <td className="py-2.5 px-3 text-right tabular font-mono text-[var(--muted)] hidden sm:table-cell">
-                            {token.lastSoldPrice ? `${token.lastSoldPrice} ETH` : '—'}
+                            {token.lastSale ? `${formatEth(token.lastSale.priceWei)} ETH` : '—'}
                           </td>
 
                           {/* Cột 4: Thay đổi % (Ẩn trên tablet nhỏ) */}
                           <td className="py-2.5 px-3 text-right tabular font-mono hidden md:table-cell">
-                            {token.priceChange ? (
-                              <span className={token.priceChange.isPositive ? 'text-[var(--up)]' : 'text-[var(--down)]'}>
-                                {token.priceChange.isPositive ? '▲ ' : '▼ '}
-                                {token.priceChange.formatted}
+                            {priceChange ? (
+                              <span className={priceChange.isPositive ? 'text-[var(--up)]' : 'text-[var(--down)]'}>
+                                {priceChange.isPositive ? '▲ ' : '▼ '}
+                                {priceChange.formatted}
                               </span>
                             ) : (
                               <span className="text-[var(--muted)]">—</span>
@@ -557,9 +660,9 @@ export default function Explore() {
                           <td className="py-2.5 px-3 hidden lg:table-cell">
                             {isSelf ? (
                               <span className="text-[var(--accent)] font-medium">Bạn</span>
-                            ) : (
+                            ) : ownerHref ? (
                               <a
-                                href={addrLink(token.owner)}
+                                href={ownerHref}
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
@@ -568,13 +671,17 @@ export default function Explore() {
                                 {shortAddr(token.owner)}
                                 <ExternalLink size={10} />
                               </a>
+                            ) : (
+                              <span className="tabular font-mono text-[var(--muted)]">
+                                {shortAddr(token.owner)}
+                              </span>
                             )}
                           </td>
 
                           {/* Cột 6: Nút hành động */}
                           <td className="py-2.5 px-3 pr-4 text-right">
                             <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                              {token.isListed && !isSelf ? (
+                              {isActive && !isSelf ? (
                                 <button
                                   onClick={() => handleQuickBuy(token)}
                                   disabled={isBusy}
@@ -611,36 +718,38 @@ export default function Explore() {
               <span className="text-xs font-semibold text-[var(--text)] uppercase tracking-wider">
                 Bảng mua nhanh
               </span>
-              {selectedToken?.isListed && (
+              {selectedToken?.listing?.status === 'active' ? (
                 <span className="badge badge-accent">Đang niêm yết</span>
-              )}
+              ) : selectedToken?.listing ? (
+                <span className="badge badge-warn">Không hợp lệ</span>
+              ) : null}
             </div>
 
             {selectedToken ? (
               <div className="flex flex-col gap-4">
                 {/* Ảnh preview tác phẩm */}
                 <div className="aspect-[4/3] w-full bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden relative">
-                  {selectedToken.metadata?.image ? (
+                  {selectedToken.meta?.image ? (
                     <img
-                      src={ipfsUrl(selectedToken.metadata.image)}
-                      alt={selectedToken.metadata.name || formatLot(selectedToken.tokenId)}
+                      src={ipfsUrl(selectedToken.meta.image)}
+                      alt={selectedToken.meta.name || selectedToken.lot}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <GenerativeArt tokenId={selectedToken.tokenId} />
                   )}
                   <div className="absolute top-2 left-2 px-2 py-0.5 bg-[rgba(13,15,18,0.85)] border border-[var(--line)] text-[11px] font-mono text-[var(--text)] rounded">
-                    {formatLot(selectedToken.tokenId)}
+                    {selectedToken.lot}
                   </div>
                 </div>
 
                 {/* Tiêu đề & Thông tin cơ bản */}
                 <div>
                   <h3 className="font-serif text-lg font-medium text-[var(--text)] truncate">
-                    {selectedToken.metadata?.name || `Tác phẩm #${selectedToken.tokenId}`}
+                    {selectedToken.meta?.name || `Tác phẩm #${selectedToken.tokenId}`}
                   </h3>
                   <p className="text-xs text-[var(--muted)] line-clamp-2 mt-0.5">
-                    {selectedToken.metadata?.description || 'Không có mô tả chi tiết từ tác giả.'}
+                    {selectedToken.meta?.description || 'Không có mô tả chi tiết từ tác giả.'}
                   </p>
                 </div>
 
@@ -649,16 +758,21 @@ export default function Explore() {
                   <div className="flex justify-between items-center">
                     <span className="text-[var(--muted)]">Giá tác phẩm</span>
                     <span className="tabular font-mono font-semibold text-[var(--text)]">
-                      {selectedToken.isListed ? `${selectedToken.priceEth} ETH` : 'Chưa bán'}
+                      {selectedToken.listing ? `${formatEth(selectedToken.listing.priceWei)} ETH` : 'Chưa bán'}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center">
                     <span className="text-[var(--muted)]">Phí sàn ({feePercent})</span>
                     <span className="tabular font-mono text-[var(--muted)]">
-                      {selectedToken.isListed
-                        ? `${((Number(selectedToken.priceEth) * Number(feeBps)) / 10000).toFixed(6)} ETH`
-                        : '—'}
+                      {selectedFeeSplit ? `${formatEthExact(selectedFeeSplit.feeWei)} ETH` : '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center">
+                    <span className="text-[var(--muted)]">Người bán nhận</span>
+                    <span className="tabular font-mono text-[var(--muted)]">
+                      {selectedFeeSplit ? `${formatEthExact(selectedFeeSplit.sellerWei)} ETH` : '—'}
                     </span>
                   </div>
 
@@ -670,7 +784,7 @@ export default function Explore() {
                   <div className="pt-2 border-t border-[var(--line)] flex justify-between items-baseline">
                     <span className="font-medium text-[var(--text)]">Tổng thanh toán</span>
                     <span className="tabular font-mono text-base font-bold text-[var(--accent)]">
-                      {selectedToken.isListed ? `${selectedToken.priceEth} ETH` : '—'}
+                      {selectedToken.listing ? `${formatEth(selectedToken.listing.priceWei)} ETH` : '—'}
                     </span>
                   </div>
                 </div>
@@ -683,7 +797,7 @@ export default function Explore() {
                   </button>
                 ) : isWrongChain ? (
                   <button onClick={switchChain} className="btn-primary w-full py-2.5 bg-[var(--warn)] text-black">
-                    <span>Chuyển sang Sepolia</span>
+                    <span>Chuyển sang {ACTIVE_NETWORK.name}</span>
                   </button>
                 ) : paused ? (
                   <button disabled className="btn-primary w-full py-2.5 opacity-50 cursor-not-allowed">
@@ -696,9 +810,17 @@ export default function Explore() {
                   >
                     <span>Tác phẩm của bạn (Quản lý)</span>
                   </Link>
-                ) : !selectedToken.isListed ? (
+                ) : !selectedToken.listing ? (
                   <button disabled className="btn-secondary w-full py-2.5 opacity-50 cursor-not-allowed">
                     <span>Tác phẩm chưa niêm yết</span>
+                  </button>
+                ) : selectedToken.listing.status !== 'active' ? (
+                  <button disabled className="btn-secondary w-full py-2.5 opacity-50 cursor-not-allowed">
+                    <span>
+                      {selectedToken.listing.status === 'stale'
+                        ? 'Niêm yết không hợp lệ (NFT đã chuyển ví)'
+                        : 'Người bán đã thu hồi quyền duyệt'}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -712,7 +834,7 @@ export default function Explore() {
                         <span>Đang xử lý giao dịch...</span>
                       </>
                     ) : (
-                      <span>Mua ngay · {selectedToken.priceEth} ETH</span>
+                      <span>Mua ngay · {formatEth(selectedToken.listing.priceWei)} ETH</span>
                     )}
                   </button>
                 )}
