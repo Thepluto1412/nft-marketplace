@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 11: Cột cờ",
+  "description": "Ba tầng đế bậc thang và thân tháp tám cạnh, đứng trước một vầng mặt trời cobalt.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0ia3cyY3Q1dyI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2t3MmN0NXcpIj48Y2lyY2xlIGN4PSIxMzkiIGN5PSI1NyIgcj0iMTYiIGZpbGw9IiM2RThCRkYiLz48cGF0aCBkPSJNNDAgMTc2TDQ0IDE1MEgxNjRMMTY4IDE3NloiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNNTggMTUwTDYyIDEyOEgxNDZMMTUwIDE1MFoiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNNzQgMTI4TDc4IDEwOEgxMzBMMTM0IDEyOFoiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNOTUgMTA4VjU4SDExM1YxMDhaIiBmaWxsPSIjRTdFM0Q4IiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTkyIDU4aDI0di04aC0yNHpNMTA0IDUwVjMwIiBmaWxsPSIjMTQxODFEIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTEwNCAzMGgxNHY4aC0xNCIgZmlsbD0iIzE0MTgxRCIvPjxwYXRoIGQ9Ik0xMDAgNzB2OE0xMDAgODh2OE0xMDggNzB2OE0xMDggODh2OCIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Cột cờ"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hà Nội"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "1111"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

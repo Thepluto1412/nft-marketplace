@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 17: Rừng tràm",
+  "description": "Thân tràm mảnh đứng dày trên mặt nước, bóng in xuống thành những nét đứt.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFiZTBnc2kiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWJlMGdzaSkiPjxyZWN0IHg9IjI0IiB5PSIxMTciIHdpZHRoPSIxNTIiIGhlaWdodD0iNTkiIGZpbGw9IiM2RThCRkYiLz48ZyBmaWxsPSIjQjhCNUFCIj48ZWxsaXBzZSBjeD0iMzUiIGN5PSI0OSIgcng9IjkiIHJ5PSIxMiIvPjxlbGxpcHNlIGN4PSI1NiIgY3k9IjYyIiByeD0iOCIgcnk9IjE0Ii8+PGVsbGlwc2UgY3g9IjY2IiBjeT0iNTYiIHJ4PSIxMCIgcnk9IjExIi8+PGVsbGlwc2UgY3g9Ijg0IiBjeT0iNDkiIHJ4PSIxMSIgcnk9IjEyIi8+PGVsbGlwc2UgY3g9IjEwMSIgY3k9IjQxIiByeD0iOCIgcnk9IjE2Ii8+PGVsbGlwc2UgY3g9IjExNCIgY3k9IjQyIiByeD0iMTIiIHJ5PSIxMiIvPjxlbGxpcHNlIGN4PSIxMjgiIGN5PSI2NiIgcng9IjEwIiByeT0iMTQiLz48ZWxsaXBzZSBjeD0iMTUyIiBjeT0iNjUiIHJ4PSI5IiByeT0iMTIiLz48ZWxsaXBzZSBjeD0iMTU3IiBjeT0iNTAiIHJ4PSIxMiIgcnk9IjE1Ii8+PC9nPjxwYXRoIGQ9Ik0zNSAxMTdWNDlNNTYgMTE3VjYyTTY2IDExN1Y1Nk04NCAxMTdWNDlNMTAxIDExN1Y0MU0xMTQgMTE3VjQyTTEyOCAxMTdWNjZNMTUyIDExN1Y2NU0xNTcgMTE3VjUwIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS42Ii8+PHBhdGggZD0iTTM1IDEyMFYxNDhNNTYgMTIwVjE0Mk02NiAxMjBWMTQ0TTg0IDEyMFYxNDhNMTAxIDEyMFYxNTFNMTE0IDEyMFYxNTFNMTI4IDEyMFYxNDBNMTUyIDEyMFYxNDBNMTU3IDEyMFYxNDciIHN0cm9rZT0iI0U3RTNEOCIgc3Ryb2tlLXdpZHRoPSIxLjQiIHN0cm9rZS1kYXNoYXJyYXk9IjQgNCIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Rừng tràm"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Trà Sư"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "1717"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

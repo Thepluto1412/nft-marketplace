@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 18: Đồi chè",
+  "description": "Những luống chè chạy vòng ôm trọn một quả đồi tròn dưới mặt trời nhỏ.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazEybDY4ankiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMTJsNjhqeSkiPjxjbGlwUGF0aCBpZD0iaDEybDY4ankiPjxwYXRoIGQ9Ik0tNDEgMTkwUTg1IDI4IDIxMSAxOTBaIi8+PC9jbGlwUGF0aD48Y2lyY2xlIGN4PSI0NiIgY3k9IjQ4IiByPSIxMCIgZmlsbD0iIzZFOEJGRiIvPjxwYXRoIGQ9Ik0tNDEgMTkwUTg1IDI4IDIxMSAxOTBaIiBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS40Ii8+PHBhdGggZD0iTS00MCAxMDRRODUgNzIgMjEwIDEwNE0tNDAgMTE3UTg1IDg1IDIxMCAxMTdNLTQwIDEyOVE4NSA5NyAyMTAgMTI5TS00MCAxNDJRODUgMTEwIDIxMCAxNDJNLTQwIDE1NFE4NSAxMjIgMjEwIDE1NE0tNDAgMTY3UTg1IDEzNSAyMTAgMTY3TS00MCAxNzlRODUgMTQ3IDIxMCAxNzlNLTQwIDE5MlE4NSAxNjAgMjEwIDE5MiIgY2xpcC1wYXRoPSJ1cmwoI2gxMmw2OGp5KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWRhc2hhcnJheT0iMSA1Ii8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Đồi chè"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Mộc Châu"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "1818"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

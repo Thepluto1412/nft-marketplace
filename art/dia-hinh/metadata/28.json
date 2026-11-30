@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 29: Cửu Long II",
+  "description": "Biến thể thứ hai của Cửu Long: bờ biển lùi vào, các nhánh sông tách sớm hơn.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazE1NjJqN3ciPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMTU2Mmo3dykiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9IiNCOEI1QUIiIGZpbGwtb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTTkzIDE3NkwxNzYgOTNWMTc2WiIgZmlsbD0iIzZFOEJGRiIvPjxwYXRoIGQ9Ik02OSA2MFE5NSAxMjkgOTggMTcxTTc0IDY2UTEwMiAxMjcgMTA3IDE2Mk04MiA3NVExMTEgMTI3IDExNiAxNTNNOTIgODdRMTIwIDEyOSAxMjUgMTQ0TTkzIDg3UTEzMCAxMTkgMTQ0IDEyNU04MyA3NlExMzAgMTA5IDE1MyAxMTZNNzggNzBRMTMyIDEwMiAxNjIgMTA3TTcwIDYyUTEzMiA5MyAxNzEgOTgiIHN0cm9rZT0iIzZFOEJGRiIgc3Ryb2tlLXdpZHRoPSIxLjgiIGZpbGw9Im5vbmUiLz48cGF0aCBkPSJNMzcgMjRMMTM1IDEzNSIgc3Ryb2tlPSIjNkU4QkZGIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik05MyAxNzZMMTc2IDkzIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4yIi8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Cửu Long II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Đồng bằng sông Cửu Long"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "2929"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

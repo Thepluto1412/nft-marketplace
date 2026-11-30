@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 31: Đèn lồng II",
+  "description": "Biến thể thứ hai của Đèn lồng: dây võng sâu hơn, chiếc đèn được thắp ở vị trí khác.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFpY3Z5aTEiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWljdnlpMSkiPjxwYXRoIGQ9Ik0yNCAzNFExMDAgNjYgMTc2IDM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGVsbGlwc2UgY3g9IjM0IiBjeT0iNzIiIHJ4PSI4IiByeT0iMTAiIGZpbGw9IiMxNDE4MUQiLz48ZWxsaXBzZSBjeD0iNTgiIGN5PSI3OCIgcng9IjkiIHJ5PSIxMSIgZmlsbD0iI0I4QjVBQiIvPjxlbGxpcHNlIGN4PSI3OCIgY3k9IjEyNiIgcng9IjkiIHJ5PSIxNCIgZmlsbD0iIzZFOEJGRiIvPjxlbGxpcHNlIGN4PSI5OCIgY3k9Ijg2IiByeD0iOSIgcnk9IjE0IiBmaWxsPSIjMTQxODFEIi8+PGVsbGlwc2UgY3g9IjExOSIgY3k9IjExMCIgcng9IjgiIHJ5PSIxMCIgZmlsbD0iI0I4QjVBQiIvPjxlbGxpcHNlIGN4PSIxNDQiIGN5PSI4OSIgcng9IjgiIHJ5PSIxNCIgZmlsbD0iI0I4QjVBQiIvPjxlbGxpcHNlIGN4PSIxNjQiIGN5PSIxMTciIHJ4PSI5IiByeT0iMTMiIGZpbGw9IiMxNDE4MUQiLz48cGF0aCBkPSJNMzQgMzhWNjJNMzAgNjJoOE0zMCA4Mmg4TTM0IDgydjZNNTggNDVWNjdNNTQgNjdoOE01NCA4OWg4TTU4IDg5djZNNzggNDlWMTEyTTc0IDExMmg4TTc0IDE0MGg4TTc4IDE0MHY2TTk4IDUwVjcyTTk0IDcyaDhNOTQgMTAwaDhNOTggMTAwdjZNMTE5IDQ5VjEwME0xMTUgMTAwaDhNMTE1IDEyMGg4TTExOSAxMjB2Nk0xNDQgNDVWNzVNMTQwIDc1aDhNMTQwIDEwM2g4TTE0NCAxMDN2Nk0xNjQgMzlWMTA0TTE2MCAxMDRoOE0xNjAgMTMwaDhNMTY0IDEzMHY2IiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS42Ii8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Đèn lồng II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hội An"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "3131"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

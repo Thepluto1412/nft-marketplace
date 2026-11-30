@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 12: Chùa Một Cột",
+  "description": "Gian chùa vuông mái cong đặt trên một cột đá duy nhất giữa hồ.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFjbHZlcHQiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWNsdmVwdCkiPjxyZWN0IHg9IjI0IiB5PSIxMzAiIHdpZHRoPSIxNTIiIGhlaWdodD0iNDYiIGZpbGw9IiM2RThCRkYiLz48cGF0aCBkPSJNMzAgMTQyaDQwTTExOCAxNTJoNDYiIHN0cm9rZT0iI0U3RTNEOCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTk5IDEzNFY5OWgxMFYxMzR6IiBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTg4IDk5UTEwNCA4OSAxMjAgOTkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cmVjdCB4PSI4NiIgeT0iNzMiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNCIgZmlsbD0iI0U3RTNEOCIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuMyIvPjxwYXRoIGQ9Ik02NiA2M1E3NiA3NSA4NiA3M0gxMjJRMTMyIDc1IDE0MiA2M1ExMDQgNjEgMTA0IDQ1UTEwNCA2MSA2NiA2M1oiIGZpbGw9IiMxNDE4MUQiLz48cGF0aCBkPSJNOTYgODFoMTZ2MTZoLTE2eiIgZmlsbD0iIzE0MTgxRCIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Chùa Một Cột"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hà Nội"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "1212"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

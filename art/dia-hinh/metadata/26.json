@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 27: Vịnh đá vôi II",
+  "description": "Biến thể thứ hai của Vịnh đá vôi: các tháp đá đổi chỗ, mặt trời lệch về một phía.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazF1aTZ6dHYiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMXVpNnp0dikiPjxwYXRoIGQ9Ik0yMyAxMzZMMTkgOTdRMjggODMgMzcgOTdMNDEgMTM2Wk02NCAxMzZMNjQgODlRNzQgNzUgODQgODlMODQgMTM2Wk0xMTkgMTM2TDExNSA4MlExMjMgNjggMTMwIDgyTDEzNCAxMzZaTTE0MyAxMzZMMTQ3IDc0UTE1NSA2MCAxNjIgNzRMMTU4IDEzNloiIGZpbGw9IiNCOEI1QUIiIGZpbGwtb3BhY2l0eT0iLjUiLz48cGF0aCBkPSJNNDIgMTM2TDQwIDEwOFE1MCA5NCA2MCAxMDhMNjIgMTM2Wk04MyAxMzZMODAgOTRROTIgODAgMTAzIDk0TDEwNiAxMzZaTTExOSAxMzZMMTE2IDExMFExMjUgOTYgMTM0IDExMEwxMzcgMTM2WiIgZmlsbD0iI0I4QjVBQiIvPjxwYXRoIGQ9Ik01NyAxMzZMNTkgNTJRNzEgMzggODIgNTJMODAgMTM2Wk0xMzggMTM2TDEzOSA1N1ExNTIgNDMgMTY0IDU3TDE2MyAxMzZaIiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTI0IDEzNkgxNzYiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cGF0aCBkPSJNNDUgMTQ0aDQ1TTQ3IDE1MWgxNE02NiAxNThoNDBNNDYgMTY1aDIwTTc4IDE3MmgyNSIgc3Ryb2tlPSIjNkU4QkZGIiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN4PSIxNDkiIGN5PSI0OCIgcj0iOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Vịnh đá vôi II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Quảng Ninh"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "2727"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

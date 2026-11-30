@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 34: Pháo hoa II",
+  "description": "Biến thể thứ hai của Pháo hoa: hai chùm pháo nở ở độ cao khác.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0ia3g4c2E4MyI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2t4OHNhODMpIj48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTY0IDg1TDc2IDg1TTY0IDg3TDc1IDkyTTYyIDg5TDcxIDk4TTYwIDkxTDY1IDEwMk01OCA5MUw1OCAxMDNNNTYgOTFMNTEgMTAyTTU0IDg5TDQ1IDk4TTUyIDg3TDQxIDkyTTUyIDg1TDQwIDg1TTUyIDgzTDQxIDc4TTU0IDgxTDQ1IDcyTTU2IDc5TDUxIDY4TTU4IDc5TDU4IDY3TTYwIDc5TDY1IDY4TTYyIDgxTDcxIDcyTTY0IDgzTDc1IDc4IiBzdHJva2U9IiNFN0UzRDgiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTQzIDU1TDE1NCA1NU0xNDIgNThMMTUyIDYzTTE0MCA2MEwxNDcgNjlNMTM4IDYxTDEzOSA3Mk0xMzUgNjFMMTMxIDcxTTEzMyA1OUwxMjQgNjZNMTMxIDU2TDEyMCA1OU0xMzEgNTRMMTIwIDUxTTEzMyA1MUwxMjQgNDRNMTM1IDQ5TDEzMSAzOU0xMzggNDlMMTM5IDM4TTE0MCA1MEwxNDcgNDFNMTQyIDUyTDE1MiA0NyIgc3Ryb2tlPSIjNkU4QkZGIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI0IDE1MEgxNzYiIHN0cm9rZT0iI0I4QjVBQiIvPjxwYXRoIGQ9Ik04NyAxNTB2LTE0aDMydjE0ek05MiAxMzZ2LTEwaDIydjEwek05NyAxMjZ2LThoMTJ2OHoiIGZpbGw9IiNCOEI1QUIiLz48L2c+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Pháo hoa II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hồ Gươm"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "3434"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

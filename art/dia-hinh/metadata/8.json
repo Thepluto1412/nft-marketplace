@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 09: Thuyền thúng",
+  "description": "Những chiếc thúng tròn đan nan nằm rải rác trên mặt nước lặng, nhìn từ trên cao.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFsYjRrM2IiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWxiNGszYikiPjxwYXRoIGQ9Ik04NyAzNGgyNE00NiA0OGg0Mk00OCA2MmgyNU02NyA3NmgyOE01OSA5MGg1N00zNyAxMDRoNDRNMzcgMTE4aDU2TTU2IDEzMmg1Nk0zMCAxNDZoMjVNNDcgMTYwaDQ0TTU2IDE3NGg1NSIgc3Ryb2tlPSIjNkU4QkZGIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMzkgNTJsMjcgNU0xMzcgNTNsLTE1IDI0TTY0IDk3bC0yOSAtMTVNMTI2IDEwNWwtMzMgLTEzTTczIDE0OGw0IDMyIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMi4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48ZyBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS40Ij48Y2lyY2xlIGN4PSIzOSIgY3k9IjUyIiByPSIxNSIvPjxjaXJjbGUgY3g9IjEzNyIgY3k9IjUzIiByPSIxNiIvPjxjaXJjbGUgY3g9IjY0IiBjeT0iOTciIHI9IjIxIi8+PGNpcmNsZSBjeD0iMTI2IiBjeT0iMTA1IiByPSIyMyIvPjxjaXJjbGUgY3g9IjczIiBjeT0iMTQ4IiByPSIyMCIvPjwvZz48ZyBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS1kYXNoYXJyYXk9IjIgMiI+PGNpcmNsZSBjeD0iMzkiIGN5PSI1MiIgcj0iMTAiLz48Y2lyY2xlIGN4PSIxMzciIGN5PSI1MyIgcj0iMTEiLz48Y2lyY2xlIGN4PSI2NCIgY3k9Ijk3IiByPSIxNiIvPjxjaXJjbGUgY3g9IjEyNiIgY3k9IjEwNSIgcj0iMTgiLz48Y2lyY2xlIGN4PSI3MyIgY3k9IjE0OCIgcj0iMTUiLz48L2c+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Thuyền thúng"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hội An"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "9109"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

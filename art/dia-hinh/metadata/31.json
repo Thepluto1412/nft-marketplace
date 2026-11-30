@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 32: Phố cổ II",
+  "description": "Biến thể thứ hai của Phố cổ: dãy nhà cao thấp khác, ô cửa sáng ở tầng khác.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFhbXdpOGMiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWFtd2k4YykiPjxwYXRoIGQ9Ik0yNCAxNzZWNzdsMTQgLTlsMTQgOVYxNzZaIiBmaWxsPSIjRTdFM0Q4IiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTUyIDE3NlY3NGwxNy41IC05bDE3LjUgOVYxNzZaIiBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTg3IDE3NlY4MGwxNyAtOWwxNyA5VjE3NloiIGZpbGw9IiNFN0UzRDgiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNMTIxIDE3NlYxMDVsMTMuNSAtOWwxMy41IDlWMTc2WiIgZmlsbD0iI0I4QjVBQiIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuMyIvPjxwYXRoIGQ9Ik0xNDggMTc2Vjg0bDE4IC05bDE4IDlWMTc2WiIgZmlsbD0iI0U3RTNEOCIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuMyIvPjxwYXRoIGQ9Ik0zMCA4OWgxNnYxMmgtMTZ6TTMwIDExNWgxNnYxMmgtMTZ6TTU4IDg2aDIzdjEyaC0yM3pNNTggMTEyaDIzdjEyaC0yM3pNOTMgOTJoMjJ2MTJoLTIyek05MyAxMThoMjJ2MTJoLTIyek0xMjcgMTQzaDE1djEyaC0xNXpNMTU0IDk2aDI0djEyaC0yNHpNMTU0IDEyMmgyNHYxMmgtMjR6IiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTEyNyAxMTdoMTV2MTJoLTE1eiIgZmlsbD0iIzZFOEJGRiIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Phố cổ II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hà Nội"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "3232"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 05: Đèn lồng",
+  "description": "Bảy chiếc đèn lồng treo ở những độ dài khác nhau trên một sợi dây võng; một chiếc được thắp.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFlZjZzNDQiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWVmNnM0NCkiPjxwYXRoIGQ9Ik0yNCAzNFExMDAgNzIgMTc2IDM0IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGVsbGlwc2UgY3g9IjM5IiBjeT0iNzQiIHJ4PSIxMCIgcnk9IjEzIiBmaWxsPSIjMTQxODFEIi8+PGVsbGlwc2UgY3g9IjU2IiBjeT0iMTIxIiByeD0iMTAiIHJ5PSIxMiIgZmlsbD0iI0I4QjVBQiIvPjxlbGxpcHNlIGN4PSI4MSIgY3k9IjEyOCIgcng9IjgiIHJ5PSIxNCIgZmlsbD0iI0I4QjVBQiIvPjxlbGxpcHNlIGN4PSIxMDEiIGN5PSIxMjMiIHJ4PSI5IiByeT0iMTAiIGZpbGw9IiM2RThCRkYiLz48ZWxsaXBzZSBjeD0iMTIwIiBjeT0iOTEiIHJ4PSI4IiByeT0iMTAiIGZpbGw9IiNCOEI1QUIiLz48ZWxsaXBzZSBjeD0iMTM5IiBjeT0iMTE5IiByeD0iOSIgcnk9IjEyIiBmaWxsPSIjQjhCNUFCIi8+PGVsbGlwc2UgY3g9IjE2NCIgY3k9IjEyMCIgcng9IjciIHJ5PSIxMiIgZmlsbD0iIzE0MTgxRCIvPjxwYXRoIGQ9Ik0zOSA0MVY2MU0zNSA2MWg4TTM1IDg3aDhNMzkgODd2Nk01NiA0N1YxMDlNNTIgMTA5aDhNNTIgMTMzaDhNNTYgMTMzdjZNODEgNTJWMTE0TTc3IDExNGg4TTc3IDE0Mmg4TTgxIDE0MnY2TTEwMSA1M1YxMTNNOTcgMTEzaDhNOTcgMTMzaDhNMTAxIDEzM3Y2TTEyMCA1MlY4MU0xMTYgODFoOE0xMTYgMTAxaDhNMTIwIDEwMXY2TTEzOSA0OFYxMDdNMTM1IDEwN2g4TTEzNSAxMzFoOE0xMzkgMTMxdjZNMTY0IDQwVjEwOE0xNjAgMTA4aDhNMTYwIDEzMmg4TTE2NCAxMzJ2NiIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNiIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Đèn lồng"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hội An"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "5005"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

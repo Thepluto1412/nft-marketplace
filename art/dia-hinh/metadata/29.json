@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 30: Mái ngói II",
+  "description": "Biến thể thứ hai của Mái ngói: viên ngói đổi màu nằm ở hàng khác.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazFnMmZyb3QiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMWcyZnJvdCkiPjxwYXR0ZXJuIGlkPSJ0MWcyZnJvdCIgd2lkdGg9IjMyIiBoZWlnaHQ9IjQ0IiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIyNCIgeT0iMjQiPjxyZWN0IHdpZHRoPSIzMiIgaGVpZ2h0PSIyMiIgZmlsbD0iI0U3RTNEOCIvPjxyZWN0IHk9IjIyIiB3aWR0aD0iMzIiIGhlaWdodD0iMjIiIGZpbGw9IiNCOEI1QUIiLz48cGF0aCBkPSJNMCAwYTE2IDE2IDAgMCAwIDMyIDBNLTE2IDIyYTE2IDE2IDAgMCAwIDMyIDBNMTYgMjJhMTYgMTYgMCAwIDAgMzIgME0wIDQ0YTE2IDE2IDAgMCAwIDMyIDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjQiLz48L3BhdHRlcm4+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgZmlsbD0idXJsKCN0MWcyZnJvdCkiLz48cGF0aCBkPSJNNTYgMTEyYTE2IDE2IDAgMCAwIDMyIDB6IiBmaWxsPSIjNkU4QkZGIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS40Ii8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Mái ngói II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Hội An"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "3030"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 35: Thuyền thúng II",
+  "description": "Biến thể thứ hai của Thuyền thúng: các thúng trôi dạt thành một nhóm khác.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazN3djFycyI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2szd3YxcnMpIj48cGF0aCBkPSJNNjYgMzRoNDdNNzAgNDhoNTdNODggNjJoNTRNNTUgNzZoMjZNNTcgOTBoNDNNODEgMTA0aDMyTTU5IDExOGg0NU03MSAxMzJoMjJNNDIgMTQ2aDIzTTY2IDE2MGg1Nk00MSAxNzRoMjQiIHN0cm9rZT0iIzZFOEJGRiIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTEzMCAxMDFsLTEwIC0zME03MiAxNDZsMzIgNE0xMzMgNDZsMzAgMTFNNjEgOTNsLTMwIDE4TTEzNiAxNTdsLTMxIC01IiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMi4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48ZyBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS40Ij48Y2lyY2xlIGN4PSIxMzAiIGN5PSIxMDEiIHI9IjIwIi8+PGNpcmNsZSBjeD0iNzIiIGN5PSIxNDYiIHI9IjIwIi8+PGNpcmNsZSBjeD0iMTMzIiBjeT0iNDYiIHI9IjIwIi8+PGNpcmNsZSBjeD0iNjEiIGN5PSI5MyIgcj0iMjMiLz48Y2lyY2xlIGN4PSIxMzYiIGN5PSIxNTciIHI9IjE5Ii8+PC9nPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLWRhc2hhcnJheT0iMiAyIj48Y2lyY2xlIGN4PSIxMzAiIGN5PSIxMDEiIHI9IjE1Ii8+PGNpcmNsZSBjeD0iNzIiIGN5PSIxNDYiIHI9IjE1Ii8+PGNpcmNsZSBjeD0iMTMzIiBjeT0iNDYiIHI9IjE1Ii8+PGNpcmNsZSBjeD0iNjEiIGN5PSI5MyIgcj0iMTgiLz48Y2lyY2xlIGN4PSIxMzYiIGN5PSIxNTciIHI9IjE0Ii8+PC9nPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Thuyền thúng II"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Cửa Đại"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "3535"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

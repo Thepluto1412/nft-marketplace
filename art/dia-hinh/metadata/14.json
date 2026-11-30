@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 15: Vó bè",
+  "description": "Chòi nhỏ bên mép nước, hai cần tre cong kéo tấm lưới vó hạ sát mặt phá.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazZwYml2MiI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2s2cGJpdjIpIj48cmVjdCB4PSIyNCIgeT0iMTIwIiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjU2IiBmaWxsPSIjNkU4QkZGIi8+PHBhdGggZD0iTTM2IDEyMFY5NGgyNlYxMjAiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48cGF0aCBkPSJNMzAgOTRMNDkgODBMNjggOTRaIiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTYyIDEwMFExMTcgMzAgMTY5IDExNk02MiAxMDBROTcgNTAgMTE3IDExNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTE3IDExNkwxNDMgNzBMMTY5IDExNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2UtZGFzaGFycmF5PSIzIDMiLz48cGF0aCBkPSJNMTE3IDExNmg1Mk0xMTcgMTE2bC02IDEwTTEzMCAxMTZsLTMgMTBNMTQzIDExNmwwIDEwTTE1NiAxMTZsMyAxME0xNjkgMTE2bDYgMTAiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cGF0aCBkPSJNMzQgMTM4aDQ0TTk2IDE1MGg2MCIgc3Ryb2tlPSIjRTdFM0Q4IiBzdHJva2Utd2lkdGg9IjIiLz48L2c+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Vó bè"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Phá Tam Giang"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "1515"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

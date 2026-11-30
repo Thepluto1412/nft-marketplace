@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 07: Nón lá",
+  "description": "Nan nón toả ra từ một đỉnh, các vòng nón cắt ngang và một dải quai màu cobalt.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazF1Z3o1N24iPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMXVnejU3bikiPjxwYXRoIGQ9Ik0xMDUgNTJMMTY3IDE0MFExMDAgMTU0IDMzIDE0MFoiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cGF0aCBkPSJNMTA1IDUyTDQ2IDE0NU0xMDUgNTJMNjAgMTQ1TTEwNSA1Mkw3MyAxNDVNMTA1IDUyTDg3IDE0NU0xMDUgNTJMMTAwIDE0NU0xMDUgNTJMMTEzIDE0NU0xMDUgNTJMMTI3IDE0NU0xMDUgNTJMMTQwIDE0NU0xMDUgNTJMMTU0IDE0NSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9Ii44Ii8+PHBhdGggZD0iTTk0IDY3UTEwNSA2OCAxMTYgNjdNODMgODFRMTA1IDgzIDEyNyA4MU03MSA5NlExMDUgMTAwIDEzOSA5Nk02MCAxMTFRMTA1IDExNiAxNTAgMTExTTQ5IDEyNVExMDUgMTMxIDE2MSAxMjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIvPjxwYXRoIGQ9Ik01NSAxNDZRMTAwIDE2NSAxNDUgMTQ2IiBmaWxsPSJub25lIiBzdHJva2U9IiM2RThCRkYiIHN0cm9rZS13aWR0aD0iMyIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Nón lá"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Làng Chuông"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "7407"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

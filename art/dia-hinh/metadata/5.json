@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 06: Trăng trên sông",
+  "description": "Trăng tròn trên nền trời mực, vệt sáng phản chiếu đứt quãng và hẹp dần trên mặt sông.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazdyZ3VpciI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2s3cmd1aXIpIj48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iODQiIGZpbGw9IiMxNDE4MUQiLz48Y2lyY2xlIGN4PSI4MyIgY3k9IjU4IiByPSIyMiIgZmlsbD0iI0U3RTNEOCIvPjxyZWN0IHg9IjI0IiB5PSIxMDgiIHdpZHRoPSIxNTIiIGhlaWdodD0iNjgiIGZpbGw9IiM2RThCRkYiLz48cGF0aCBkPSJNNjQgMTE0aDI0TTY1IDEyMWgzMk02OCAxMjhoMjZNNzMgMTM1aDE4TTcyIDE0MmgxNk03NCAxNDloMTRNNzcgMTU2aDlNNzcgMTYzaDZNNzcgMTcwaDUiIHN0cm9rZT0iI0U3RTNEOCIgc3Ryb2tlLXdpZHRoPSIyLjUiLz48L2c+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Trăng trên sông"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Sông Hương"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "6206"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

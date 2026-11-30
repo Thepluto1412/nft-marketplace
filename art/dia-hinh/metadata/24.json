@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 25: Hang động",
+  "description": "Miệng hang mở lên trời, một cột sáng rọi xuống nền hang và bóng một cây nhỏ.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0ia295MGVjOCI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2tveTBlYzgpIj48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTY4IDI0TDc4IDYxTDkxIDUzTDEwOCA0NkwxMjQgNTZMMTMyIDU5TDE1MCAyNFoiIGZpbGw9IiNFN0UzRDgiLz48cGF0aCBkPSJNOTUgNTJMMTIxIDUyTDEyNSAxNTBMNzcgMTUwWiIgZmlsbD0iIzZFOEJGRiIgZmlsbC1vcGFjaXR5PSIuNCIvPjxwYXRoIGQ9Ik0yNCAxNTBRMTAwIDE0MCAxNzYgMTU0VjE3NkgyNFoiIGZpbGw9IiNCOEI1QUIiLz48cGF0aCBkPSJNMTAwIDE0NnYtMTJsMyAtNmwzIDZ2MTJ6IiBmaWxsPSIjMTQxODFEIi8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Hang động"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Phong Nha"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "2525"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}

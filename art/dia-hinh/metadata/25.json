@@ -1,0 +1,27 @@
+{
+  "name": "Địa hình 26: Trăng non trên sông",
+  "description": "Trăng lưỡi liềm trên trời mực, vệt phản chiếu mảnh dần trên mặt sông.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0iazF5bW9lcGMiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiLz48L2NsaXBQYXRoPjxnIGNsaXAtcGF0aD0idXJsKCNrMXltb2VwYykiPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSI4MSIgZmlsbD0iIzE0MTgxRCIvPjxjaXJjbGUgY3g9IjkzIiBjeT0iNjIiIHI9IjE3IiBmaWxsPSIjRTdFM0Q4Ii8+PGNpcmNsZSBjeD0iMTAxIiBjeT0iNTkiIHI9IjE3IiBmaWxsPSIjMTQxODFEIi8+PHJlY3QgeD0iMjQiIHk9IjEwNSIgd2lkdGg9IjE1MiIgaGVpZ2h0PSI3MSIgZmlsbD0iIzZFOEJGRiIvPjxwYXRoIGQ9Ik04MyAxMTNoMTdNODYgMTIyaDE0TTg4IDEzMWgxMU05MSAxNDBoOU05MCAxNDloN005MCAxNThoNk04OSAxNjdoNCIgc3Ryb2tlPSIjRTdFM0Q4IiBzdHJva2Utd2lkdGg9IjIiLz48L2c+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==",
+  "attributes": [
+    {
+      "trait_type": "Bộ sưu tập",
+      "value": "Địa hình"
+    },
+    {
+      "trait_type": "Mô-típ",
+      "value": "Trăng non trên sông"
+    },
+    {
+      "trait_type": "Vùng cảm hứng",
+      "value": "Sông Hương"
+    },
+    {
+      "trait_type": "Hạt giống",
+      "value": "2626"
+    },
+    {
+      "trait_type": "Định dạng",
+      "value": "SVG nhúng on-chain"
+    }
+  ]
+}
