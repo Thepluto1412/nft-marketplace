@@ -3,21 +3,27 @@
 @tailwind utilities;
 
 /* =====================================================
-   DESIGN TOKENS — Atelier (Bàn giao dịch / Dark-only)
+   DESIGN TOKENS — Atelier (Phòng tranh lúc chạng vạng / Dark-only)
    Single source of truth: CSS Variables
    ===================================================== */
 :root {
-  /* 4 lớp bề mặt tạo chiều sâu */
-  --bg:           #0D0F12;
-  --panel:        #14181D;
-  --raised:       #1C2127;
-  --raised-hover: #232A32;
-  --line:         #272E36;
-  --line-hover:   #38424E;
+  /* Bề mặt & đường viền */
+  --base:         #101318;
+  --panel:        #161A20;
+  --raised:       #1E232A;
+  --raised-hover: #262C35;
+  --edge:         #6B7584;
+  --edge-hover:   #8691A1;
+  --hairline:     #272E36;
 
-  /* Văn bản (WCAG AA tương phản cao) */
-  --text:         #ECEFF4;
-  --muted:        #94A0B0;
+  /* Alias tương thích cho tên biến cũ */
+  --bg:           var(--base);
+  --line:         var(--hairline);
+  --line-hover:   var(--edge);
+
+  /* Văn bản (giấy bone pha ấm & chữ phụ) */
+  --text:         #EDEAE2;
+  --muted:        #A4ABB6;
 
   /* Điểm nhấn duy nhất: Cobalt */
   --accent:       #6E8BFF;
@@ -55,7 +61,7 @@
   }
 
   html {
-    background-color: var(--bg);
+    background-color: var(--base);
     color: var(--text);
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     font-size: 14px;
@@ -65,7 +71,7 @@
   }
 
   body {
-    background-color: var(--bg);
+    background-color: var(--base);
     color: var(--text);
     min-height: 100dvh;
     overflow-x: hidden;
@@ -111,7 +117,7 @@
   /* Bảng giao dịch & Thẻ phẳng */
   .panel-surface {
     background-color: var(--panel);
-    border: 1px solid var(--line);
+    border: 1px solid var(--hairline);
     border-radius: 10px;
   }
 
@@ -167,7 +173,7 @@
     font-size: 13px;
     padding: 0.5rem 1rem;
     border-radius: 6px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     transition:
       background-color 120ms var(--ease-terminal),
       border-color 120ms var(--ease-terminal),
@@ -177,7 +183,7 @@
   }
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--raised-hover);
-    border-color: var(--line-hover);
+    border-color: var(--edge-hover);
   }
   .btn-secondary:active:not(:disabled) {
     transform: scale(0.98);
@@ -256,7 +262,7 @@
     font-weight: 500;
     padding: 0.125rem 0.5rem;
     border-radius: 6px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     background-color: var(--panel);
     color: var(--muted);
   }

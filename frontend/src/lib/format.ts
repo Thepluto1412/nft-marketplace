@@ -1,4 +1,5 @@
 import { formatEther } from 'ethers'
+import type { NftMetadata } from '../data/types'
 
 const DEFAULT_IPFS_GATEWAY = 'https://ipfs.io/ipfs/'
 
@@ -75,4 +76,17 @@ export function ipfsUrl(uri: string, gateway?: string): string {
   const normalizedGateway = rawGateway.endsWith('/') ? rawGateway : `${rawGateway}/`
   const path = uri.slice('ipfs://'.length).replace(/^ipfs\//, '')
   return `${normalizedGateway}${path}`
+}
+
+/**
+ * Lấy giá trị thuộc tính từ metadata theo `trait_type` (ví dụ: 'Vùng cảm hứng').
+ */
+export function getAttr(
+  meta: NftMetadata | null | undefined,
+  traitType: string,
+): string | null {
+  const attr = meta?.attributes?.find((a) => a.trait_type === traitType)
+  if (attr == null) return null
+  const val = String(attr.value).trim()
+  return val.length > 0 ? val : null
 }

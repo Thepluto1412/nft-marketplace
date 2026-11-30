@@ -406,7 +406,7 @@ export default function ListingModal({
                 checked={approveAll}
                 disabled={tx.isBusy || Boolean(paused)}
                 onChange={(e) => setApproveAll(e.target.checked)}
-                className="rounded border-[var(--line)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer"
+                className="rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer"
               />
               <span>Cho phép mọi NFT của tôi</span>
             </label>
@@ -445,7 +445,7 @@ export default function ListingModal({
               className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                 priceError
                   ? 'border-[var(--down)] focus:border-[var(--down)]'
-                  : 'border-[var(--line)] focus:border-[var(--accent)]'
+                  : 'border-[var(--edge)] focus:border-[var(--accent)]'
               }`}
             />
 

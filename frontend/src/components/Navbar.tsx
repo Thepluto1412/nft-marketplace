@@ -125,21 +125,21 @@ export default function Navbar() {
   }, [walletMenuOpen])
 
   const navLinks = [
-    { to: '/', label: 'Bàn giao dịch', end: true },
+    { to: '/', label: 'Phòng tranh', end: true },
     { to: '/portfolio', label: 'Danh mục', end: false },
     { to: '/activity', label: 'Hoạt động', end: false },
     ...(isOwner ? [{ to: '/admin', label: 'Quản trị', end: false }] : []),
   ]
 
   return (
-    <header className="sticky top-0 z-40 h-14 bg-[var(--bg)] border-b border-[var(--line)]">
+    <header className="sticky top-0 z-40 h-14 bg-[var(--base)] border-b border-[var(--hairline)]">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-full flex items-center justify-between gap-3">
         {/* Trái: Wordmark + Điều hướng */}
         <div className="flex items-center gap-5 lg:gap-7 min-w-0">
           <Link
             to="/"
             className="flex items-center gap-2 shrink-0 group rounded px-1 py-1"
-            aria-label="Atelier: Trang chủ Bàn giao dịch"
+            aria-label="Atelier: Trang chủ Phòng tranh"
           >
             <svg
               width="16"
@@ -165,7 +165,7 @@ export default function Navbar() {
                 className={({ isActive }) =>
                   `px-2.5 py-1.5 rounded-[6px] text-[13px] font-sans transition-colors duration-180 whitespace-nowrap ${
                     isActive
-                      ? 'text-[var(--text)] font-medium bg-[var(--raised)] border border-[var(--line)]'
+                      ? 'text-[var(--text)] font-medium bg-[var(--raised)] border border-[var(--edge)]'
                       : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel)] border border-transparent'
                   }`
                 }
@@ -190,9 +190,9 @@ export default function Navbar() {
               type="search"
               value={searchValue}
               onChange={(e) => updateSearch(e.target.value)}
-              placeholder="Tìm Lot, tên"
-              aria-label="Tìm Lot hoặc tên tác phẩm"
-              className="w-full h-9 pl-8 pr-8 bg-[var(--panel)] border border-[var(--line)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+              placeholder="Tìm tranh, Lot"
+              aria-label="Tìm tranh hoặc Lot"
+              className="w-full h-9 pl-8 pr-8 bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
             />
             {searchValue ? (
               <button
@@ -206,7 +206,7 @@ export default function Navbar() {
             ) : (
               <kbd
                 aria-hidden="true"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[var(--muted)] bg-[var(--raised)] px-1.5 py-0.5 rounded border border-[var(--line)] pointer-events-none"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[var(--muted)] bg-[var(--raised)] px-1.5 py-0.5 rounded border border-[var(--hairline)] pointer-events-none"
               >
                 /
               </kbd>
@@ -227,7 +227,7 @@ export default function Navbar() {
           ) : (
             <div
               title={`Mạng mục tiêu: ${ACTIVE_NETWORK.name} (Chain ID ${ACTIVE_NETWORK.chainId})`}
-              className="hidden lg:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--line)] text-xs text-[var(--text)] items-center gap-1.5 whitespace-nowrap"
+              className="hidden lg:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--hairline)] text-xs text-[var(--text)] items-center gap-1.5 whitespace-nowrap"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--up)] shrink-0" aria-hidden="true" />
               <span>{ACTIVE_NETWORK.name}</span>
@@ -252,7 +252,7 @@ export default function Navbar() {
                 onClick={() => setWalletMenuOpen((o) => !o)}
                 aria-expanded={walletMenuOpen}
                 aria-haspopup="menu"
-                className="h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--line)] hover:border-[var(--line-hover)] text-xs text-[var(--text)] inline-flex items-center gap-2 transition-colors duration-180 cursor-pointer"
+                className="h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] inline-flex items-center gap-2 transition-colors duration-180 cursor-pointer"
               >
                 <span className="tabular font-mono">{shortAddr(address)}</span>
                 <ChevronDown size={13} className="text-[var(--muted)]" aria-hidden="true" />
@@ -261,9 +261,9 @@ export default function Navbar() {
               {walletMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-1.5 w-60 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] p-2 float-shadow z-50 space-y-1 anim-dialog-pop"
+                  className="absolute right-0 mt-1.5 w-60 bg-[var(--panel)] border border-[var(--hairline)] rounded-[10px] p-2 float-shadow z-50 space-y-1 anim-dialog-pop"
                 >
-                  <div className="px-2.5 py-2 border-b border-[var(--line)]">
+                  <div className="px-2.5 py-2 border-b border-[var(--hairline)]">
                     <div className="text-[11px] text-[var(--muted)]">Số dư ví</div>
                     <div className="tabular font-mono text-sm font-semibold text-[var(--text)] mt-0.5">
                       {balanceEth ?? '—'} ETH
@@ -327,7 +327,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] border border-[var(--line)] bg-[var(--panel)] rounded-[6px] cursor-pointer"
+            className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] border border-[var(--edge)] bg-[var(--panel)] rounded-[6px] cursor-pointer"
             aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -338,7 +338,7 @@ export default function Navbar() {
 
       {/* Menu thả xuống trên thiết bị di động */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-[var(--panel)] border-b border-[var(--line)] px-4 py-3 space-y-2 float-shadow">
+        <div className="md:hidden bg-[var(--panel)] border-b border-[var(--hairline)] px-4 py-3 space-y-2 float-shadow">
           <form onSubmit={handleSearchSubmit} className="relative sm:hidden pb-1">
             <Search
               size={14}
@@ -349,9 +349,9 @@ export default function Navbar() {
               type="search"
               value={searchValue}
               onChange={(e) => updateSearch(e.target.value)}
-              placeholder="Tìm Lot, tên"
-              aria-label="Tìm Lot hoặc tên tác phẩm"
-              className="w-full h-10 pl-8 pr-3 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)]"
+              placeholder="Tìm tranh, Lot"
+              aria-label="Tìm tranh hoặc Lot"
+              className="w-full h-10 pl-8 pr-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)]"
             />
           </form>
 
@@ -364,7 +364,7 @@ export default function Navbar() {
               className={({ isActive }) =>
                 `block text-sm py-2.5 px-3 rounded-[6px] transition-colors ${
                   isActive
-                    ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--line)]'
+                    ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--edge)]'
                     : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)]'
                 }`
               }
@@ -373,7 +373,7 @@ export default function Navbar() {
             </NavLink>
           ))}
 
-          <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between text-xs text-[var(--muted)] px-1">
+          <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between text-xs text-[var(--muted)] px-1">
             <span>Mạng: {ACTIVE_NETWORK.name}</span>
             {address && (
               <span className="tabular font-mono text-[var(--text)]">{balanceEth ?? '—'} ETH</span>

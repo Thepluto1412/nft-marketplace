@@ -18,7 +18,7 @@ export default function NotFound() {
         <div className="pt-2">
           <Link to="/" className="btn-primary text-xs py-2 px-4 inline-flex items-center gap-1.5">
             <ArrowLeft size={14} />
-            <span>Quay về bảng giao dịch</span>
+            <span>Quay về Phòng tranh</span>
           </Link>
         </div>
       </div>

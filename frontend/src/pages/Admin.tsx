@@ -451,7 +451,7 @@ export default function Admin() {
                     setFeeInput(e.target.value)
                     setFeeDirty(true)
                   }}
-                  className="w-28 h-9 px-3 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs tabular font-mono text-[var(--text)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-180"
+                  className="w-28 h-9 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs tabular font-mono text-[var(--text)] focus:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-180"
                 />
 
                 <input

@@ -23,7 +23,7 @@ import { getMyNftAddress } from '../chain/contracts'
 import { decodeErrorText } from '../chain/errors'
 import { addrLink, txLink } from '../chain/networks'
 import { splitFee } from '../lib/fee'
-import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { formatEth, formatEthExact, formatLot, getAttr, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
 import { dedupeSaleTransfers } from '../lib/activity'
 import GenerativeArt from '../components/GenerativeArt'
 import ActionPanel from '../components/ActionPanel'
@@ -218,7 +218,7 @@ export default function NftDetail() {
           <div className="pt-2">
             <Link to="/" className="btn-secondary">
               <ArrowLeft size={15} aria-hidden="true" />
-              <span>Quay lại Bàn giao dịch</span>
+              <span>Quay lại Phòng tranh</span>
             </Link>
           </div>
         </div>
@@ -241,7 +241,7 @@ export default function NftDetail() {
               <span>Thử lại</span>
             </button>
             <Link to="/" className="btn-secondary">
-              Quay lại Bàn giao dịch
+              Quay lại Phòng tranh
             </Link>
           </div>
         </div>
@@ -250,6 +250,7 @@ export default function NftDetail() {
   }
 
   const name = token.meta?.name || lotText
+  const region = getAttr(token.meta, 'Vùng cảm hứng')
   const isOwner = Boolean(address && token.owner.toLowerCase() === address.toLowerCase())
   const isListingActive = token.listing?.status === 'active'
   const isStaleListing = token.listing?.status === 'stale'
@@ -266,24 +267,24 @@ export default function NftDetail() {
 
   return (
     <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-6">
-      {/* Breadcrumb: Bàn giao dịch / Lot 003 */}
+      {/* Breadcrumb: Phòng tranh / Lot 003 */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[var(--muted)]">
         <Link
           to="/"
           className="hover:text-[var(--text)] transition-colors duration-180 inline-flex items-center gap-1.5"
         >
           <ArrowLeft size={14} aria-hidden="true" />
-          <span>Bàn giao dịch</span>
+          <span>Phòng tranh</span>
         </Link>
         <span aria-hidden="true">/</span>
-        <span className="tabular font-mono text-[var(--text)]">{lotText}</span>
+        <span className="text-[var(--text)]">{lotText}</span>
       </nav>
 
       {/* Bố cục hai cột ≥1024px, một cột dưới 1024px (tranh lên trên) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        {/* BÊN TRÁI: Tranh lớn sticky, tỷ lệ 1:1, nền bone tinh giản (§8b) */}
+        {/* BÊN TRÁI: Tranh lớn sticky, tỷ lệ 1:1, sáng 100%, nền bone tinh giản (§8b) */}
         <div className="lg:col-span-6 lg:sticky lg:top-[104px] space-y-2.5">
-          <div className="aspect-square w-full bg-[#E7E3D8] border border-[var(--line)] rounded-[10px] overflow-hidden">
+          <div className="aspect-square w-full bg-[#E7E3D8] border border-[var(--hairline)] rounded-[10px] overflow-hidden">
             {token.meta?.image && !imgError ? (
               <img
                 src={ipfsUrl(token.meta.image)}
@@ -308,10 +309,10 @@ export default function NftDetail() {
 
         {/* BÊN PHẢI: Chi tiết, Hành động, Thuộc tính, Lịch sử, Metadata gốc */}
         <div className="lg:col-span-6 space-y-5 min-w-0">
-          {/* Tiêu đề & Trạng thái */}
-          <div className="space-y-2.5">
+          {/* Tiêu đề & Vùng cảm hứng & Trạng thái */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <span className="tabular font-mono text-xs text-[var(--muted)]">{lotText}</span>
+              <span className="text-xs text-[var(--muted)]">{lotText}</span>
               <span
                 className={
                   isListingActive
@@ -329,12 +330,16 @@ export default function NftDetail() {
               </span>
             </div>
 
-            <h1 className="font-sans font-bold text-2xl sm:text-3xl text-[var(--text)] leading-tight break-words">
+            <h1 className="font-sans font-bold text-[32px] leading-[1.2] tracking-[-0.01em] text-[var(--text)] break-words">
               {name}
             </h1>
 
+            {region && (
+              <p className="text-sm text-[var(--muted)]">{region}</p>
+            )}
+
             {token.meta?.description && (
-              <p className="text-sm text-[var(--muted)] leading-relaxed break-words">
+              <p className="text-sm text-[var(--muted)] leading-relaxed break-words pt-1">
                 {token.meta.description}
               </p>
             )}

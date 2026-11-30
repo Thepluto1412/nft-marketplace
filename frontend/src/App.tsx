@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { HashRouter, Routes, Route, Link, Navigate, useParams, useLocation } from 'react-router-dom'
 import { WalletProvider, useWallet } from './context/WalletContext'
 import { ToastProvider } from './context/ToastContext'
@@ -7,6 +7,7 @@ import Navbar from './components/Navbar'
 import MarketTicker from './components/MarketTicker'
 import Banner from './components/Banner'
 import { ACTIVE_NETWORK, addrLink } from './chain/networks'
+import { dataSource } from './data'
 import { shortAddr } from './lib/format'
 
 const Explore = lazy(() => import('./pages/Explore'))
@@ -32,14 +33,18 @@ function RouteFallback() {
           <div className="h-12 w-full skeleton-shimmer rounded-[6px]" />
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="h-8 w-44 skeleton-shimmer rounded-[6px]" />
             <div className="h-8 w-28 skeleton-shimmer rounded-[6px]" />
           </div>
-          <div className="panel-surface p-4 space-y-2.5">
+          <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-[52px] w-full skeleton-shimmer rounded-[6px]" />
+              <div key={i} className="space-y-2">
+                <div className="aspect-square w-full skeleton-shimmer rounded-[4px]" />
+                <div className="h-4 w-3/4 skeleton-shimmer rounded-[4px]" />
+                <div className="h-3 w-1/2 skeleton-shimmer rounded-[4px]" />
+              </div>
             ))}
           </div>
         </div>
@@ -90,14 +95,49 @@ function ViewTransitionObserver() {
 function AppContent() {
   const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
+  const [syncedToBlock, setSyncedToBlock] = useState<number | null>(null)
+  const [blockPulsing, setBlockPulsing] = useState(false)
+  const prevSyncedBlockRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    let mounted = true
+    const loadSyncState = async () => {
+      try {
+        const stats = await dataSource.getStats()
+        if (!mounted) return
+        if (
+          prevSyncedBlockRef.current !== null &&
+          prevSyncedBlockRef.current !== stats.syncedToBlock
+        ) {
+          setBlockPulsing(true)
+          setTimeout(() => {
+            if (mounted) setBlockPulsing(false)
+          }, 650)
+        }
+        prevSyncedBlockRef.current = stats.syncedToBlock
+        setSyncedToBlock(stats.syncedToBlock)
+      } catch {
+        // Giữ nguyên trạng thái đồng bộ gần nhất khi lỗi RPC
+      }
+    }
+    void loadSyncState()
+    const unsub = dataSource.subscribe(() => {
+      void loadSyncState()
+    })
+    return () => {
+      mounted = false
+      unsub()
+    }
+  }, [])
 
   const myNftAddress = ACTIVE_NETWORK.myNftAddress
   const marketAddress = ACTIVE_NETWORK.marketAddress
   const myNftHref = addrLink(myNftAddress)
   const marketHref = addrLink(marketAddress)
+  const blockFormatted = syncedToBlock !== null ? syncedToBlock.toLocaleString('fr-FR') : '—'
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-dvh flex flex-col bg-[var(--base)] text-[var(--text)]">
       <a href="#main-content" className="skip-link">
         Bỏ qua tới nội dung chính
       </a>
@@ -161,17 +201,35 @@ function AppContent() {
       </main>
 
       {/* Chân trang */}
-      <footer className="border-t border-[var(--line)] bg-[var(--panel)] py-5 text-xs text-[var(--muted)]">
+      <footer className="border-t border-[var(--hairline)] bg-[var(--panel)] py-4 text-xs text-[var(--muted)]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 flex flex-col md:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="font-sans font-semibold text-[var(--text)]">Atelier</span>
-            <span className="text-[var(--line)]" aria-hidden="true">|</span>
-            <span>Bàn giao dịch NFT trên {ACTIVE_NETWORK.name}</span>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+            <span
+              title={
+                syncedToBlock !== null
+                  ? `Số khối mới nhất đã đồng bộ sự kiện từ RPC (Khối #${blockFormatted})`
+                  : 'Đang đồng bộ sự kiện từ RPC'
+              }
+              className="inline-flex items-center gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  syncedToBlock !== null ? 'bg-[var(--up)]' : 'bg-[var(--muted)]'
+                } ${blockPulsing ? 'anim-pulse-once' : ''}`}
+              />
+              <span>
+                Đồng bộ tới khối{' '}
+                <span className="tabular font-mono text-[var(--text)]">#{blockFormatted}</span>
+              </span>
+            </span>
+            <span className="text-[var(--hairline)]" aria-hidden="true">|</span>
+            <span>{ACTIVE_NETWORK.name}</span>
           </div>
 
-          <div className="flex items-center gap-4 tabular font-mono">
+          <div className="flex flex-wrap items-center justify-center gap-4 tabular font-mono">
             <span>
-              MyNFT:{' '}
+              MyNFT{' '}
               {myNftHref ? (
                 <a href={myNftHref} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">
                   {myNftAddress ? shortAddr(myNftAddress) : '—'}
@@ -181,7 +239,7 @@ function AppContent() {
               )}
             </span>
             <span>
-              Market:{' '}
+              Market{' '}
               {marketHref ? (
                 <a href={marketHref} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">
                   {marketAddress ? shortAddr(marketAddress) : '—'}

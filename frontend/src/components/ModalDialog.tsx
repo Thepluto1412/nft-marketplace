@@ -93,7 +93,7 @@ export default function ModalDialog({
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
           <div>
             {subtitle && (
-              <div className="tabular font-mono text-xs text-[var(--muted)]">{subtitle}</div>
+              <div className="text-xs text-[var(--muted)]">{subtitle}</div>
             )}
             <h2 id="modal-dialog-title" className="font-sans font-semibold text-base text-[var(--text)]">
               {title}

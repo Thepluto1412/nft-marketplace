@@ -11,6 +11,7 @@ import {
   Table2,
   RefreshCw,
   HelpCircle,
+  SlidersHorizontal,
   X,
   Sparkles,
   Tag,
@@ -21,14 +22,13 @@ import {
   dataSource,
   type ActivityEvent,
   type ActivityType,
-  type MarketStats,
   type NftItem,
   type SyncProgress,
 } from '../data'
 import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { splitFee } from '../lib/fee'
-import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { formatEth, formatEthExact, formatLot, getAttr, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
 import { dedupeSaleTransfers } from '../lib/activity'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
@@ -107,13 +107,13 @@ export default function Explore() {
   const [tokens, setTokens] = useState<NftItem[]>([])
   const [events, setEvents] = useState<ActivityEvent[]>([])
   const [listTimestampByKey, setListTimestampByKey] = useState<Map<string, number>>(new Map())
-  const [stats, setStats] = useState<MarketStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [buyShortcutTick, setBuyShortcutTick] = useState(0)
 
@@ -154,7 +154,7 @@ export default function Explore() {
       ? rawSort
       : 'price_asc'
 
-  const viewMode: ViewMode = searchParams.get('view') === 'grid' ? 'grid' : 'table'
+  const viewMode: ViewMode = searchParams.get('view') === 'table' ? 'table' : 'grid'
 
   const updateQueryParam = useCallback(
     (updates: Record<string, string | null>) => {
@@ -173,7 +173,7 @@ export default function Explore() {
 
   const clearFilters = useCallback(() => {
     const next = new URLSearchParams()
-    if (viewMode === 'grid') next.set('view', 'grid')
+    if (viewMode === 'table') next.set('view', 'table')
     setSearchParams(next, { replace: true })
   }, [setSearchParams, viewMode])
 
@@ -182,10 +182,9 @@ export default function Explore() {
     if (!isSilent) setLoading(true)
     setError(null)
     try {
-      const [listingPage, allRecentEvents, marketStats] = await Promise.all([
+      const [listingPage, allRecentEvents] = await Promise.all([
         dataSource.getListings({ status: 'all' }),
         dataSource.getActivity({ limit: 80 }),
-        dataSource.getStats(),
       ])
 
       const tokenData = listingPage.items
@@ -248,7 +247,6 @@ export default function Explore() {
 
       setTokens(tokenData)
       setEvents(top8)
-      setStats(marketStats)
 
       if (!hasPlayedInitialStaggerRef.current && tokenData.length > 0) {
         hasPlayedInitialStaggerRef.current = true
@@ -267,7 +265,7 @@ export default function Explore() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Atelier — Bàn giao dịch NFT'
+    document.title = 'Atelier — Phòng tranh NFT'
     const unsubProgress = dataSource.onSyncProgress((p) => setSyncProgress(p))
     void loadData(false)
     const unsubData = dataSource.subscribe(() => {
@@ -366,6 +364,16 @@ export default function Explore() {
     [filteredTokens, selectedTokenId],
   )
 
+  const showSellerColumn = useMemo(() => {
+    const sellers = new Set<string>()
+    for (const t of filteredTokens) {
+      const addr = (t.listing ? t.listing.seller : t.owner).toLowerCase()
+      sellers.add(addr)
+      if (sellers.size >= 2) return true
+    }
+    return false
+  }, [filteredTokens])
+
   // Cập nhật vị trí vạch chọn 3px cobalt trượt mượt (§9: transform 180ms)
   useLayoutEffect(() => {
     if (viewMode !== 'table' || selectedTokenId === null) {
@@ -403,6 +411,10 @@ export default function Explore() {
           setShortcutsOpen(false)
           return
         }
+        if (mobileFiltersOpen) {
+          setMobileFiltersOpen(false)
+          return
+        }
         if (drawerOpen) {
           setDrawerOpen(false)
           return
@@ -410,7 +422,7 @@ export default function Explore() {
         return
       }
 
-      if (isInput || shortcutsOpen) return
+      if (isInput || shortcutsOpen || mobileFiltersOpen) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
 
       if (e.key === '?') {
@@ -448,7 +460,7 @@ export default function Explore() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [filteredTokens, selectedTokenId, navigate, drawerOpen, shortcutsOpen])
+  }, [filteredTokens, selectedTokenId, navigate, drawerOpen, mobileFiltersOpen, shortcutsOpen])
 
   const toggleColumnSort = (column: 'lot' | 'price' | 'recent') => {
     if (column === 'lot') {
@@ -491,6 +503,12 @@ export default function Explore() {
     Boolean(query) ||
     sortOption !== 'price_asc'
 
+  const activeFilterCount =
+    (statusFilter !== 'active' ? 1 : 0) +
+    (minEthStr || maxEthStr ? 1 : 0) +
+    (mineOnly ? 1 : 0) +
+    (sortOption !== 'price_asc' ? 1 : 0)
+
   const handleSelectItem = (tokenId: number, openDrawerOnCompact = false) => {
     setSelectedTokenId(tokenId)
     if (openDrawerOnCompact) {
@@ -517,10 +535,11 @@ export default function Explore() {
     const partyHref = addrLink(partyAddress)
     const feeSplit =
       item.listing && feeBps !== null ? splitFee(item.listing.priceWei, feeBps) : null
+    const region = getAttr(item.meta, 'Vùng cảm hứng')
 
     return (
       <div className="flex flex-col">
-        {/* Điểm nhấn duy nhất (§8b): Tranh nền bone sát mép 360px, không padding/viền/gradient/bóng */}
+        {/* Điểm nhấn duy nhất (§8b): Tranh nền bone sát mép 360px, sáng 100%, không padding/viền/gradient/bóng */}
         <div className="aspect-square w-full bg-[#E7E3D8] overflow-hidden shrink-0">
           <ArtworkThumb token={item} />
         </div>
@@ -529,10 +548,12 @@ export default function Explore() {
         <div className="p-4 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="tabular font-mono text-xs text-[var(--muted)]">{item.lot}</div>
-              <h2 className="font-sans font-semibold text-lg text-[var(--text)] line-clamp-2 break-words mt-0.5">
+              <h2 className="font-sans font-semibold text-lg text-[var(--text)] line-clamp-2 break-words">
                 {item.meta?.name || item.lot}
               </h2>
+              <div className="text-xs text-[var(--muted)] mt-0.5">
+                {region ? `${region}, ${item.lot}` : item.lot}
+              </div>
             </div>
 
             {item.listing?.status === 'active' ? (
@@ -551,7 +572,7 @@ export default function Explore() {
           )}
 
           {/* Người bán / Chủ sở hữu */}
-          <div className="flex items-center justify-between text-xs py-2 border-y border-[var(--line)]">
+          <div className="flex items-center justify-between text-xs py-2 border-y border-[var(--hairline)]">
             <span className="text-[var(--muted)]">
               {item.listing ? 'Người bán' : 'Chủ sở hữu'}
             </span>
@@ -576,7 +597,7 @@ export default function Explore() {
           </div>
 
           {/* Tách phí bằng lib/fee.ts (KHÔNG có dòng Ước tính gas) */}
-          <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
+          <div className="bg-[var(--raised)] border border-[var(--hairline)] rounded-[6px] p-3 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-[var(--muted)]">Giá</span>
               <span
@@ -594,7 +615,7 @@ export default function Explore() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-[var(--line)]">
+            <div className="flex items-center justify-between pt-2 border-t border-[var(--hairline)]">
               <span className="text-[var(--muted)]">Người bán nhận</span>
               <span className="tabular font-mono text-[var(--text)] font-medium">
                 {feeSplit ? `${formatEthExact(feeSplit.sellerWei)} ETH` : '—'}
@@ -621,12 +642,12 @@ export default function Explore() {
         </div>
 
         {/* 8 event gần nhất toàn sàn */}
-        <div className="border-t border-[var(--line)] p-4 space-y-3">
+        <div className="border-t border-[var(--hairline)] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[var(--text)]">Hoạt động gần đây</h3>
             <Link
               to="/activity"
-              className="text-[11px] text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
+              className="text-xs text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
             >
               Xem tất cả
             </Link>
@@ -635,7 +656,7 @@ export default function Explore() {
           {events.length === 0 ? (
             <p className="text-xs text-[var(--muted)] py-2">Chưa có sự kiện nào.</p>
           ) : (
-            <ul className="divide-y divide-[var(--line)] text-xs">
+            <ul className="divide-y divide-[var(--hairline)] text-xs">
               {events.map((evt) => {
                 const key = `${evt.txHash}:${evt.logIndex}`
                 const isNew = newEventKeys.has(key)
@@ -700,7 +721,7 @@ export default function Explore() {
             CỘT TRÁI (≥1280px): BỘ LỌC 240px
             ========================================================= */}
         <aside
-          aria-label="Bộ lọc bàn giao dịch"
+          aria-label="Bộ lọc phòng tranh"
           className="hidden xl:block panel-surface p-4 space-y-5 sticky top-[72px]"
         >
           <div className="flex items-center justify-between">
@@ -744,7 +765,7 @@ export default function Explore() {
           </fieldset>
 
           {/* Khoảng giá (ETH) */}
-          <div className="space-y-2 pt-2 border-t border-[var(--line)]">
+          <div className="space-y-2 pt-2 border-t border-[var(--hairline)]">
             <span className="block text-xs font-medium text-[var(--muted)]">Giá (ETH)</span>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -758,7 +779,7 @@ export default function Explore() {
                   placeholder="Tối thiểu"
                   value={minEthStr}
                   onChange={(e) => updateQueryParam({ min: e.target.value })}
-                  className="w-full h-8 px-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
+                  className="w-full h-8 px-2.5 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
                 />
               </div>
               <div>
@@ -772,14 +793,14 @@ export default function Explore() {
                   placeholder="Tối đa"
                   value={maxEthStr}
                   onChange={(e) => updateQueryParam({ max: e.target.value })}
-                  className="w-full h-8 px-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
+                  className="w-full h-8 px-2.5 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
                 />
               </div>
             </div>
           </div>
 
           {/* Chỉ của tôi */}
-          <div className="pt-2 border-t border-[var(--line)]">
+          <div className="pt-2 border-t border-[var(--hairline)]">
             <label
               className={`flex items-center gap-2 text-xs ${
                 address ? 'text-[var(--text)] cursor-pointer' : 'text-[var(--muted)] cursor-not-allowed opacity-60'
@@ -795,12 +816,12 @@ export default function Explore() {
               <span>Chỉ của tôi</span>
             </label>
             {!address && (
-              <p className="text-[11px] text-[var(--muted)] mt-1">Nối ví để lọc NFT của bạn</p>
+              <p className="text-xs text-[var(--muted)] mt-1">Nối ví để lọc NFT của bạn</p>
             )}
           </div>
 
           {/* Sắp xếp */}
-          <div className="space-y-1.5 pt-2 border-t border-[var(--line)]">
+          <div className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
             <label htmlFor="filter-sort" className="block text-xs font-medium text-[var(--muted)]">
               Sắp xếp
             </label>
@@ -812,7 +833,7 @@ export default function Explore() {
                   sort: e.target.value === 'price_asc' ? null : e.target.value,
                 })
               }
-              className="w-full h-9 px-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+              className="w-full h-9 px-2.5 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
             >
               <option value="price_asc">Giá tăng</option>
               <option value="price_desc">Giá giảm</option>
@@ -824,11 +845,45 @@ export default function Explore() {
         </aside>
 
         {/* =========================================================
-            CỘT GIỮA (1fr): CHIP BAR (<1280px) + TOOLBAR + BẢNG/LƯỚI/THẺ
+            CỘT GIỮA (1fr): BỘ LỌC (<1280px) + TOOLBAR + LƯỚI/BẢNG
             ========================================================= */}
-        <section aria-label="Danh sách tác phẩm trên bàn giao dịch" className="min-w-0 space-y-3">
-          {/* Bộ lọc dạng chip cho màn hình < 1280px */}
-          <div className="xl:hidden panel-surface p-2.5 flex flex-wrap items-center gap-2">
+        <section aria-label="Danh sách tác phẩm trong phòng tranh" className="min-w-0 space-y-4">
+          {/* < 768 px: Thanh gọn gồm nút Bộ lọc (mở bottom sheet) + Sắp xếp */}
+          <div className="md:hidden flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              aria-expanded={mobileFiltersOpen}
+              className="btn-secondary min-h-[40px] px-3 text-xs"
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              <span>Bộ lọc</span>
+              {activeFilterCount > 0 && (
+                <span className="tabular font-mono px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-xs">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <select
+              aria-label="Sắp xếp"
+              value={sortOption}
+              onChange={(e) =>
+                updateQueryParam({
+                  sort: e.target.value === 'price_asc' ? null : e.target.value,
+                })
+              }
+              className="h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+            >
+              <option value="price_asc">Giá tăng</option>
+              <option value="price_desc">Giá giảm</option>
+              <option value="recent">Mới niêm yết</option>
+              <option value="lot">Theo Lot</option>
+            </select>
+          </div>
+
+          {/* 768–1279 px: Bộ lọc dạng chip */}
+          <div className="hidden md:flex xl:hidden panel-surface p-2.5 flex-wrap items-center gap-2">
             {[
               { value: 'active' as const, label: 'Đang bán' },
               { value: 'all' as const, label: 'Tất cả NFT' },
@@ -843,7 +898,7 @@ export default function Explore() {
                 className={`px-2.5 py-1.5 rounded-[6px] text-xs border transition-colors duration-180 cursor-pointer ${
                   statusFilter === opt.value
                     ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
-                    : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                    : 'bg-[var(--raised)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
                 {opt.label}
@@ -857,7 +912,7 @@ export default function Explore() {
                 className={`px-2.5 py-1.5 rounded-[6px] text-xs border transition-colors duration-180 cursor-pointer ${
                   mineOnly
                     ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
-                    : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                    : 'bg-[var(--raised)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
                 Chỉ của tôi
@@ -872,7 +927,7 @@ export default function Explore() {
                 aria-label="Giá tối thiểu (ETH)"
                 value={minEthStr}
                 onChange={(e) => updateQueryParam({ min: e.target.value })}
-                className="w-20 h-8 px-2 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)]"
+                className="w-20 h-8 px-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
               />
               <span className="text-xs text-[var(--muted)]">–</span>
               <input
@@ -882,7 +937,7 @@ export default function Explore() {
                 aria-label="Giá tối đa (ETH)"
                 value={maxEthStr}
                 onChange={(e) => updateQueryParam({ max: e.target.value })}
-                className="w-20 h-8 px-2 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)]"
+                className="w-20 h-8 px-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
               />
               <select
                 aria-label="Sắp xếp"
@@ -892,7 +947,7 @@ export default function Explore() {
                     sort: e.target.value === 'price_asc' ? null : e.target.value,
                   })
                 }
-                className="h-8 px-2 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs text-[var(--text)] cursor-pointer"
+                className="h-8 px-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
               >
                 <option value="price_asc">Giá tăng</option>
                 <option value="price_desc">Giá giảm</option>
@@ -911,31 +966,18 @@ export default function Explore() {
             </div>
           </div>
 
-          {/* Thanh công cụ trên bảng */}
+          {/* Thanh công cụ trên phòng tranh */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              {/* Chuyển Bảng | Lưới */}
+              {/* Chuyển Lưới | Bảng (ẩn dưới 768 px) */}
               <div
                 role="group"
                 aria-label="Chế độ hiển thị"
-                className="hidden md:inline-flex bg-[var(--panel)] border border-[var(--line)] rounded-[6px] p-0.5"
+                className="hidden md:inline-flex bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] p-0.5"
               >
                 <button
                   type="button"
                   onClick={() => updateQueryParam({ view: null })}
-                  aria-pressed={viewMode === 'table'}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs transition-colors duration-180 cursor-pointer ${
-                    viewMode === 'table'
-                      ? 'bg-[var(--raised)] text-[var(--text)] font-medium'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  <Table2 size={14} aria-hidden="true" />
-                  <span>Bảng</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateQueryParam({ view: 'grid' })}
                   aria-pressed={viewMode === 'grid'}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs transition-colors duration-180 cursor-pointer ${
                     viewMode === 'grid'
@@ -946,6 +988,19 @@ export default function Explore() {
                   <LayoutGrid size={14} aria-hidden="true" />
                   <span>Lưới</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => updateQueryParam({ view: 'table' })}
+                  aria-pressed={viewMode === 'table'}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs transition-colors duration-180 cursor-pointer ${
+                    viewMode === 'table'
+                      ? 'bg-[var(--raised)] text-[var(--text)] font-medium'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Table2 size={14} aria-hidden="true" />
+                  <span>Bảng</span>
+                </button>
               </div>
 
               <div className="flex items-center gap-2 text-xs text-[var(--muted)] font-sans">
@@ -955,14 +1010,6 @@ export default function Explore() {
                   </span>{' '}
                   kết quả
                 </span>
-                {stats && (
-                  <span className="hidden sm:inline border-l border-[var(--line)] pl-2">
-                    Đồng bộ tới #
-                    <span className="tabular font-mono">
-                      {stats.syncedToBlock.toLocaleString('fr-FR')}
-                    </span>
-                  </span>
-                )}
               </div>
             </div>
 
@@ -990,254 +1037,296 @@ export default function Explore() {
             </div>
           </div>
 
-          {/* Nội dung chính: Loading / Error / Empty / Table / Grid / Mobile Cards */}
-          <div className="panel-surface overflow-hidden">
-            {loading ? (
-              <div className="p-4 space-y-2.5">
-                {syncProgress && (
-                  <div className="flex items-center justify-between text-xs font-mono text-[var(--muted)] pb-1">
-                    <span>
-                      Đang đọc event từ khối {syncProgress.fromBlock} → {syncProgress.toBlock} ({syncProgress.percent}%)
-                    </span>
-                  </div>
-                )}
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="h-[52px] w-full skeleton-shimmer rounded-[6px]" />
-                ))}
-              </div>
-            ) : error ? (
-              <div className="p-8 text-center space-y-3">
-                <div className="inline-flex items-center gap-2 px-3 py-2 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-xs text-[var(--down)]">
-                  <AlertTriangle size={15} aria-hidden="true" />
-                  <span>{error}</span>
+          {/* Nội dung chính: Loading / Error / Empty / Gallery Grid / Table */}
+          {loading ? (
+            <div className="panel-surface p-4 space-y-4">
+              {syncProgress && (
+                <div className="flex items-center justify-between text-xs font-mono text-[var(--muted)] pb-1">
+                  <span>
+                    Đang đọc event từ khối {syncProgress.fromBlock} → {syncProgress.toBlock} ({syncProgress.percent}%)
+                  </span>
                 </div>
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => void loadData(false)}
-                    className="btn-secondary text-xs"
-                  >
-                    Thử lại
-                  </button>
+              )}
+              {viewMode === 'table' ? (
+                <div className="space-y-2.5">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-[72px] w-full skeleton-shimmer rounded-[6px]" />
+                  ))}
                 </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 sm:gap-5">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="space-y-2">
+                      <div className="aspect-square w-full skeleton-shimmer rounded-[4px]" />
+                      <div className="h-4 w-3/4 skeleton-shimmer rounded-[4px]" />
+                      <div className="h-3 w-1/2 skeleton-shimmer rounded-[4px]" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : error ? (
+            <div className="panel-surface p-8 text-center space-y-3">
+              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-xs text-[var(--down)]">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>{error}</span>
               </div>
-            ) : filteredTokens.length === 0 ? (
-              <div className="p-12 text-center space-y-3">
-                <svg
-                  width="44"
-                  height="44"
-                  viewBox="0 0 44 44"
-                  fill="none"
-                  aria-hidden="true"
-                  className="mx-auto text-[var(--muted)]"
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void loadData(false)}
+                  className="btn-secondary text-xs"
                 >
-                  <rect x="4" y="4" width="36" height="36" rx="8" stroke="currentColor" strokeWidth="1.5" />
-                  <polygon points="22,12 31,22 22,32 13,22" stroke="var(--accent)" strokeWidth="1.5" />
-                </svg>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {hasActiveFilters
-                    ? 'Không tìm thấy tác phẩm phù hợp với bộ lọc'
-                    : 'Chưa có tác phẩm nào được niêm yết'}
-                </p>
-                <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
-                  {hasActiveFilters
-                    ? 'Hãy thử xóa bớt điều kiện lọc hoặc mở rộng khoảng giá.'
-                    : 'Bạn có thể chuyển sang Danh mục để đúc hoặc niêm yết tác phẩm lên sàn.'}
-                </p>
-                <div className="pt-1 flex justify-center gap-2">
-                  {hasActiveFilters && (
-                    <button type="button" onClick={clearFilters} className="btn-secondary text-xs">
-                      Xóa lọc
-                    </button>
-                  )}
-                  {address && (
-                    <Link to="/portfolio" className="btn-primary text-xs">
-                      Vào Danh mục để niêm yết
-                    </Link>
-                  )}
-                </div>
+                  Thử lại
+                </button>
               </div>
-            ) : (
-              <>
-                {/* <768px: Danh sách thẻ dọc (không tràn ngang) */}
-                <div className="md:hidden divide-y divide-[var(--line)]">
-                  {filteredTokens.map((token) => {
-                    const isSelected = selectedTokenId === token.tokenId
-                    const isInvalid =
-                      token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
+            </div>
+          ) : filteredTokens.length === 0 ? (
+            <div className="panel-surface p-12 text-center space-y-3">
+              <svg
+                width="44"
+                height="44"
+                viewBox="0 0 44 44"
+                fill="none"
+                aria-hidden="true"
+                className="mx-auto text-[var(--muted)]"
+              >
+                <rect x="4" y="4" width="36" height="36" rx="8" stroke="currentColor" strokeWidth="1.5" />
+                <polygon points="22,12 31,22 22,32 13,22" stroke="var(--accent)" strokeWidth="1.5" />
+              </svg>
+              <p className="text-sm font-medium text-[var(--text)]">
+                {hasActiveFilters
+                  ? 'Không tìm thấy tác phẩm phù hợp với bộ lọc'
+                  : 'Chưa có tác phẩm nào được niêm yết'}
+              </p>
+              <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
+                {hasActiveFilters
+                  ? 'Hãy thử xóa bớt điều kiện lọc hoặc mở rộng khoảng giá.'
+                  : 'Bạn có thể chuyển sang Danh mục để đúc hoặc niêm yết tác phẩm lên sàn.'}
+              </p>
+              <div className="pt-1 flex justify-center gap-2">
+                {hasActiveFilters && (
+                  <button type="button" onClick={clearFilters} className="btn-secondary text-xs">
+                    Xóa lọc
+                  </button>
+                )}
+                {address && (
+                  <Link to="/portfolio" className="btn-primary text-xs">
+                    Vào Danh mục để niêm yết
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Chế độ LƯỚI: mặc định trên mọi màn hình, và là chế độ duy nhất dưới 768 px */}
+              <div
+                className={
+                  viewMode === 'grid'
+                    ? 'grid grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-6 sm:gap-x-5 sm:gap-y-7'
+                    : 'grid grid-cols-2 gap-x-4 gap-y-6 md:hidden'
+                }
+              >
+                {filteredTokens.map((token, idx) => {
+                  const isSelected = selectedTokenId === token.tokenId
+                  const isActive = token.listing?.status === 'active'
+                  const isInvalid =
+                    token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
+                  const name = token.meta?.name || token.lot
+                  const region = getAttr(token.meta, 'Vùng cảm hứng')
 
-                    return (
-                      <button
-                        key={token.tokenId}
-                        type="button"
-                        onClick={() => handleSelectItem(token.tokenId, true)}
-                        className={`w-full text-left p-3 flex items-center justify-between gap-3 transition-colors duration-180 cursor-pointer ${
+                  return (
+                    <button
+                      key={token.tokenId}
+                      type="button"
+                      onClick={() => {
+                        const isCompact = window.innerWidth < 1280
+                        handleSelectItem(token.tokenId, isCompact)
+                      }}
+                      onDoubleClick={() => navigate(`/item/${token.tokenId}`)}
+                      style={
+                        animateFirstRows && idx < 12
+                          ? { animationDelay: `${idx * 24}ms` }
+                          : undefined
+                      }
+                      className={`group text-left bg-transparent border-0 p-0 rounded-[4px] cursor-pointer ${
+                        animateFirstRows && idx < 12 ? 'anim-row-enter' : ''
+                      }`}
+                    >
+                      {/* Tranh tự là khung (không nền thẻ, không viền thừa); chọn -> viền cobalt 2px */}
+                      <div
+                        className={`aspect-square w-full bg-[#E7E3D8] overflow-hidden rounded-[4px] transition-shadow duration-180 ${
                           isSelected
-                            ? 'bg-[var(--raised)] border-l-[3px] border-l-[var(--accent)]'
-                            : 'border-l-[3px] border-l-transparent hover:bg-[var(--raised)]'
+                            ? 'ring-2 ring-[var(--accent)]'
+                            : 'group-hover:ring-1 group-hover:ring-[var(--edge)]'
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 rounded-[6px] overflow-hidden bg-[#E7E3D8] border border-[var(--line)] shrink-0">
-                            <ArtworkThumb token={token} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="tabular font-mono text-[11px] text-[var(--muted)]">
-                                {token.lot}
-                              </span>
-                              {isInvalid && (
-                                <span className="badge badge-warn text-[10px]">Không hợp lệ</span>
-                              )}
-                            </div>
-                            <div className="text-sm font-medium text-[var(--text)] truncate">
-                              {token.meta?.name || token.lot}
-                            </div>
-                          </div>
+                        <div className="w-full h-full brightness-[0.92] transition-transform duration-[250ms] ease-terminal group-hover:scale-[1.03]">
+                          <ArtworkThumb token={token} />
                         </div>
+                      </div>
 
-                        <div className="text-right shrink-0">
-                          <div className="tabular font-mono text-xs font-semibold text-[var(--text)]">
-                            {token.listing ? `${formatEth(token.listing.priceWei)} ETH` : '—'}
-                          </div>
-                          <div className="text-[11px] text-[var(--muted)]">
-                            {token.listing ? 'Kiểm tra' : 'Chưa bán'}
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {/* ≥768px: Chế độ BẢNG hoặc LƯỚI */}
-                {viewMode === 'table' ? (
-                  <div className="hidden md:block relative overflow-x-auto">
-                    {/* Vạch cobalt 3px trượt theo dòng đang chọn (§9) */}
-                    {indicatorStyle.visible && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute left-0 w-[3px] bg-[var(--accent)] pointer-events-none transition-transform duration-180 ease-terminal z-10"
-                        style={{
-                          height: `${indicatorStyle.height}px`,
-                          transform: `translateY(${indicatorStyle.top}px)`,
-                        }}
-                      />
-                    )}
-
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase select-none whitespace-nowrap">
-                          <th aria-sort={getAriaSort('lot')} className="py-2.5 pl-4 pr-2 w-[92px]">
-                            <button
-                              type="button"
-                              onClick={() => toggleColumnSort('lot')}
-                              className="inline-flex items-center gap-1 hover:text-[var(--text)] cursor-pointer uppercase"
-                            >
-                              <span>Lot</span>
-                              {renderSortIcon('lot')}
-                            </button>
-                          </th>
-                          <th className="py-2.5 px-3">Tác phẩm</th>
-                          <th className="py-2.5 px-3">Người bán</th>
-                          <th
-                            aria-sort={getAriaSort('price')}
-                            className={`py-2.5 text-right ${
-                              statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
-                            }`}
+                      {/* Nhãn bảo tàng */}
+                      <div className="pt-2.5 space-y-0.5 min-w-0">
+                        {/* Nhãn bảo tàng: tên và vùng cảm hứng luôn đi liền nhau.
+                            Hẹp: tên → vùng → giá. Rộng: tên + giá cùng hàng, vùng ở hàng dưới. */}
+                        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                          <span
+                            title={name}
+                            className="order-1 text-[14px] leading-[1.35] font-semibold text-[var(--text)] truncate"
                           >
-                            <button
-                              type="button"
-                              onClick={() => toggleColumnSort('price')}
-                              className="inline-flex items-center justify-end gap-1 hover:text-[var(--text)] cursor-pointer uppercase ml-auto"
+                            {name}
+                          </span>
+                          <span className="order-2 sm:order-3 sm:col-span-2 text-xs text-[var(--muted)] truncate min-h-[16px]">
+                            {region ?? ''}
+                          </span>
+                          {isActive && token.listing && (
+                            <span
+                              title={`${token.listing.priceWei.toString()} wei`}
+                              className="order-3 sm:order-2 tabular font-mono text-xs font-medium text-[var(--text)] shrink-0"
                             >
-                              <span>Giá</span>
-                              {renderSortIcon('price')}
-                            </button>
-                          </th>
-                          <th
-                            aria-sort={getAriaSort('recent')}
-                            className={`py-2.5 text-right hidden lg:table-cell ${
-                              statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => toggleColumnSort('recent')}
-                              className="inline-flex items-center justify-end gap-1 hover:text-[var(--text)] cursor-pointer uppercase ml-auto"
-                            >
-                              <span>Niêm yết</span>
-                              {renderSortIcon('recent')}
-                            </button>
-                          </th>
-                          {statusFilter !== 'active' && (
-                            <th className="py-2.5 pl-3 pr-4 text-right">Trạng thái</th>
+                              {formatEth(token.listing.priceWei)} ETH
+                            </span>
                           )}
-                        </tr>
-                      </thead>
+                        </div>
 
-                      <tbody ref={tbodyRef} className="divide-y divide-[var(--line)] text-[13px]">
-                        {filteredTokens.map((token, idx) => {
-                          const isSelected = selectedTokenId === token.tokenId
-                          const partyAddr = token.listing ? token.listing.seller : token.owner
-                          const isSelf = Boolean(
-                            address && partyAddr.toLowerCase() === address.toLowerCase(),
-                          )
-                          const partyHref = addrLink(partyAddr)
-                          const isInvalid =
-                            token.listing?.status === 'stale' ||
-                            token.listing?.status === 'unapproved'
-                          const flash = priceFlashes.get(token.tokenId)
-                          const listedTs = token.listing
-                            ? listTimestampByKey.get(`${token.tokenId}:${token.listing.listedAtBlock}`)
-                            : undefined
+                        {isInvalid ? (
+                          <div className="pt-1">
+                            <span className="badge badge-warn">Không hợp lệ</span>
+                          </div>
+                        ) : !token.listing ? (
+                          <div className="pt-1">
+                            <span className="badge">Chưa niêm yết</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
 
-                          return (
-                            <tr
-                              key={token.tokenId}
-                              ref={(el) => {
-                                if (el) rowRefs.current.set(token.tokenId, el)
-                                else rowRefs.current.delete(token.tokenId)
-                              }}
-                              onClick={() => {
-                                const isCompact = window.innerWidth < 1280
-                                handleSelectItem(token.tokenId, isCompact)
-                              }}
-                              onDoubleClick={() => navigate(`/item/${token.tokenId}`)}
-                              style={
-                                animateFirstRows && idx < 12
-                                  ? { animationDelay: `${idx * 20}ms` }
-                                  : undefined
-                              }
-                              className={`h-[52px] cursor-pointer transition-colors duration-180 ${
-                                animateFirstRows && idx < 12 ? 'anim-row-enter' : ''
-                              } ${
-                                isSelected
-                                  ? 'bg-[var(--raised)]'
-                                  : 'hover:bg-[var(--raised)]'
-                              }`}
-                            >
-                              {/* Lot (mono) */}
-                              <td className="py-2 pl-4 pr-2 tabular font-mono text-xs text-[var(--muted)] whitespace-nowrap">
-                                {token.lot}
-                              </td>
+              {/* Chế độ BẢNG (chỉ ≥768px khi ?view=table) */}
+              {viewMode === 'table' && (
+                <div className="hidden md:block panel-surface relative overflow-x-auto">
+                  {/* Vạch cobalt 3px trượt theo dòng đang chọn (§9) */}
+                  {indicatorStyle.visible && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-0 w-[3px] bg-[var(--accent)] pointer-events-none transition-transform duration-180 ease-terminal z-10"
+                      style={{
+                        height: `${indicatorStyle.height}px`,
+                        transform: `translateY(${indicatorStyle.top}px)`,
+                      }}
+                    />
+                  )}
 
-                              {/* Tác phẩm (thumb 40px + tên) */}
-                              <td className="py-2 px-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div className="w-10 h-10 shrink-0 rounded-[6px] overflow-hidden bg-[#E7E3D8] border border-[var(--line)]">
-                                    <ArtworkThumb token={token} />
-                                  </div>
-                                  <span
-                                    className="font-medium text-[var(--text)] truncate max-w-[360px]"
-                                    title={token.meta?.name || token.lot}
-                                  >
-                                    {token.meta?.name || token.lot}
-                                  </span>
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] select-none whitespace-nowrap [&>th]:font-semibold">
+                        <th className="py-2.5 pl-4 pr-3">Tác phẩm</th>
+                        {showSellerColumn && <th className="py-2.5 px-3">Người bán</th>}
+                        <th
+                          aria-sort={getAriaSort('price')}
+                          className={`py-2.5 text-right ${
+                            statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleColumnSort('price')}
+                            className="inline-flex items-center justify-end gap-1 hover:text-[var(--text)] cursor-pointer ml-auto"
+                          >
+                            <span>Giá</span>
+                            {renderSortIcon('price')}
+                          </button>
+                        </th>
+                        <th
+                          aria-sort={getAriaSort('recent')}
+                          className={`py-2.5 text-right hidden lg:table-cell ${
+                            statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleColumnSort('recent')}
+                            className="inline-flex items-center justify-end gap-1 hover:text-[var(--text)] cursor-pointer ml-auto"
+                          >
+                            <span>Niêm yết</span>
+                            {renderSortIcon('recent')}
+                          </button>
+                        </th>
+                        {statusFilter !== 'active' && (
+                          <th className="py-2.5 pl-3 pr-4 text-right">Trạng thái</th>
+                        )}
+                      </tr>
+                    </thead>
+
+                    <tbody ref={tbodyRef} className="divide-y divide-[var(--hairline)] text-[13px]">
+                      {filteredTokens.map((token, idx) => {
+                        const isSelected = selectedTokenId === token.tokenId
+                        const partyAddr = token.listing ? token.listing.seller : token.owner
+                        const isSelf = Boolean(
+                          address && partyAddr.toLowerCase() === address.toLowerCase(),
+                        )
+                        const partyHref = addrLink(partyAddr)
+                        const isInvalid =
+                          token.listing?.status === 'stale' ||
+                          token.listing?.status === 'unapproved'
+                        const flash = priceFlashes.get(token.tokenId)
+                        const listedTs = token.listing
+                          ? listTimestampByKey.get(`${token.tokenId}:${token.listing.listedAtBlock}`)
+                          : undefined
+                        const name = token.meta?.name || token.lot
+                        const region = getAttr(token.meta, 'Vùng cảm hứng')
+
+                        return (
+                          <tr
+                            key={token.tokenId}
+                            ref={(el) => {
+                              if (el) rowRefs.current.set(token.tokenId, el)
+                              else rowRefs.current.delete(token.tokenId)
+                            }}
+                            onClick={() => {
+                              const isCompact = window.innerWidth < 1280
+                              handleSelectItem(token.tokenId, isCompact)
+                            }}
+                            onDoubleClick={() => navigate(`/item/${token.tokenId}`)}
+                            style={
+                              animateFirstRows && idx < 12
+                                ? { animationDelay: `${idx * 24}ms` }
+                                : undefined
+                            }
+                            className={`cursor-pointer transition-colors duration-180 ${
+                              animateFirstRows && idx < 12 ? 'anim-row-enter' : ''
+                            } ${
+                              isSelected
+                                ? 'bg-[var(--raised)]'
+                                : 'hover:bg-[var(--raised)]'
+                            }`}
+                          >
+                            {/* Tác phẩm: ảnh 56 px + dòng 1 tên, dòng 2 "Lot 001, Quảng Ninh" */}
+                            <td className="py-2.5 pl-4 pr-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-14 h-14 shrink-0 rounded-[4px] overflow-hidden bg-[#E7E3D8] brightness-[0.92]">
+                                  <ArtworkThumb token={token} />
                                 </div>
-                              </td>
+                                <div className="min-w-0">
+                                  <div
+                                    className="font-semibold text-[var(--text)] truncate max-w-[360px]"
+                                    title={name}
+                                  >
+                                    {name}
+                                  </div>
+                                  <div className="text-xs text-[var(--muted)] truncate mt-0.5">
+                                    {region ? `${token.lot}, ${region}` : token.lot}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
 
-                              {/* Người bán */}
-                              <td className="py-2 px-3 whitespace-nowrap">
+                            {/* Người bán (chỉ hiện khi danh sách lọc có từ 2 người bán trở lên) */}
+                            {showSellerColumn && (
+                              <td className="py-2.5 px-3 whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
                                   {partyHref ? (
                                     <a
@@ -1258,137 +1347,86 @@ export default function Explore() {
                                   {isSelf && <span className="badge badge-accent">Bạn</span>}
                                 </div>
                               </td>
+                            )}
 
-                              {/* Giá (mono, căn phải, ETH 4 số lẻ, tooltip wei đầy đủ) */}
-                              <td
-                                className={`py-2 text-right tabular font-mono whitespace-nowrap ${
-                                  statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
-                                } ${
-                                  flash?.direction === 'up'
-                                    ? 'anim-flash-up'
-                                    : flash?.direction === 'down'
-                                    ? 'anim-flash-down'
-                                    : ''
-                                }`}
-                              >
-                                {token.listing ? (
-                                  <span
-                                    title={`${token.listing.priceWei.toString()} wei`}
-                                    className="inline-flex items-center justify-end gap-1 font-semibold text-[var(--text)]"
-                                  >
-                                    {flash && (
-                                      <span
-                                        className={
-                                          flash.direction === 'up'
-                                            ? 'text-[var(--up)]'
-                                            : 'text-[var(--down)]'
-                                        }
-                                      >
-                                        {flash.direction === 'up' ? '▲' : '▼'}
-                                      </span>
-                                    )}
-                                    <span>{formatEth(token.listing.priceWei)} ETH</span>
+                            {/* Giá (mono, căn phải, ETH 4 số lẻ, tooltip wei đầy đủ) */}
+                            <td
+                              className={`py-2.5 text-right tabular font-mono whitespace-nowrap ${
+                                statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
+                              } ${
+                                flash?.direction === 'up'
+                                  ? 'anim-flash-up'
+                                  : flash?.direction === 'down'
+                                  ? 'anim-flash-down'
+                                  : ''
+                              }`}
+                            >
+                              {token.listing ? (
+                                <span
+                                  title={`${token.listing.priceWei.toString()} wei`}
+                                  className="inline-flex items-center justify-end gap-1 font-semibold text-[var(--text)]"
+                                >
+                                  {flash && (
+                                    <span
+                                      className={
+                                        flash.direction === 'up'
+                                          ? 'text-[var(--up)]'
+                                          : 'text-[var(--down)]'
+                                      }
+                                    >
+                                      {flash.direction === 'up' ? '▲' : '▼'}
+                                    </span>
+                                  )}
+                                  <span>{formatEth(token.listing.priceWei)} ETH</span>
+                                </span>
+                              ) : (
+                                <span className="text-[var(--muted)]">—</span>
+                              )}
+                            </td>
+
+                            {/* Niêm yết (thời gian tương đối) */}
+                            <td
+                              className={`py-2.5 text-right text-xs text-[var(--muted)] hidden lg:table-cell whitespace-nowrap ${
+                                statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
+                              }`}
+                            >
+                              {token.listing ? (
+                                listedTs != null ? (
+                                  <span title={new Date(listedTs * 1000).toLocaleString('vi-VN')}>
+                                    {timeAgo(listedTs)}
                                   </span>
                                 ) : (
-                                  <span className="text-[var(--muted)]">—</span>
-                                )}
-                              </td>
+                                  <span className="tabular font-mono">
+                                    Khối #{token.listing.listedAtBlock}
+                                  </span>
+                                )
+                              ) : (
+                                '—'
+                              )}
+                            </td>
 
-                              {/* Niêm yết (thời gian tương đối) */}
-                              <td
-                                className={`py-2 text-right text-xs text-[var(--muted)] hidden lg:table-cell whitespace-nowrap ${
-                                  statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
-                                }`}
-                              >
-                                {token.listing ? (
-                                  listedTs != null ? (
-                                    <span title={new Date(listedTs * 1000).toLocaleString('vi-VN')}>
-                                      {timeAgo(listedTs)}
-                                    </span>
-                                  ) : (
-                                    <span className="tabular font-mono">
-                                      Khối #{token.listing.listedAtBlock}
-                                    </span>
-                                  )
+                            {/* Trạng thái (ẩn khi bộ lọc đang là "Đang bán") */}
+                            {statusFilter !== 'active' && (
+                              <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">
+                                {token.listing?.status === 'active' ? null : isInvalid ? (
+                                  <span className="badge badge-warn">
+                                    <AlertTriangle size={11} aria-hidden="true" />
+                                    <span>Không hợp lệ</span>
+                                  </span>
                                 ) : (
-                                  '—'
+                                  <span className="text-xs text-[var(--muted)]">Chưa niêm yết</span>
                                 )}
                               </td>
-
-                              {/* Trạng thái (ẩn khi bộ lọc đang là "Đang bán") */}
-                              {statusFilter !== 'active' && (
-                                <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap">
-                                  {token.listing?.status === 'active' ? null : isInvalid ? (
-                                    <span className="badge badge-warn">
-                                      <AlertTriangle size={11} aria-hidden="true" />
-                                      <span>Không hợp lệ</span>
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs text-[var(--muted)]">Chưa niêm yết</span>
-                                  )}
-                                </td>
-                              )}
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  /* Chế độ LƯỚI (4 cột ≥1280px, tranh 1:1, hover phóng 1.03) */
-                  <div className="hidden md:grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 p-3">
-                    {filteredTokens.map((token) => {
-                      const isSelected = selectedTokenId === token.tokenId
-                      const isInvalid =
-                        token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
-
-                      return (
-                        <button
-                          key={token.tokenId}
-                          type="button"
-                          onClick={() => {
-                            const isCompact = window.innerWidth < 1280
-                            handleSelectItem(token.tokenId, isCompact)
-                          }}
-                          onDoubleClick={() => navigate(`/item/${token.tokenId}`)}
-                          className={`group text-left rounded-[10px] border overflow-hidden transition-colors duration-180 cursor-pointer ${
-                            isSelected
-                              ? 'bg-[var(--raised)] border-[var(--accent)]'
-                              : 'bg-[var(--panel)] border-[var(--line)] hover:border-[var(--line-hover)]'
-                          }`}
-                        >
-                          <div className="aspect-square w-full bg-[#E7E3D8] overflow-hidden">
-                            <div className="w-full h-full transition-transform duration-[250ms] ease-terminal group-hover:scale-[1.03]">
-                              <ArtworkThumb token={token} />
-                            </div>
-                          </div>
-
-                          <div className="p-3 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="tabular font-mono text-[11px] text-[var(--muted)]">
-                                {token.lot}
-                              </span>
-                              {isInvalid && (
-                                <span className="badge badge-warn text-[10px]">Không hợp lệ</span>
-                              )}
-                            </div>
-
-                            <div className="text-xs font-medium text-[var(--text)] truncate">
-                              {token.meta?.name || token.lot}
-                            </div>
-
-                            <div className="tabular font-mono text-xs font-semibold text-[var(--text)] pt-0.5">
-                              {token.listing ? `${formatEth(token.listing.priceWei)} ETH` : 'Chưa niêm yết'}
-                            </div>
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+                            )}
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
         </section>
 
         {/* =========================================================
@@ -1415,10 +1453,10 @@ export default function Explore() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:w-[380px] max-h-[88dvh] md:max-h-none md:h-full bg-[var(--panel)] border-t md:border-t-0 md:border-l border-[var(--line)] rounded-t-[10px] md:rounded-none overflow-y-auto float-shadow anim-sheet-up md:anim-drawer-right"
+            className="w-full md:w-[380px] max-h-[88dvh] md:max-h-none md:h-full bg-[var(--panel)] border-t md:border-t-0 md:border-l border-[var(--hairline)] rounded-t-[10px] md:rounded-none overflow-y-auto float-shadow anim-sheet-up md:anim-drawer-right"
           >
-            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 bg-[var(--panel)] border-b border-[var(--line)]">
-              <span className="tabular font-mono text-xs text-[var(--muted)]">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 bg-[var(--panel)] border-b border-[var(--hairline)]">
+              <span className="text-xs text-[var(--muted)]">
                 {selectedToken.lot}
               </span>
               <button
@@ -1437,29 +1475,183 @@ export default function Explore() {
       )}
 
       {/* =========================================================
+          BOTTOM SHEET BỘ LỌC (<768px)
+          ========================================================= */}
+      {mobileFiltersOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bộ lọc phòng tranh"
+          className="md:hidden fixed inset-0 z-50 flex items-end bg-[var(--overlay)]"
+          onClick={() => setMobileFiltersOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[85dvh] bg-[var(--panel)] border-t border-[var(--hairline)] rounded-t-[10px] overflow-y-auto float-shadow anim-sheet-up p-4 space-y-4"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-[var(--hairline)]">
+              <h2 className="text-sm font-semibold text-[var(--text)]">Bộ lọc phòng tranh</h2>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setMobileFiltersOpen(false)}
+                aria-label="Đóng bộ lọc"
+                className="p-1.5 rounded-[6px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Trạng thái */}
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--muted)]">Trạng thái</div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { value: 'active' as const, label: 'Đang bán' },
+                  { value: 'all' as const, label: 'Tất cả NFT' },
+                  { value: 'invalid' as const, label: 'Không hợp lệ' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={statusFilter === opt.value}
+                    onClick={() =>
+                      updateQueryParam({ status: opt.value === 'active' ? null : opt.value })
+                    }
+                    className={`min-h-[36px] px-3 py-1.5 rounded-[6px] text-xs border transition-colors duration-180 cursor-pointer ${
+                      statusFilter === opt.value
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
+                        : 'bg-[var(--raised)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Khoảng giá (ETH) */}
+            <div className="space-y-2 pt-2 border-t border-[var(--hairline)]">
+              <span className="block text-xs font-medium text-[var(--muted)]">Khoảng giá (ETH)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="mobile-filter-min-eth" className="sr-only">
+                    Giá tối thiểu (ETH)
+                  </label>
+                  <input
+                    id="mobile-filter-min-eth"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Tối thiểu"
+                    value={minEthStr}
+                    onChange={(e) => updateQueryParam({ min: e.target.value })}
+                    className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="mobile-filter-max-eth" className="sr-only">
+                    Giá tối đa (ETH)
+                  </label>
+                  <input
+                    id="mobile-filter-max-eth"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Tối đa"
+                    value={maxEthStr}
+                    onChange={(e) => updateQueryParam({ max: e.target.value })}
+                    className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Chỉ của tôi */}
+            <div className="pt-2 border-t border-[var(--hairline)]">
+              <label
+                className={`flex items-center gap-2.5 text-xs py-1 ${
+                  address ? 'text-[var(--text)] cursor-pointer' : 'text-[var(--muted)] cursor-not-allowed opacity-60'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={mineOnly}
+                  disabled={!address}
+                  onChange={(e) => updateQueryParam({ mine: e.target.checked ? '1' : null })}
+                  className="accent-[var(--accent)] rounded cursor-pointer"
+                />
+                <span>Chỉ hiển thị tác phẩm của tôi</span>
+              </label>
+            </div>
+
+            {/* Sắp xếp */}
+            <div className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
+              <label htmlFor="mobile-filter-sort" className="block text-xs font-medium text-[var(--muted)]">
+                Sắp xếp
+              </label>
+              <select
+                id="mobile-filter-sort"
+                value={sortOption}
+                onChange={(e) =>
+                  updateQueryParam({
+                    sort: e.target.value === 'price_asc' ? null : e.target.value,
+                  })
+                }
+                className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+              >
+                <option value="price_asc">Giá tăng</option>
+                <option value="price_desc">Giá giảm</option>
+                <option value="recent">Mới niêm yết</option>
+                <option value="lot">Theo Lot tăng dần</option>
+                <option value="lot_desc">Theo Lot giảm dần</option>
+              </select>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="btn-secondary flex-1 min-h-[44px]"
+                >
+                  Xóa lọc
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="btn-primary flex-1 min-h-[44px]"
+              >
+                Xem {filteredTokens.length} kết quả
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
           HỘP THOẠI PHÍM TẮT (?)
           ========================================================= */}
       <ModalDialog
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
-        title="Phím tắt bàn giao dịch"
+        title="Phím tắt phòng tranh"
         maxWidthClass="max-w-sm"
       >
         <div className="space-y-2.5 text-xs">
           {[
             { key: '/', desc: 'Đưa con trỏ vào ô tìm kiếm' },
-            { key: 'J / K', desc: 'Di chuyển xuống / lên giữa các dòng' },
+            { key: 'J / K', desc: 'Di chuyển xuống / lên giữa các tác phẩm' },
             { key: 'Enter', desc: 'Mở trang chi tiết tác phẩm đang chọn' },
-            { key: 'B', desc: 'Mở xác nhận mua dòng đang chọn' },
+            { key: 'B', desc: 'Mở xác nhận mua tác phẩm đang chọn' },
             { key: 'Esc', desc: 'Đóng hộp thoại hoặc xóa tìm kiếm' },
             { key: '?', desc: 'Bật / tắt bảng phím tắt này' },
           ].map((row) => (
             <div
               key={row.key}
-              className="flex items-center justify-between py-1.5 border-b border-[var(--line)] last:border-b-0"
+              className="flex items-center justify-between py-1.5 border-b border-[var(--hairline)] last:border-b-0"
             >
               <span className="text-[var(--muted)]">{row.desc}</span>
-              <kbd className="font-mono text-[11px] px-2 py-0.5 bg-[var(--raised)] border border-[var(--line)] rounded text-[var(--text)]">
+              <kbd className="font-mono text-[11px] px-2 py-0.5 bg-[var(--raised)] border border-[var(--hairline)] rounded text-[var(--text)]">
                 {row.key}
               </kbd>
             </div>

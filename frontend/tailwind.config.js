@@ -4,9 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
+        base: 'var(--base)',
         bg: 'var(--bg)',
         panel: 'var(--panel)',
         raised: 'var(--raised)',
+        edge: 'var(--edge)',
+        hairline: 'var(--hairline)',
         line: 'var(--line)',
         text: 'var(--text)',
         muted: 'var(--muted)',

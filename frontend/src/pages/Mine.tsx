@@ -322,7 +322,7 @@ export default function Mine() {
         signingTitle: `Hủy niêm yết ${lot}`,
         pendingTitle: `Đang hủy niêm yết ${lot}…`,
         successTitle: `Đã hủy niêm yết ${lot}`,
-        successMessage: `${lot} đã được gỡ khỏi bảng giao dịch.`,
+        successMessage: `${lot} đã được gỡ khỏi phòng tranh.`,
         invalidateTokenId: cancellingToken.tokenId,
         onConfirmed: () => {
           setCancellingToken(null)
@@ -565,7 +565,7 @@ export default function Mine() {
       </div>
 
       {/* Thanh Tab (role="tablist" chuẩn a11y, phím mũi tên) */}
-      <div className="border-b border-[var(--line)]">
+      <div className="border-b border-[var(--hairline)]">
         <div role="tablist" aria-label="Phân mục danh mục" className="flex flex-wrap gap-1">
           {TABS.map((tab, idx) => {
             const count = getTabCount(tab.id)
@@ -642,7 +642,7 @@ export default function Mine() {
                 Bạn chưa sở hữu tác phẩm nào
               </p>
               <p className="text-xs text-[var(--muted)] max-w-md mx-auto leading-relaxed">
-                Bạn có thể mint tác phẩm mới ngay tại đây hoặc mua tác phẩm từ Bàn giao dịch.
+                Bạn có thể mint tác phẩm mới ngay tại đây hoặc mua tác phẩm từ Phòng tranh.
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-2.5">
                 <button
@@ -654,7 +654,7 @@ export default function Mine() {
                   <span>Mint mới</span>
                 </button>
                 <Link to="/" className="btn-secondary">
-                  Khám phá Bàn giao dịch
+                  Khám phá Phòng tranh
                 </Link>
               </div>
             </div>
@@ -664,7 +664,7 @@ export default function Mine() {
               <div className="hidden md:block panel-surface overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase select-none">
+                    <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] select-none [&>th]:font-semibold">
                       <th className="py-2.5 px-4">Lot</th>
                       <th className="py-2.5 px-3">Tác phẩm</th>
                       <th className="py-2.5 px-3">Trạng thái</th>
@@ -672,7 +672,7 @@ export default function Mine() {
                       <th className="py-2.5 px-4 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--line)] text-[13px]">
+                  <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
                     {ownedTokens.map((token) => {
                       const name = token.meta?.name || token.lot
                       const isSelfSeller = Boolean(
@@ -694,7 +694,7 @@ export default function Mine() {
                           <td className="py-2.5 px-4 whitespace-nowrap">
                             <Link
                               to={`/item/${token.tokenId}`}
-                              className="tabular font-mono text-xs text-[var(--muted)] hover:text-[var(--accent)]"
+                              className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
                             >
                               {token.lot}
                             </Link>
@@ -704,7 +704,7 @@ export default function Mine() {
                               to={`/item/${token.tokenId}`}
                               className="flex items-center gap-3 min-w-0 group"
                             >
-                              <div className="w-10 h-10 shrink-0 bg-[#E7E3D8] border border-[var(--line)] rounded-[6px] overflow-hidden">
+                              <div className="w-10 h-10 shrink-0 bg-[#E7E3D8] border border-[var(--hairline)] rounded-[6px] overflow-hidden brightness-[0.92]">
                                 <TokenThumb token={token} />
                               </div>
                               <span
@@ -823,12 +823,12 @@ export default function Mine() {
                   return (
                     <div key={token.tokenId} className="panel-surface p-3.5 space-y-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 shrink-0 bg-[#E7E3D8] border border-[var(--line)] rounded-[6px] overflow-hidden">
+                        <div className="w-12 h-12 shrink-0 bg-[#E7E3D8] border border-[var(--hairline)] rounded-[6px] overflow-hidden brightness-[0.92]">
                           <TokenThumb token={token} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="tabular font-mono text-xs text-[var(--muted)]">
+                            <span className="text-xs text-[var(--muted)]">
                               {token.lot}
                             </span>
                             {isActiveSelf ? (
@@ -946,7 +946,7 @@ export default function Mine() {
               <div className="hidden md:block panel-surface overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase select-none">
+                    <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] select-none [&>th]:font-semibold">
                       <th className="py-2.5 px-4">Lot</th>
                       <th className="py-2.5 px-3">Tác phẩm</th>
                       <th className="py-2.5 px-3">Trạng thái</th>
@@ -954,7 +954,7 @@ export default function Mine() {
                       <th className="py-2.5 px-4 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--line)] text-[13px]">
+                  <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
                     {listedTokens.map((token) => {
                       const listing = token.listing!
                       const name = token.meta?.name || token.lot
@@ -969,7 +969,7 @@ export default function Mine() {
                           <td className="py-2.5 px-4 whitespace-nowrap">
                             <Link
                               to={`/item/${token.tokenId}`}
-                              className="tabular font-mono text-xs text-[var(--muted)] hover:text-[var(--accent)]"
+                              className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
                             >
                               {token.lot}
                             </Link>
@@ -979,7 +979,7 @@ export default function Mine() {
                               to={`/item/${token.tokenId}`}
                               className="flex items-center gap-3 min-w-0 group"
                             >
-                              <div className="w-10 h-10 shrink-0 bg-[#E7E3D8] border border-[var(--line)] rounded-[6px] overflow-hidden">
+                              <div className="w-10 h-10 shrink-0 bg-[#E7E3D8] border border-[var(--hairline)] rounded-[6px] overflow-hidden brightness-[0.92]">
                                 <TokenThumb token={token} />
                               </div>
                               <div className="min-w-0">
@@ -1079,12 +1079,12 @@ export default function Mine() {
                   return (
                     <div key={token.tokenId} className="panel-surface p-3.5 space-y-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 shrink-0 bg-[#E7E3D8] border border-[var(--line)] rounded-[6px] overflow-hidden">
+                        <div className="w-12 h-12 shrink-0 bg-[#E7E3D8] border border-[var(--hairline)] rounded-[6px] overflow-hidden brightness-[0.92]">
                           <TokenThumb token={token} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="tabular font-mono text-xs text-[var(--muted)]">
+                            <span className="text-xs text-[var(--muted)]">
                               {token.lot}
                             </span>
                             {isActive ? (
@@ -1176,7 +1176,7 @@ export default function Mine() {
               className={`px-3.5 py-2 text-xs font-medium rounded-[6px] border transition-colors duration-180 cursor-pointer ${
                 mintMode === 'generative'
                   ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)]'
-                  : 'bg-[var(--panel)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                  : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               Trình tạo SVG nhúng on-chain
@@ -1187,7 +1187,7 @@ export default function Mine() {
               className={`px-3.5 py-2 text-xs font-medium rounded-[6px] border transition-colors duration-180 cursor-pointer ${
                 mintMode === 'uri'
                   ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)]'
-                  : 'bg-[var(--panel)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                  : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               Dùng URI có sẵn
@@ -1224,7 +1224,7 @@ export default function Mine() {
                     className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                       mintNameError
                         ? 'border-[var(--down)] focus:border-[var(--down)]'
-                        : 'border-[var(--line)] focus:border-[var(--accent)]'
+                        : 'border-[var(--edge)] focus:border-[var(--accent)]'
                     }`}
                   />
                   {mintNameError && (
@@ -1244,7 +1244,7 @@ export default function Mine() {
                     value={mintDesc}
                     onChange={(e) => setMintDesc(e.target.value)}
                     placeholder="Ghi chú ngắn về bố cục hoặc ý tưởng tác phẩm"
-                    className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                    className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
                   />
                 </div>
 
@@ -1274,7 +1274,7 @@ export default function Mine() {
                           className={`group flex flex-col rounded-[6px] border overflow-hidden text-left transition-colors duration-180 cursor-pointer ${
                             active
                               ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                              : 'border-[var(--line)] hover:border-[var(--muted)]'
+                              : 'border-[var(--edge)] hover:border-[var(--edge-hover)]'
                           }`}
                         >
                           <span className="block aspect-square w-full">
@@ -1310,7 +1310,7 @@ export default function Mine() {
                         const n = Number(e.target.value)
                         setMintSeed(Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0)
                       }}
-                      className="w-36 h-10 px-3 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-sm tabular font-mono text-[var(--text)] focus:border-[var(--accent)] transition-colors duration-180"
+                      className="w-36 h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm tabular font-mono text-[var(--text)] focus:border-[var(--accent)] transition-colors duration-180"
                     />
                     <button
                       type="button"
@@ -1324,7 +1324,7 @@ export default function Mine() {
                 </div>
 
                 {/* Thuộc tính tùy chọn */}
-                <div className="space-y-2.5 pt-2 border-t border-[var(--line)]">
+                <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-[var(--text)]">Thuộc tính tùy chọn</span>
                     <button
@@ -1353,7 +1353,7 @@ export default function Mine() {
                               next[idx] = { ...next[idx], trait_type: e.target.value }
                               setCustomAttrs(next)
                             }}
-                            className="col-span-5 h-9 px-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                            className="col-span-5 h-9 px-2.5 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
                           />
                           <input
                             type="text"
@@ -1365,7 +1365,7 @@ export default function Mine() {
                               next[idx] = { ...next[idx], value: e.target.value }
                               setCustomAttrs(next)
                             }}
-                            className="col-span-5 h-9 px-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                            className="col-span-5 h-9 px-2.5 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
                           />
                           <button
                             type="button"
@@ -1373,7 +1373,7 @@ export default function Mine() {
                             onClick={() =>
                               setCustomAttrs((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="col-span-2 h-9 inline-flex items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--raised)] text-[var(--muted)] hover:text-[var(--down)] hover:border-[var(--down-border)] transition-colors duration-180 cursor-pointer"
+                            className="col-span-2 h-9 inline-flex items-center justify-center rounded-[6px] border border-[var(--edge)] bg-[var(--raised)] text-[var(--muted)] hover:text-[var(--down)] hover:border-[var(--down-border)] transition-colors duration-180 cursor-pointer"
                           >
                             <Trash2 size={14} aria-hidden="true" />
                           </button>
@@ -1500,7 +1500,7 @@ export default function Mine() {
                   className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm font-mono text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                     customUriError
                       ? 'border-[var(--down)] focus:border-[var(--down)]'
-                      : 'border-[var(--line)] focus:border-[var(--accent)]'
+                      : 'border-[var(--edge)] focus:border-[var(--accent)]'
                   }`}
                 />
                 {customUriError && (
@@ -1568,7 +1568,7 @@ export default function Mine() {
         {cancellingToken && (
           <div className="space-y-4 text-xs">
             <p className="text-[var(--muted)] leading-relaxed">
-              <strong className="text-[var(--text)]">{cancellingToken.lot}</strong> sẽ được gỡ khỏi bàn giao dịch. NFT vẫn nằm trong ví của bạn và bạn có thể niêm yết lại bất cứ lúc nào.
+              <strong className="text-[var(--text)]">{cancellingToken.lot}</strong> sẽ được gỡ khỏi phòng tranh. NFT vẫn nằm trong ví của bạn và bạn có thể niêm yết lại bất cứ lúc nào.
             </p>
 
             <TxStatusBanner state={cancelTx.state} />

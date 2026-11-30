@@ -207,7 +207,7 @@ export default function Activity() {
                 className={`min-h-[36px] px-3 py-1.5 text-xs rounded-[6px] border transition-colors duration-180 cursor-pointer ${
                   pressed
                     ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
-                    : 'bg-[var(--panel)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)]'
+                    : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)]'
                 }`}
               >
                 {opt.label}
@@ -275,7 +275,7 @@ export default function Activity() {
                 </button>
               ) : (
                 <Link to="/" className="btn-primary">
-                  Về Bàn giao dịch
+                  Về Phòng tranh
                 </Link>
               )}
             </div>
@@ -302,7 +302,7 @@ export default function Activity() {
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase">
+                  <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] [&>th]:font-semibold">
                     <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Loại</th>
                     <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Lot</th>
                     <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">Giá</th>
@@ -312,7 +312,7 @@ export default function Activity() {
                     <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">Tx</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--line)] text-[13px]">
+                <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
                   {events.map((evt) => {
                     const href = txLink(evt.txHash)
                     return (
@@ -326,7 +326,7 @@ export default function Activity() {
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <Link
                             to={`/item/${evt.tokenId}`}
-                            className="tabular font-mono text-xs text-[var(--text)] hover:text-[var(--accent)] hover:underline transition-colors duration-180"
+                            className="text-xs text-[var(--text)] hover:text-[var(--accent)] hover:underline transition-colors duration-180"
                           >
                             {formatLot(evt.tokenId)}
                           </Link>
@@ -381,7 +381,7 @@ export default function Activity() {
             </div>
 
             {/* Danh sách thẻ < 768px */}
-            <div className="md:hidden divide-y divide-[var(--line)]">
+            <div className="md:hidden divide-y divide-[var(--hairline)]">
               {events.map((evt) => {
                 const href = txLink(evt.txHash)
                 return (
@@ -394,7 +394,7 @@ export default function Activity() {
                         <EventBadge type={evt.type} />
                         <Link
                           to={`/item/${evt.tokenId}`}
-                          className="tabular font-mono font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline py-1"
+                          className="font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline py-1"
                         >
                           {formatLot(evt.tokenId)}
                         </Link>
