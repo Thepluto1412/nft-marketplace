@@ -233,7 +233,7 @@ export default function About() {
 
               {/* Nhãn luồng ghi */}
               <text x="20" y="24" fill="#94A0B0" fontSize="11" fontFamily="Be Vietnam Pro, sans-serif">
-                Đường ghi (Write path — luôn qua ví người dùng)
+                Đường ghi: luôn qua ví người dùng
               </text>
 
               {/* Node 1: React UI */}
@@ -295,7 +295,7 @@ export default function About() {
 
               {/* Nhãn luồng đọc */}
               <text x="20" y="162" fill="#94A0B0" fontSize="11" fontFamily="Be Vietnam Pro, sans-serif">
-                Đường đọc (Read path — thay thế nguồn qua DataSource)
+                Đường đọc: thay thế nguồn qua DataSource
               </text>
 
               {/* Đường nối React <- DataSource */}

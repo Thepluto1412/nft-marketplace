@@ -15,6 +15,7 @@ import { dataSource, type ActivityEvent, type ActivityType } from '../data'
 import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { formatEth, formatLot, shortAddr, timeAgo } from '../lib/format'
+import { dedupeSaleTransfers } from '../lib/activity'
 
 const PAGE_SIZE = 25
 
@@ -146,8 +147,9 @@ export default function Activity() {
           type: typeFilter === 'all' ? undefined : typeFilter,
           limit: limit + 1,
         })
-        setHasMore(fetched.length > limit)
-        setEvents(fetched.slice(0, limit))
+        const deduped = dedupeSaleTransfers(fetched)
+        setHasMore(deduped.length > limit)
+        setEvents(deduped.slice(0, limit))
       } catch (err) {
         setError(decodeErrorText(err))
       } finally {

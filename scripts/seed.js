@@ -3,8 +3,8 @@
  * 
  * Tạo 8 NFT với metadata tự chứa (compact SVG Base64 data-URI < 2KB).
  * Bảng màu: Bone (#E7E3D8), Graphite (#14181D), Cobalt (#6E8BFF), Gray (#B8B5AB).
- * Niêm yết 5 tác phẩm với giá từ 0.0005 ETH đến 0.01 ETH.
- * Giữ 3 tác phẩm chưa niêm yết trong ví người tạo.
+ * Niêm yết 6 tác phẩm (token 0–5) với giá từ 0.0005 ETH đến 0.01 ETH.
+ * Giữ 2 tác phẩm (token 6–7) chưa niêm yết trong ví người tạo.
  * 
  * Chạy trên localhost:
  *   npx hardhat run scripts/seed.js --network localhost

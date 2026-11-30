@@ -11,6 +11,7 @@ import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getReadProvider } from '../chain/provider'
 import { formatLot, ipfsUrl } from '../lib/format'
+import { dedupeSaleTransfers } from '../lib/activity'
 import type { DataSource } from './DataSource'
 import type {
   ActivityEvent,
@@ -29,7 +30,8 @@ import type {
 const DEFAULT_CHUNK_SIZE = 9000
 const MIN_CHUNK_SIZE = 500
 const VERIFY_CONCURRENCY = 6
-const BLOCK_THROTTLE_MS = 12000
+/** Nhịp thăm dò khối mới (ms). Chỉ làm mới khi số khối thay đổi. */
+const BLOCK_POLL_MS = 4000
 const METADATA_TIMEOUT_MS = 6000
 const SNAPSHOT_VERSION = 1
 
@@ -73,6 +75,8 @@ interface StoredAdminEvent {
 interface ChainSnapshot {
   version: number
   syncedToBlock: number
+  /** Hash của khối syncedToBlock lúc đồng bộ; dùng để phát hiện chuỗi đã bị reset/reorg. */
+  syncedBlockHash?: string
   tokens: Record<number, StoredToken>
   candidates: Record<number, StoredCandidate>
   activities: StoredActivity[]
@@ -148,9 +152,7 @@ export class ChainDataSource implements DataSource {
   private progressListeners = new Set<(p: SyncProgress) => void>()
   private subscribers = new Set<() => void>()
   private blockListenerAttached = false
-  private lastBlockNotifyAt = 0
-  private trailingRefreshTimer: ReturnType<typeof setTimeout> | null = null
-  private blockHandler: (() => void) | null = null
+  private blockPollTimer: ReturnType<typeof setInterval> | null = null
 
   private get storageKey(): string {
     const market = ACTIVE_NETWORK.marketAddress.toLowerCase() || 'unconfigured'
@@ -216,39 +218,40 @@ export class ChainDataSource implements DataSource {
 
   private ensureBlockListener(): void {
     if (this.blockListenerAttached || this.subscribers.size === 0) return
+    // Tự thăm dò eth_blockNumber thay vì provider.on('block'): on/off của ethers v6 là
+    // bất đồng bộ nên StrictMode (subscribe → unsubscribe → subscribe) có thể tắt mất
+    // bộ thăm dò của ethers, khiến app không bao giờ thấy khối mới từ bên ngoài.
     const provider = getReadProvider()
-    const runRefresh = () => {
-      this.lastBlockNotifyAt = Date.now()
-      this.refresh({ resetCache: false }).catch(() => {
-        // Lỗi tạm thời ở chu kỳ làm mới nền không làm sập listener
-      })
-    }
-    this.blockHandler = () => {
-      const wait = BLOCK_THROTTLE_MS - (Date.now() - this.lastBlockNotifyAt)
-      if (wait <= 0) {
-        runRefresh()
-        return
+    let lastSeen: number | null = null
+    let inFlight = false
+    const tick = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        const hex = (await provider.send('eth_blockNumber', [])) as string
+        const n = Number(hex)
+        if (lastSeen !== null && n !== lastSeen) {
+          await this.refresh({ resetCache: false })
+        }
+        lastSeen = n
+      } catch {
+        // Lỗi RPC tạm thời: thử lại ở nhịp sau
+      } finally {
+        inFlight = false
       }
-      // Giới hạn tần suất nhưng KHÔNG bỏ sự kiện: hẹn một lần làm mới ở cuối khoảng chờ.
-      // Trên Hardhat local khối chỉ sinh khi có giao dịch, bỏ sự kiện sẽ làm UI đứng ở số cũ.
-      if (this.trailingRefreshTimer) return
-      this.trailingRefreshTimer = setTimeout(() => {
-        this.trailingRefreshTimer = null
-        runRefresh()
-      }, wait)
     }
-    provider.on('block', this.blockHandler)
+    void tick()
+    this.blockPollTimer = setInterval(() => void tick(), BLOCK_POLL_MS)
     this.blockListenerAttached = true
   }
 
   private detachBlockListenerIfUnused(): void {
     if (!this.blockListenerAttached || this.subscribers.size > 0) return
-    if (this.blockHandler) {
-      getReadProvider().off('block', this.blockHandler)
-    }
-    this.blockHandler = null
+    if (this.blockPollTimer) clearInterval(this.blockPollTimer)
+    this.blockPollTimer = null
     this.blockListenerAttached = false
   }
+
 
   private async fetchMetadata(uri: string): Promise<MetadataResult> {
     if (!uri) {
@@ -632,6 +635,8 @@ export class ChainDataSource implements DataSource {
       return this.loadSnapshot()
     }
 
+    const prevHash = this.snapshot?.syncedBlockHash
+    let advanced = false
     this.syncPromise = (async () => {
       const provider = getReadProvider()
       const nft = getReadNftContract()
@@ -640,13 +645,25 @@ export class ChainDataSource implements DataSource {
       let snap = this.loadSnapshot()
       const latestBlock = await provider.getBlockNumber()
 
-      // Nếu mạng local vừa reset (block hiện tại nhỏ hơn syncedToBlock), đồng bộ lại từ đầu
-      if (latestBlock < snap.syncedToBlock) {
-        snap = this.emptySnapshot()
-        this.verifiedListings.clear()
+      // Phát hiện chuỗi đã bị reset (Hardhat khởi động lại cho ra cùng địa chỉ contract)
+      // hoặc reorg: khối hiện tại nhỏ hơn khối đã đồng bộ, HOẶC hash của khối đó đã khác.
+      // Chỉ so số khối là không đủ: chuỗi mới có thể đã chạy quá số khối cũ trước khi mở app.
+      if (snap.syncedToBlock >= ACTIVE_NETWORK.deployBlock) {
+        let chainChanged = latestBlock < snap.syncedToBlock || !snap.syncedBlockHash
+        if (!chainChanged) {
+          const syncedBlock = await provider.getBlock(snap.syncedToBlock)
+          chainChanged = !syncedBlock || syncedBlock.hash !== snap.syncedBlockHash
+        }
+        if (chainChanged) {
+          snap = this.emptySnapshot()
+          this.verifiedListings.clear()
+          this.metadataCache.clear()
+        }
       }
 
       await this.syncLogsAndState(snap, latestBlock)
+      const headBlock = await provider.getBlock(latestBlock)
+      snap.syncedBlockHash = headBlock?.hash ?? undefined
 
       // Tải tokenURI cho các token mới chưa có URI trong snapshot
       const missingUriIds = Object.entries(snap.tokens)
@@ -697,6 +714,7 @@ export class ChainDataSource implements DataSource {
         owner,
       }
 
+      advanced = snap.syncedBlockHash !== prevHash
       this.saveSnapshot(snap)
       this.lastSyncAt = Date.now()
     })()
@@ -706,6 +724,11 @@ export class ChainDataSource implements DataSource {
     } finally {
       this.syncPromise = null
     }
+
+    // Một trang đọc dữ liệu có thể kích hoạt đồng bộ; báo cho mọi component khác
+    // (ticker, bảng…) khi có khối mới để các nơi không lệch số nhau.
+    // An toàn: subscriber chỉ gọi getter, getter dùng cache 2.5 giây nên không lặp.
+    if (advanced) this.notifySubscribers()
 
     return this.loadSnapshot()
   }
@@ -918,19 +941,22 @@ export class ChainDataSource implements DataSource {
 
   async getNftHistory(tokenId: number): Promise<ActivityEvent[]> {
     const snap = await this.ensureSynced()
-    const events = snap.activities
-      .filter((e) => e.tokenId === tokenId)
-      .sort((a, b) => b.block - a.block || b.logIndex - a.logIndex)
-      .map((e) => this.toActivityEvent(e))
+    const events = dedupeSaleTransfers(
+      snap.activities
+        .filter((e) => e.tokenId === tokenId)
+        .sort((a, b) => b.block - a.block || b.logIndex - a.logIndex),
+    ).map((e) => this.toActivityEvent(e))
 
     return this.enrichActivityTimestamps(events)
   }
 
   async getActivity(query: ActivityQuery = {}): Promise<ActivityEvent[]> {
     const snap = await this.ensureSynced()
-    let list = snap.activities
-      .slice()
-      .sort((a, b) => b.block - a.block || b.logIndex - a.logIndex)
+    let list = dedupeSaleTransfers(
+      snap.activities
+        .slice()
+        .sort((a, b) => b.block - a.block || b.logIndex - a.logIndex),
+    )
 
     if (query.type) {
       list = list.filter((e) => e.type === query.type)

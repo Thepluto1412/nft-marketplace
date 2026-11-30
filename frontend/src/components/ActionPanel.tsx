@@ -245,7 +245,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
             <button
               type="button"
               disabled={Boolean(paused)}
-              title={paused ? 'Sàn đang tạm dừng — không thể niêm yết lại' : undefined}
+              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết lại' : undefined}
               onClick={() => void openListDialog('relist')}
               className="btn-secondary py-2.5"
             >

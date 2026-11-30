@@ -29,6 +29,7 @@ import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { dedupeSaleTransfers } from '../lib/activity'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
 import GenerativeArt from '../components/GenerativeArt'
@@ -62,7 +63,7 @@ function EventTypeIcon({ type }: { type: ActivityType }) {
     return <Tag size={13} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
   }
   if (type === 'cancel') {
-    return <X size={13} className="text-[var(--down)] shrink-0" aria-hidden="true" />
+    return <X size={13} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
   }
   if (type === 'mint') {
     return <Sparkles size={13} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
@@ -226,8 +227,8 @@ export default function Explore() {
       }
       setListTimestampByKey(tsMap)
 
-      // 8 event gần nhất + phát hiện event mới trượt vào (§9)
-      const top8 = allRecentEvents.slice(0, 8)
+      // 8 event gần nhất (gộp transfer trùng tx với sale) + phát hiện event mới trượt vào (§9)
+      const top8 = dedupeSaleTransfers(allRecentEvents).slice(0, 8)
       if (seenEventKeysRef.current !== null) {
         const freshKeys = new Set<string>()
         for (const evt of top8) {
@@ -947,13 +948,19 @@ export default function Explore() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                <span className="tabular font-mono text-[var(--text)] font-medium">
-                  {filteredTokens.length} kết quả
+              <div className="flex items-center gap-2 text-xs text-[var(--muted)] font-sans">
+                <span>
+                  <span className="tabular font-mono text-[var(--text)] font-medium">
+                    {filteredTokens.length}
+                  </span>{' '}
+                  kết quả
                 </span>
                 {stats && (
-                  <span className="hidden sm:inline border-l border-[var(--line)] pl-2 tabular font-mono">
-                    Đồng bộ tới #{stats.syncedToBlock.toLocaleString('fr-FR')}
+                  <span className="hidden sm:inline border-l border-[var(--line)] pl-2">
+                    Đồng bộ tới #
+                    <span className="tabular font-mono">
+                      {stats.syncedToBlock.toLocaleString('fr-FR')}
+                    </span>
                   </span>
                 )}
               </div>
@@ -1132,7 +1139,12 @@ export default function Explore() {
                           </th>
                           <th className="py-2.5 px-3">Tác phẩm</th>
                           <th className="py-2.5 px-3">Người bán</th>
-                          <th aria-sort={getAriaSort('price')} className="py-2.5 px-3 text-right">
+                          <th
+                            aria-sort={getAriaSort('price')}
+                            className={`py-2.5 text-right ${
+                              statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
+                            }`}
+                          >
                             <button
                               type="button"
                               onClick={() => toggleColumnSort('price')}
@@ -1144,7 +1156,9 @@ export default function Explore() {
                           </th>
                           <th
                             aria-sort={getAriaSort('recent')}
-                            className="py-2.5 px-3 text-right hidden lg:table-cell"
+                            className={`py-2.5 text-right hidden lg:table-cell ${
+                              statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
+                            }`}
                           >
                             <button
                               type="button"
@@ -1155,7 +1169,9 @@ export default function Explore() {
                               {renderSortIcon('recent')}
                             </button>
                           </th>
-                          <th className="py-2.5 pl-3 pr-4 text-right">Trạng thái</th>
+                          {statusFilter !== 'active' && (
+                            <th className="py-2.5 pl-3 pr-4 text-right">Trạng thái</th>
+                          )}
                         </tr>
                       </thead>
 
@@ -1245,7 +1261,9 @@ export default function Explore() {
 
                               {/* Giá (mono, căn phải, ETH 4 số lẻ, tooltip wei đầy đủ) */}
                               <td
-                                className={`py-2 px-3 text-right tabular font-mono whitespace-nowrap ${
+                                className={`py-2 text-right tabular font-mono whitespace-nowrap ${
+                                  statusFilter === 'active' ? 'pl-3 pr-4 lg:pr-3' : 'px-3'
+                                } ${
                                   flash?.direction === 'up'
                                     ? 'anim-flash-up'
                                     : flash?.direction === 'down'
@@ -1277,7 +1295,11 @@ export default function Explore() {
                               </td>
 
                               {/* Niêm yết (thời gian tương đối) */}
-                              <td className="py-2 px-3 text-right text-xs text-[var(--muted)] hidden lg:table-cell whitespace-nowrap">
+                              <td
+                                className={`py-2 text-right text-xs text-[var(--muted)] hidden lg:table-cell whitespace-nowrap ${
+                                  statusFilter === 'active' ? 'pl-3 pr-4' : 'px-3'
+                                }`}
+                              >
                                 {token.listing ? (
                                   listedTs != null ? (
                                     <span title={new Date(listedTs * 1000).toLocaleString('vi-VN')}>
@@ -1293,17 +1315,19 @@ export default function Explore() {
                                 )}
                               </td>
 
-                              {/* Trạng thái (chỉ hiện khi khác active) */}
-                              <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap">
-                                {token.listing?.status === 'active' ? null : isInvalid ? (
-                                  <span className="badge badge-warn">
-                                    <AlertTriangle size={11} aria-hidden="true" />
-                                    <span>Không hợp lệ</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-xs text-[var(--muted)]">Chưa niêm yết</span>
-                                )}
-                              </td>
+                              {/* Trạng thái (ẩn khi bộ lọc đang là "Đang bán") */}
+                              {statusFilter !== 'active' && (
+                                <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap">
+                                  {token.listing?.status === 'active' ? null : isInvalid ? (
+                                    <span className="badge badge-warn">
+                                      <AlertTriangle size={11} aria-hidden="true" />
+                                      <span>Không hợp lệ</span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-[var(--muted)]">Chưa niêm yết</span>
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           )
                         })}

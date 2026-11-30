@@ -24,6 +24,7 @@ import { decodeErrorText } from '../chain/errors'
 import { addrLink, txLink } from '../chain/networks'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { dedupeSaleTransfers } from '../lib/activity'
 import GenerativeArt from '../components/GenerativeArt'
 import ActionPanel from '../components/ActionPanel'
 
@@ -120,8 +121,7 @@ export default function NftDetail() {
     setHistoryError(null)
     try {
       const evts = await dataSource.getNftHistory(tokenId)
-      const chronological = evts
-        .slice()
+      const chronological = dedupeSaleTransfers(evts)
         .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
       setHistory(chronological)
     } catch (err) {
@@ -165,8 +165,7 @@ export default function NftDetail() {
       }
 
       if (historyResult.status === 'fulfilled') {
-        const chronological = historyResult.value
-          .slice()
+        const chronological = dedupeSaleTransfers(historyResult.value)
           .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
         setHistory(chronological)
         setHistoryError(null)

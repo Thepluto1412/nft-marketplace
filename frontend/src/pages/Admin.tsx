@@ -348,7 +348,7 @@ export default function Admin() {
             <ShieldAlert size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-0.5 min-w-0">
               <p className="font-medium text-[var(--text)]">
-                Chế độ chỉ đọc — Chỉ ví chủ sàn (
+                Chế độ chỉ đọc: chỉ ví chủ sàn (
                 <span className="tabular font-mono" title={owner ?? undefined}>
                   {owner ? shortAddr(owner) : configError ? 'không đọc được' : 'đang đọc…'}
                 </span>

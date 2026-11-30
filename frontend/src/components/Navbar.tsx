@@ -139,7 +139,7 @@ export default function Navbar() {
           <Link
             to="/"
             className="flex items-center gap-2 shrink-0 group rounded px-1 py-1"
-            aria-label="Atelier — Trang chủ Bàn giao dịch"
+            aria-label="Atelier: Trang chủ Bàn giao dịch"
           >
             <svg
               width="16"

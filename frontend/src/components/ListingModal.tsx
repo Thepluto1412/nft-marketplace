@@ -298,7 +298,7 @@ export default function ListingModal({
           >
             <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Sàn đang tạm dừng — chức năng niêm yết bị khóa cho tới khi chủ sàn mở lại.
+              Sàn đang tạm dừng: chức năng niêm yết bị khóa cho tới khi chủ sàn mở lại.
             </span>
           </div>
         )}
@@ -501,7 +501,7 @@ export default function ListingModal({
               type="button"
               onClick={() => void handleCancelOldStep()}
               disabled={tx.isBusy || Boolean(paused) || !priceInput.trim() || Boolean(priceError)}
-              title={paused ? 'Sàn đang tạm dừng — không thể đổi giá' : undefined}
+              title={paused ? 'Sàn đang tạm dừng: không thể đổi giá' : undefined}
               className="btn-primary flex-1"
             >
               {tx.isBusy ? (
@@ -518,7 +518,7 @@ export default function ListingModal({
               type="button"
               onClick={() => void handleApproveStep()}
               disabled={tx.isBusy || checkingApproval || Boolean(paused)}
-              title={paused ? 'Sàn đang tạm dừng — không thể niêm yết' : undefined}
+              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết' : undefined}
               className="btn-primary flex-1"
             >
               {checkingApproval ? (
@@ -542,7 +542,7 @@ export default function ListingModal({
               disabled={
                 tx.isBusy || Boolean(paused) || !priceInput.trim() || Boolean(priceError)
               }
-              title={paused ? 'Sàn đang tạm dừng — không thể niêm yết' : undefined}
+              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết' : undefined}
               className="btn-primary flex-1"
             >
               {tx.isBusy ? (

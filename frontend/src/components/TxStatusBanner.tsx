@@ -99,7 +99,9 @@ export default function TxStatusBanner({ state, className = '' }: TxStatusBanner
               className="anim-check-draw"
             />
           </svg>
-          <span className="truncate tabular font-mono">Đã xác nhận ở khối #{state.blockNumber}</span>
+          <span className="truncate">
+            Đã xác nhận ở khối <span className="tabular font-mono">#{state.blockNumber}</span>
+          </span>
         </div>
         {href ? (
           <a

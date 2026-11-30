@@ -91,17 +91,21 @@ export default function MarketTicker() {
   return (
     <section
       aria-label="Chỉ số thị trường thời gian thực"
-      className="w-full min-h-[32px] bg-[var(--panel)] border-b border-[var(--line)] text-xs"
+      className="w-full min-h-[32px] bg-[var(--panel)] border-b border-[var(--line)] text-xs overflow-hidden"
     >
       {/* Một vùng aria-live ngữ cảnh duy nhất cho cập nhật on-chain (§8b) */}
       <div role="status" aria-atomic="true" className="sr-only">
         {livePhrase}
       </div>
 
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 flex flex-wrap md:flex-nowrap items-center divide-x divide-[var(--line)] overflow-x-auto">
+      <div
+        tabIndex={0}
+        aria-label="Thanh chỉ số thị trường, cuộn ngang để xem đầy đủ"
+        className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 flex flex-nowrap items-center divide-x divide-[var(--line)] overflow-x-auto no-scrollbar"
+      >
         <div
           title="Số listing đang ở trạng thái active (đã xác minh listings, ownerOf và quyền approve trên chuỗi)"
-          className={`flex items-center gap-1.5 pr-3 py-1.5 whitespace-nowrap ${
+          className={`flex items-center gap-1.5 pr-3 py-1.5 whitespace-nowrap shrink-0 ${
             flashed.activeListings ? 'anim-flash-stat' : ''
           }`}
         >
@@ -117,7 +121,7 @@ export default function MarketTicker() {
               ? `Giá thấp nhất trong các listing đang bán (${stats.floorWei.toString()} wei)`
               : 'Chưa có tác phẩm nào đang bán'
           }
-          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap shrink-0 ${
             flashed.floorWei ? 'anim-flash-stat' : ''
           }`}
         >
@@ -133,7 +137,7 @@ export default function MarketTicker() {
               ? `Tổng giá các event ItemSold từ khối triển khai (${stats.volumeWei.toString()} wei)`
               : 'Tổng giá các event ItemSold'
           }
-          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap shrink-0 ${
             flashed.volumeWei ? 'anim-flash-stat' : ''
           }`}
         >
@@ -150,7 +154,7 @@ export default function MarketTicker() {
 
         <div
           title="Tỷ lệ phí sàn đọc trực tiếp từ hàm feeBps() của hợp đồng Marketplace"
-          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap shrink-0 ${
             flashed.feeBps ? 'anim-flash-stat' : ''
           }`}
         >
@@ -162,7 +166,7 @@ export default function MarketTicker() {
 
         <div
           title="Tổng số NFT đã phát hành theo event Transfer từ địa chỉ 0x0"
-          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 whitespace-nowrap shrink-0 ${
             flashed.totalMinted ? 'anim-flash-stat' : ''
           }`}
         >
@@ -174,7 +178,7 @@ export default function MarketTicker() {
 
         <div
           title="Số khối mới nhất đã đồng bộ sự kiện từ RPC"
-          className={`flex items-center gap-1.5 pl-3 py-1.5 whitespace-nowrap md:ml-auto ${
+          className={`flex items-center gap-1.5 pl-3 pr-3 md:pr-0 py-1.5 whitespace-nowrap shrink-0 md:ml-auto ${
             flashed.syncedToBlock ? 'anim-flash-stat' : ''
           }`}
         >

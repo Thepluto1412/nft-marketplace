@@ -115,10 +115,12 @@
     border-radius: 10px;
   }
 
-  .raised-surface {
-    background-color: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   /* Nút bấm giao dịch */
@@ -281,30 +283,6 @@
     background-color: var(--accent-soft);
     color: var(--accent);
     border-color: var(--accent-border);
-  }
-
-  .badge-pending {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-    border-color: var(--accent-border);
-  }
-
-  .badge-success {
-    background-color: var(--up-soft);
-    color: var(--up);
-    border-color: var(--up-border);
-  }
-
-  .badge-error {
-    background-color: var(--down-soft);
-    color: var(--down);
-    border-color: var(--down-border);
-  }
-
-  .pause-banner {
-    background-color: var(--warn-soft);
-    border-color: var(--warn-border);
-    color: var(--warn);
   }
 
   /* Shimmer hiệu ứng tải dữ liệu (§9: 1.2s) */

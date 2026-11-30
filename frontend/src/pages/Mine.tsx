@@ -453,7 +453,7 @@ export default function Mine() {
         >
           <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Sàn đang tạm dừng — chức năng niêm yết mới bị khóa. Hủy niêm yết và rút về ví vẫn hoạt động.
+            Sàn đang tạm dừng: chức năng niêm yết mới bị khóa. Hủy niêm yết và rút về ví vẫn hoạt động.
           </span>
         </div>
       )}
@@ -739,7 +739,7 @@ export default function Mine() {
                                     disabled={Boolean(paused) || isWrongNetwork}
                                     title={
                                       paused
-                                        ? 'Sàn đang tạm dừng — không thể đổi giá'
+                                        ? 'Sàn đang tạm dừng: không thể đổi giá'
                                         : undefined
                                     }
                                     onClick={() => setListingModal({ token, mode: 'relist' })}
@@ -777,7 +777,7 @@ export default function Mine() {
                                   disabled={Boolean(paused) || isWrongNetwork}
                                   title={
                                     paused
-                                      ? 'Sàn đang tạm dừng — không thể niêm yết'
+                                      ? 'Sàn đang tạm dừng: không thể niêm yết'
                                       : undefined
                                   }
                                   onClick={() => setListingModal({ token, mode: 'list' })}
@@ -1017,7 +1017,7 @@ export default function Mine() {
                                     disabled={Boolean(paused) || isWrongNetwork}
                                     title={
                                       paused
-                                        ? 'Sàn đang tạm dừng — không thể đổi giá'
+                                        ? 'Sàn đang tạm dừng: không thể đổi giá'
                                         : undefined
                                     }
                                     onClick={() => setListingModal({ token, mode: 'relist' })}
