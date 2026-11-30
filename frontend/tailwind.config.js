@@ -4,7 +4,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        base: 'var(--base)',
+        // KHÔNG đặt màu tên "base": trùng tên cỡ chữ `text-base` → chữ đổi sang màu nền
+        // và biến mất. Dùng nền qua `bg-[var(--base)]` hoặc alias `bg`.
         bg: 'var(--bg)',
         panel: 'var(--panel)',
         raised: 'var(--raised)',
