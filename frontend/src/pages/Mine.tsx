@@ -1,446 +1,774 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { formatEther, parseEther } from 'ethers'
-import { Hammer, Tag, XCircle, Coins, RefreshCw, Sparkles, Layers } from 'lucide-react'
+import { RefreshCw, X, Check, Tag, Loader2, Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useWallet } from '../context/WalletContext'
-import { useTx } from '../hooks/useTx'
-import TxBanner from '../components/TxBanner'
+import { useToast } from '../context/ToastContext'
 import { nftContract, mktContract, fetchAllListings, type NftListing } from '../services/contracts'
-import { MYNFT_ADDRESS, MARKET_ADDRESS, CHAIN_ID, ipfsUrl } from '../config'
-import GenerativeArt from '../components/GenerativeArt'
+import { MYNFT_ADDRESS, MARKET_ADDRESS, CHAIN_ID, formatLot, ipfsUrl, parseContractError } from '../config'
+import GenerativeArt, { PATTERNS, type ArtPattern, createNftMetadataDataUri } from '../components/GenerativeArt'
 
-type StudioTab = 'collection' | 'mint' | 'list' | 'proceeds'
+type ActiveSection = 'portfolio' | 'mint' | 'proceeds'
 
 export default function Mine() {
   const { signer, address, chainId } = useWallet()
+  const { showToast, updateToast } = useToast()
 
-  const [activeTab, setActiveTab] = useState<StudioTab>('collection')
-  const [myTokens,  setMyTokens]  = useState<NftListing[]>([])
-  const [proceeds,  setProceeds]  = useState<bigint>(0n)
-  const [loading,   setLoading]   = useState(false)
+  const [activeTab, setActiveTab] = useState<ActiveSection>('portfolio')
+  const [myTokens, setMyTokens] = useState<NftListing[]>([])
+  const [proceeds, setProceeds] = useState<bigint>(0n)
+  const [loading, setLoading] = useState(false)
 
-  const [mintUri,   setMintUri]   = useState('')
-  const [listId,    setListId]    = useState('')
+  // Mint Studio form state
+  const [mintName, setMintName] = useState('')
+  const [mintDesc, setMintDesc] = useState('')
+  const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('arcs')
+  const [isAdvancedUri, setIsAdvancedUri] = useState(false)
+  const [customUri, setCustomUri] = useState('')
+  const [isMinting, setIsMinting] = useState(false)
+
+  // Drawer Đăng bán 2 bước
+  const [listingToken, setListingToken] = useState<NftListing | null>(null)
   const [listPrice, setListPrice] = useState('')
-  const [cancelId,  setCancelId]  = useState('')
+  const [listStep, setListStep] = useState<'idle' | 'approving' | 'approved' | 'listing' | 'done'>('idle')
+  const [listStepError, setListStepError] = useState<string | null>(null)
 
-  const mintTx     = useTx()
-  const listTx     = useTx()
-  const cancelTx   = useTx()
-  const withdrawTx = useTx()
+  // Modal Hủy bán có xác nhận
+  const [cancellingToken, setCancellingToken] = useState<NftListing | null>(null)
+  const [isCancelling, setIsCancelling] = useState(false)
 
-  const isWrongChain = chainId !== CHAIN_ID
+  // Rút tiền bán tranh
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
 
-  const load = async () => {
+  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
+
+  const load = useCallback(async () => {
     if (!address) return
     setLoading(true)
     try {
-      const all = await fetchAllListings(undefined, 100)
-      setMyTokens(all.filter(t =>
-        t.owner.toLowerCase() === address.toLowerCase() ||
-        (t.seller?.toLowerCase() ?? '') === address.toLowerCase(),
-      ))
+      const all = await fetchAllListings(60)
+      setMyTokens(
+        all.filter(
+          (t) =>
+            t.owner.toLowerCase() === address.toLowerCase() ||
+            (t.seller?.toLowerCase() ?? '') === address.toLowerCase()
+        )
+      )
       const mkt = mktContract()
-      const p = await mkt.proceeds(address) as bigint
+      const p = (await mkt.proceeds(address)) as bigint
       setProceeds(p)
-    } catch (e) {
-      console.error(e)
+    } catch {
+      // Ignored
     } finally {
       setLoading(false)
     }
-  }
+  }, [address])
 
-  useEffect(() => { if (address) load() }, [address])
+  useEffect(() => {
+    if (address) load()
+    document.title = "Danh mục của tôi — Atelier d'Art"
+  }, [address, load])
 
+  // ==========================================
+  // Xử lý Mint Studio với Data URI Base64
+  // ==========================================
   const handleMint = async () => {
     if (!signer || !address) return
-    const nft = nftContract(signer)
-    await mintTx.run(
-      () => nft.mint(address, mintUri.trim()) as Promise<Awaited<ReturnType<typeof nft.mint>>>,
-      () => { setMintUri(''); load(); setActiveTab('collection') },
-    )
-  }
+    setIsMinting(true)
 
-  const handleList = async () => {
-    if (!signer || !listId || !listPrice) return
-    const nft = nftContract(signer)
-    const mkt = mktContract(signer)
-
-    const approved = await nft.getApproved(BigInt(listId)) as string
-    if (approved.toLowerCase() !== MARKET_ADDRESS.toLowerCase()) {
-      await listTx.run(
-        () => nft.approve(MARKET_ADDRESS, BigInt(listId)) as Promise<Awaited<ReturnType<typeof nft.approve>>>,
-      )
-      if (listTx.tx.status === 'error') return
+    let finalUri = customUri.trim()
+    if (!isAdvancedUri) {
+      const tempId = myTokens.length
+      finalUri = createNftMetadataDataUri(mintName, mintDesc, tempId, selectedPattern)
     }
 
-    const priceWei = parseEther(listPrice)
-    await listTx.run(
-      () => mkt.listItem(MYNFT_ADDRESS, BigInt(listId), priceWei) as Promise<Awaited<ReturnType<typeof mkt.listItem>>>,
-      () => { setListId(''); setListPrice(''); load(); setActiveTab('collection') },
-    )
+    const toastId = showToast('signing', 'Chuẩn bị đúc NFT…', 'Vui lòng xác nhận giao dịch trên MetaMask.')
+
+    try {
+      const nft = nftContract(signer)
+      const tx = await nft.mint(address, finalUri)
+
+      updateToast(toastId, 'pending', 'Đang đúc tác phẩm lên Sepolia…', 'Chờ khối xác nhận giao dịch.', tx.hash)
+      await tx.wait(1)
+      updateToast(toastId, 'success', 'Đúc tác phẩm thành công', 'Tác phẩm mới đã xuất hiện trong danh mục của bạn.', tx.hash)
+
+      setMintName('')
+      setMintDesc('')
+      setCustomUri('')
+      load()
+      setActiveTab('portfolio')
+    } catch (e) {
+      updateToast(toastId, 'error', 'Đúc tác phẩm thất bại', parseContractError(e))
+    } finally {
+      setIsMinting(false)
+    }
   }
 
-  const handleCancel = async () => {
-    if (!signer || !cancelId) return
-    const mkt = mktContract(signer)
-    await cancelTx.run(
-      () => mkt.cancelListing(MYNFT_ADDRESS, BigInt(cancelId)) as Promise<Awaited<ReturnType<typeof mkt.cancelListing>>>,
-      () => { setCancelId(''); load(); setActiveTab('collection') },
-    )
+  // ==========================================
+  // Quy trình Đăng bán 2 bước
+  // ==========================================
+  const handleStartListing = (token: NftListing) => {
+    setListingToken(token)
+    setListPrice('')
+    setListStep('idle')
+    setListStepError(null)
   }
 
+  const handleStep1Approve = async () => {
+    if (!signer || !listingToken) return
+    setListStep('approving')
+    setListStepError(null)
+
+    const toastId = showToast('signing', 'Bước 1/2: Cấp quyền chuyển NFT…', 'Vui lòng xác nhận Approve trong MetaMask.')
+    try {
+      const nft = nftContract(signer)
+      const tx = await nft.approve(MARKET_ADDRESS, BigInt(listingToken.tokenId))
+
+      updateToast(toastId, 'pending', 'Bước 1/2: Đang xác nhận quyền…', 'Chờ giao dịch approve hoàn tất.', tx.hash)
+      await tx.wait(1)
+      updateToast(toastId, 'success', 'Bước 1/2 hoàn tất', 'Sàn đã được cấp quyền chuyển tác phẩm.', tx.hash)
+
+      setListStep('approved')
+    } catch (e) {
+      const err = parseContractError(e)
+      setListStepError(err)
+      setListStep('idle')
+      updateToast(toastId, 'error', 'Cấp quyền thất bại', err)
+    }
+  }
+
+  const handleStep2ListItem = async () => {
+    if (!signer || !listingToken || !listPrice) return
+    setListStep('listing')
+    setListStepError(null)
+
+    const toastId = showToast('signing', 'Bước 2/2: Niêm yết tác phẩm…', 'Vui lòng xác nhận giá niêm yết trên MetaMask.')
+    try {
+      const mkt = mktContract(signer)
+      const priceWei = parseEther(listPrice)
+      const tx = await mkt.listItem(MYNFT_ADDRESS, BigInt(listingToken.tokenId), priceWei)
+
+      updateToast(toastId, 'pending', 'Bước 2/2: Đang niêm yết lên sàn…', 'Chờ khối xác nhận niêm yết.', tx.hash)
+      await tx.wait(1)
+      updateToast(toastId, 'success', 'Niêm yết thành công', `Tác phẩm ${formatLot(listingToken.tokenId)} đã được mở bán.`, tx.hash)
+
+      setListStep('done')
+      setTimeout(() => {
+        setListingToken(null)
+        load()
+      }, 800)
+    } catch (e) {
+      const err = parseContractError(e)
+      setListStepError(err)
+      setListStep('approved')
+      updateToast(toastId, 'error', 'Niêm yết thất bại', err)
+    }
+  }
+
+  // ==========================================
+  // Hủy niêm yết từ thẻ có hộp xác nhận
+  // ==========================================
+  const handleConfirmCancel = async () => {
+    if (!signer || !cancellingToken) return
+    setIsCancelling(true)
+    const lot = formatLot(cancellingToken.tokenId)
+    const toastId = showToast('signing', 'Hủy niêm yết…', `Vui lòng xác nhận hủy bán ${lot} trên ví.`)
+
+    try {
+      const mkt = mktContract(signer)
+      const tx = await mkt.cancelListing(MYNFT_ADDRESS, BigInt(cancellingToken.tokenId))
+
+      updateToast(toastId, 'pending', 'Đang xử lý hủy niêm yết…', 'Chờ xác nhận hủy trên Sepolia.', tx.hash)
+      await tx.wait(1)
+      updateToast(toastId, 'success', 'Đã hủy niêm yết', `Tác phẩm ${lot} đã được đưa về trạng thái lưu giữ riêng.`, tx.hash)
+
+      setCancellingToken(null)
+      load()
+    } catch (e) {
+      updateToast(toastId, 'error', 'Hủy niêm yết thất bại', parseContractError(e))
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+
+  // ==========================================
+  // Rút tiền bán tranh (Pull-Payment)
+  // ==========================================
   const handleWithdraw = async () => {
     if (!signer) return
-    const mkt = mktContract(signer)
-    await withdrawTx.run(
-      () => mkt.withdrawProceeds() as Promise<Awaited<ReturnType<typeof mkt.withdrawProceeds>>>,
-      () => load(),
+    setIsWithdrawing(true)
+    const toastId = showToast('signing', 'Rút doanh thu…', 'Vui lòng xác nhận giao dịch rút tiền trên MetaMask.')
+
+    try {
+      const mkt = mktContract(signer)
+      const tx = await mkt.withdrawProceeds()
+
+      updateToast(toastId, 'pending', 'Đang chuyển ETH về ví…', 'Giao dịch rút doanh thu đang xử lý.', tx.hash)
+      await tx.wait(1)
+      updateToast(toastId, 'success', 'Rút tiền thành công', 'Toàn bộ số dư doanh thu đã được chuyển về ví của bạn.', tx.hash)
+
+      load()
+    } catch (e) {
+      updateToast(toastId, 'error', 'Rút tiền thất bại', parseContractError(e))
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
+
+  if (!address) {
+    return (
+      <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
+          <h2 className="font-serif text-2xl text-[var(--text)]">Danh mục đầu tư cá nhân</h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Vui lòng kết nối ví MetaMask ở góc phải phía trên để xem các tác phẩm bạn sở hữu hoặc đúc NFT mới.
+          </p>
+        </div>
+      </main>
     )
   }
 
-  // Quick preset samples for minting
-  const PRESETS = [
-    { name: 'Tuyệt tác Sơn Mài Kỹ Thuật Số #01', uri: 'https://raw.githubusercontent.com/ethereum/solidity/develop/docs/logo.svg' },
-    { name: 'Vũ Điệu Khối Sepolia 2026', uri: 'https://ethereum.org/static/6b935ac0e6194247347855e4d0e01f60/31987/ethereum-hero.png' },
-  ]
+  if (isWrongChain) {
+    return (
+      <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
+          <p className="font-serif text-2xl text-[var(--warn)]">Mạng không tương thích</p>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Vui lòng chuyển mạng ví sang Ethereum Sepolia để tương tác với bộ sưu tập của bạn.
+          </p>
+        </div>
+      </main>
+    )
+  }
 
-  if (!address) return (
-    <div className="max-w-2xl mx-auto px-4 py-28 text-center border border-[var(--border)] bg-[var(--bg-card)] my-12 p-8 space-y-4">
-      <div className="w-12 h-12 mx-auto rounded-full bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--accent)]">
-        <Layers size={24} />
-      </div>
-      <h2 className="font-serif text-3xl font-medium">Xưởng Sáng Tác & Bộ Sưu Tập Cá Nhân</h2>
-      <p className="text-sm text-[var(--fg-muted)] max-w-md mx-auto leading-relaxed">
-        Vui lòng kết nối ví MetaMask ở góc trên màn hình để xem các tác phẩm bạn đang sở hữu, 
-        đúc NFT mới hoặc rút doanh thu bán tranh.
-      </p>
-    </div>
-  )
-
-  if (isWrongChain) return (
-    <div className="max-w-2xl mx-auto px-4 py-28 text-center border border-[var(--accent)] bg-red-500/5 my-12 p-8 space-y-4">
-      <p className="font-serif text-3xl text-[var(--accent)] font-medium">Mạng Lưới Không Tương Thích</p>
-      <p className="text-sm text-[var(--fg-muted)]">
-        Vui lòng chuyển mạng ví sang Ethereum Sepolia để tương tác với các hợp đồng thông minh.
-      </p>
-    </div>
-  )
+  const listedCount = myTokens.filter((t) => t.isListed).length
+  const unlistedCount = myTokens.length - listedCount
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
-      {/* Studio Header Profile */}
-      <section className="border border-[var(--border)] bg-[var(--bg-card)] p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[var(--accent)] font-semibold">
-            <Sparkles size={14} />
-            Không Gian Nghệ Sĩ & Nhà Sưu Tầm
-          </div>
-          <h1 className="font-serif text-3xl sm:text-4xl text-[var(--fg)]">
-            Xưởng Cá Nhân
-          </h1>
-          <p className="font-mono text-xs text-[var(--fg-muted)]">
-            Địa chỉ ví: <span className="text-[var(--fg)] font-semibold">{address}</span>
+    <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Tiêu đề trang & Thanh chỉ số tóm tắt danh mục */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
+        <div>
+          <h1 className="font-serif text-2xl text-[var(--text)]">Danh mục đầu tư & xưởng sáng tác</h1>
+          <p className="text-xs text-[var(--muted)] font-mono mt-1">
+            Ví cá nhân: {address}
           </p>
         </div>
 
-        <div className="flex items-center gap-4 bg-[var(--bg-subtle)] p-4 border border-[var(--border)] rounded-sm">
+        {/* Thanh chuyển phân mục */}
+        <div className="flex bg-[var(--panel)] border border-[var(--line)] rounded p-1 text-xs">
+          <button
+            onClick={() => setActiveTab('portfolio')}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              activeTab === 'portfolio'
+                ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--line)]'
+                : 'text-[var(--muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Tác phẩm ({myTokens.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('mint')}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              activeTab === 'mint'
+                ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--line)]'
+                : 'text-[var(--muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Đúc NFT mới
+          </button>
+          <button
+            onClick={() => setActiveTab('proceeds')}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              activeTab === 'proceeds'
+                ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--line)]'
+                : 'text-[var(--muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Doanh thu ({formatEther(proceeds)} ETH)
+          </button>
+        </div>
+      </div>
+
+      {/* Thẻ tóm tắt chỉ số nhanh */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-4">
+          <span className="text-[11px] font-medium text-[var(--muted)] uppercase tracking-wider">Tổng nắm giữ</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="tabular font-mono text-2xl font-bold text-[var(--text)]">{myTokens.length}</span>
+            <span className="text-xs text-[var(--muted)]">tác phẩm</span>
+          </div>
+        </div>
+
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-4">
+          <span className="text-[11px] font-medium text-[var(--muted)] uppercase tracking-wider">Trạng thái bán</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="tabular font-mono text-xl font-bold text-[var(--accent)]">{listedCount} đang bán</span>
+            <span className="text-xs text-[var(--muted)]">/ {unlistedCount} chưa bán</span>
+          </div>
+        </div>
+
+        <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-4 flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-mono uppercase text-[var(--fg-muted)]">Doanh thu khả dụng</p>
-            <p className="font-mono text-xl font-bold text-[var(--fg)] mt-0.5">
-              {formatEther(proceeds)} <span className="text-xs text-[var(--accent)]">ETH</span>
-            </p>
+            <span className="text-[11px] font-medium text-[var(--muted)] uppercase tracking-wider">Doanh thu khả dụng</span>
+            <div className="mt-1 flex items-baseline gap-1">
+              <span className="tabular font-mono text-xl font-bold text-[var(--up)]">{formatEther(proceeds)}</span>
+              <span className="text-xs text-[var(--muted)]">ETH</span>
+            </div>
           </div>
           {proceeds > 0n && (
-            <button onClick={() => setActiveTab('proceeds')} className="btn-primary text-xs uppercase font-mono py-2 px-3">
+            <button
+              onClick={handleWithdraw}
+              disabled={isWithdrawing}
+              className="btn-primary text-xs py-1.5 px-3"
+            >
               Rút tiền
             </button>
           )}
         </div>
-      </section>
-
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-[var(--border)] gap-2 sm:gap-6 overflow-x-auto">
-        {[
-          { id: 'collection', label: `Bộ sưu tập (${myTokens.length})`, icon: Layers },
-          { id: 'mint',       label: 'Đúc NFT Mới',                    icon: Hammer },
-          { id: 'list',       label: 'Niêm yết & Hủy bán',             icon: Tag },
-          { id: 'proceeds',   label: `Doanh thu (${formatEther(proceeds)} ETH)`, icon: Coins },
-        ].map((tab) => {
-          const Icon = tab.icon
-          const active = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as StudioTab)}
-              className={`pb-4 px-2 sm:px-4 text-xs sm:text-sm font-mono uppercase tracking-wider flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
-                active
-                  ? 'border-[var(--accent)] text-[var(--accent)] font-bold'
-                  : 'border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]'
-              }`}
-            >
-              <Icon size={16} />
-              {tab.label}
-            </button>
-          )
-        })}
       </div>
 
-      {/* TAB 1: COLLECTION */}
-      {activeTab === 'collection' && (
-        <section className="space-y-6">
+      {/* =========================================================
+          TAB 1: BẢNG DANH MỤC ĐẦU TƯ
+          ========================================================= */}
+      {activeTab === 'portfolio' && (
+        <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-serif text-2xl">Tác phẩm bạn sở hữu ({myTokens.length})</h2>
-            <button onClick={load} disabled={loading} className="btn-secondary text-xs uppercase font-mono gap-1.5">
+            <p className="text-xs text-[var(--muted)]">
+              Danh sách chi tiết các tác phẩm bạn đang sở hữu và quản lý niêm yết.
+            </p>
+            <button
+              onClick={load}
+              disabled={loading}
+              className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
+            >
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-              Làm mới
+              <span>Làm mới</span>
             </button>
           </div>
 
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2].map((i) => (
-                <div key={i} className="aspect-square bg-[var(--bg-subtle)] animate-pulse border border-[var(--border)]" />
-              ))}
-            </div>
-          ) : myTokens.length === 0 ? (
-            <div className="border border-dashed border-[var(--border)] bg-[var(--bg-card)] py-20 text-center space-y-4">
-              <p className="font-serif text-2xl text-[var(--fg-muted)]">Bạn chưa sở hữu tác phẩm nào</p>
-              <p className="text-xs text-[var(--fg-muted)] max-w-md mx-auto">
-                Hãy chuyển sang tab "Đúc NFT Mới" để tạo lập tác phẩm nghệ thuật đầu tiên của bạn lên Sepolia.
-              </p>
-              <button onClick={() => setActiveTab('mint')} className="btn-primary text-xs uppercase font-mono">
-                Đúc NFT đầu tiên ngay
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {myTokens.map((t, idx) => (
-                <div key={t.tokenId} className="museum-frame bg-[var(--bg-card)] border border-[var(--border)] overflow-hidden">
-                  <div className="aspect-square w-full bg-[var(--bg-subtle)] relative overflow-hidden">
-                    {t.metadata?.image ? (
-                      <img src={ipfsUrl(t.metadata.image)} alt={`#${t.tokenId}`} className="w-full h-full object-cover" />
-                    ) : (
-                      <GenerativeArt tokenId={t.tokenId} />
-                    )}
-                    <div className="absolute top-3 right-3">
-                      {t.isListed ? (
-                        <span className="status-badge status-badge-listed bg-black/70 text-white">Đang bán {t.priceEth} ETH</span>
-                      ) : (
-                        <span className="status-badge status-badge-unlisted bg-black/60 text-white/80">Lưu giữ riêng</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="p-4 space-y-3">
-                    <div className="flex justify-between items-baseline font-mono text-xs text-[var(--fg-muted)]">
-                      <span>LOT #{String(idx + 1).padStart(3, '0')}</span>
-                      <span>TOKEN #{t.tokenId}</span>
-                    </div>
-                    <h3 className="font-serif text-lg font-medium">
-                      {t.metadata?.name || `Tác phẩm Số #${t.tokenId}`}
-                    </h3>
-                    <div className="pt-2 border-t border-[var(--border)] flex gap-2">
-                      {!t.isListed ? (
-                        <button
-                          onClick={() => { setListId(String(t.tokenId)); setActiveTab('list') }}
-                          className="btn-primary text-xs w-full py-2"
-                        >
-                          Đăng bán tác phẩm này
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => { setCancelId(String(t.tokenId)); setActiveTab('list') }}
-                          className="btn-secondary text-xs w-full py-2 text-[var(--accent)]"
-                        >
-                          Hủy đăng bán
-                        </button>
-                      )}
-                    </div>
-                  </div>
+          <div className="bg-[var(--panel)] border border-[var(--line)] rounded overflow-hidden">
+            {loading ? (
+              <div className="p-4 space-y-3">
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="h-12 w-full skeleton-shimmer rounded" />
+                ))}
+              </div>
+            ) : myTokens.length === 0 ? (
+              <div className="py-16 text-center space-y-3">
+                <p className="text-base font-serif text-[var(--muted)]">Bạn chưa sở hữu tác phẩm nào</p>
+                <p className="text-xs text-[var(--muted)]">
+                  Bạn có thể đúc tác phẩm đầu tiên bằng công cụ bên dưới hoặc mua từ phòng tranh.
+                </p>
+                <div className="pt-2">
+                  <button onClick={() => setActiveTab('mint')} className="btn-primary text-xs py-1.5 px-4">
+                    <Plus size={13} />
+                    <span>Đúc tác phẩm đầu tiên</span>
+                  </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* TAB 2: MINT STUDIO */}
-      {activeTab === 'mint' && (
-        <section className="max-w-2xl mx-auto border border-[var(--border)] bg-[var(--bg-card)] p-8 space-y-6">
-          <div className="space-y-2">
-            <h2 className="font-serif text-2xl sm:text-3xl text-[var(--fg)]">Đúc NFT Mới Lên Sepolia</h2>
-            <p className="text-xs text-[var(--fg-muted)] leading-relaxed">
-              Hàm <code className="font-mono bg-[var(--bg-subtle)] px-1">mint(to, uri)</code> mở công khai cho tất cả mọi người. 
-              Bạn có thể nhập link IPFS JSON metadata hoặc chọn một mẫu sẵn bên dưới.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <label htmlFor="mint-uri" className="block text-xs font-mono uppercase tracking-wider text-[var(--fg-muted)]">
-              Đường dẫn Metadata URI (JSON)
-            </label>
-            <input
-              id="mint-uri"
-              type="text"
-              value={mintUri}
-              onChange={e => setMintUri(e.target.value)}
-              placeholder="ipfs://QmX... hoặc https://..."
-              className="field font-mono text-xs"
-            />
-          </div>
-
-          {/* Preset Buttons */}
-          <div className="p-4 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-sm space-y-2">
-            <p className="text-[11px] font-mono text-[var(--fg-muted)] uppercase tracking-wider font-semibold">
-              Mẫu thử nghiệm nhanh:
-            </p>
-            <div className="flex flex-col gap-2">
-              {PRESETS.map((p, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setMintUri(p.uri)}
-                  className="text-left text-xs font-mono p-2 border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] transition-colors flex items-center justify-between"
-                >
-                  <span>{p.name}</span>
-                  <span className="text-[var(--accent)] text-[10px]">Áp dụng mẫu →</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={handleMint}
-            disabled={mintTx.isBusy || !mintUri.trim()}
-            className="btn-primary w-full py-3 text-xs uppercase font-mono font-bold"
-          >
-            <Hammer size={16} />
-            {mintTx.isBusy ? 'Đang xác nhận giao dịch mint…' : 'Xác nhận Đúc NFT Lên Chuỗi'}
-          </button>
-
-          <TxBanner tx={mintTx.tx} onDismiss={mintTx.reset} />
-        </section>
-      )}
-
-      {/* TAB 3: LISTING & CANCEL */}
-      {activeTab === 'list' && (
-        <div className="grid md:grid-cols-2 gap-8">
-          {/* List Form */}
-          <section className="border border-[var(--border)] bg-[var(--bg-card)] p-6 space-y-5">
-            <div className="space-y-1">
-              <h3 className="font-serif text-xl font-medium">Đăng Bán Tác Phẩm</h3>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Quy trình chuẩn 2 bước: Cấp quyền (Approve) $\rightarrow$ Niêm yết (List).
-              </p>
-            </div>
-
-            <div className="space-y-4 text-xs font-mono">
-              <div>
-                <label className="block uppercase text-[10px] text-[var(--fg-muted)] mb-1">Mã Token ID</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={listId}
-                  onChange={e => setListId(e.target.value)}
-                  placeholder="Ví dụ: 0"
-                  className="field"
-                />
               </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase select-none">
+                      <th className="py-2.5 px-4">Tác phẩm</th>
+                      <th className="py-2.5 px-3">Trạng thái</th>
+                      <th className="py-2.5 px-3 text-right">Giá niêm yết</th>
+                      <th className="py-2.5 px-3 text-right hidden sm:table-cell">Bán gần nhất</th>
+                      <th className="py-2.5 px-4 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)] text-xs">
+                    {myTokens.map((token) => {
+                      const lot = formatLot(token.tokenId)
+                      const name = token.metadata?.name || lot
 
-              <div>
-                <label className="block uppercase text-[10px] text-[var(--fg-muted)] mb-1">Giá muốn bán (ETH)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.0001"
-                  value={listPrice}
-                  onChange={e => setListPrice(e.target.value)}
-                  placeholder="Ví dụ: 0.001"
-                  className="field"
-                />
+                      return (
+                        <tr key={token.tokenId} className="hover:bg-[var(--raised)] transition-colors">
+                          {/* Cột 1: Tác phẩm */}
+                          <td className="py-2.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 shrink-0 bg-[var(--raised)] border border-[var(--line)] rounded overflow-hidden">
+                                {token.metadata?.image ? (
+                                  <img
+                                    src={ipfsUrl(token.metadata.image)}
+                                    alt={name}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <GenerativeArt tokenId={token.tokenId} />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="tabular font-mono text-[11px] text-[var(--muted)]">{lot}</div>
+                                <div className="font-medium text-[var(--text)] truncate max-w-[200px]">{name}</div>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Cột 2: Trạng thái */}
+                          <td className="py-2.5 px-3">
+                            <span className={`badge ${token.isListed ? 'badge-accent' : ''}`}>
+                              {token.isListed ? 'Đang bán' : 'Chưa bán'}
+                            </span>
+                          </td>
+
+                          {/* Cột 3: Giá niêm yết */}
+                          <td className="py-2.5 px-3 text-right tabular font-mono">
+                            {token.isListed ? (
+                              <span className="font-semibold text-[var(--text)]">{token.priceEth} ETH</span>
+                            ) : (
+                              <span className="text-[var(--muted)]">—</span>
+                            )}
+                          </td>
+
+                          {/* Cột 4: Bán gần nhất */}
+                          <td className="py-2.5 px-3 text-right tabular font-mono text-[var(--muted)] hidden sm:table-cell">
+                            {token.lastSoldPrice ? `${token.lastSoldPrice} ETH` : '—'}
+                          </td>
+
+                          {/* Cột 5: Thao tác */}
+                          <td className="py-2.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              {!token.isListed ? (
+                                <button
+                                  onClick={() => handleStartListing(token)}
+                                  className="btn-primary text-xs py-1 px-3 min-h-[32px]"
+                                >
+                                  <Tag size={12} />
+                                  <span>Đăng bán</span>
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => setCancellingToken(token)}
+                                  className="btn-danger text-xs py-1 px-3 min-h-[32px]"
+                                >
+                                  Hủy bán
+                                </button>
+                              )}
+                              <Link
+                                to={`/nft/${token.tokenId}`}
+                                className="btn-secondary text-xs py-1 px-2.5 min-h-[32px]"
+                              >
+                                Xem
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
-
-              <button
-                onClick={handleList}
-                disabled={listTx.isBusy || !listId || !listPrice}
-                className="btn-primary w-full py-3 uppercase tracking-wider"
-              >
-                <Tag size={15} />
-                {listTx.isBusy ? 'Đang thực hiện…' : 'Approve & Niêm Yết'}
-              </button>
-
-              <TxBanner tx={listTx.tx} onDismiss={listTx.reset} />
-            </div>
-          </section>
-
-          {/* Cancel Form */}
-          <section className="border border-[var(--border)] bg-[var(--bg-card)] p-6 space-y-5">
-            <div className="space-y-1">
-              <h3 className="font-serif text-xl font-medium">Hủy Niêm Yết</h3>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Thu hồi tác phẩm khỏi sàn đấu giá. Chỉ người bán mới có quyền hủy.
-              </p>
-            </div>
-
-            <div className="space-y-4 text-xs font-mono">
-              <div>
-                <label className="block uppercase text-[10px] text-[var(--fg-muted)] mb-1">Mã Token ID cần hủy</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={cancelId}
-                  onChange={e => setCancelId(e.target.value)}
-                  placeholder="Ví dụ: 0"
-                  className="field"
-                />
-              </div>
-
-              <button
-                onClick={handleCancel}
-                disabled={cancelTx.isBusy || !cancelId}
-                className="btn-danger w-full py-3 uppercase tracking-wider"
-              >
-                <XCircle size={15} />
-                {cancelTx.isBusy ? 'Đang hủy…' : 'Xác Nhận Hủy Niêm Yết'}
-              </button>
-
-              <TxBanner tx={cancelTx.tx} onDismiss={cancelTx.reset} />
-            </div>
-          </section>
+            )}
+          </div>
         </div>
       )}
 
-      {/* TAB 4: PROCEEDS TREASURY */}
-      {activeTab === 'proceeds' && (
-        <section className="max-w-2xl mx-auto border-2 border-[var(--border)] bg-[var(--bg-card)] p-8 space-y-6">
-          <div className="space-y-2">
-            <h2 className="font-serif text-3xl text-[var(--fg)]">Khoản Thu Bán Tranh (Proceeds)</h2>
-            <p className="text-xs text-[var(--fg-muted)] leading-relaxed font-sans">
-              Theo mô hình bảo mật <strong>Pull-Payment</strong>, khi người mua hoàn tất thanh toán, 
-              số tiền bán (đã trừ 2.5% phí sàn) được giữ an toàn trong hợp đồng Marketplace. 
-              Bạn có thể rút toàn bộ về ví cá nhân bất kỳ lúc nào.
+      {/* =========================================================
+          TAB 2: MINT STUDIO (Vector SVG Base64 On-chain)
+          ========================================================= */}
+      {activeTab === 'mint' && (
+        <div className="max-w-2xl mx-auto bg-[var(--panel)] border border-[var(--line)] rounded p-6 space-y-6">
+          <div className="border-b border-[var(--line)] pb-3">
+            <h2 className="font-serif text-xl text-[var(--text)]">Đúc tác phẩm hình học mới</h2>
+            <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
+              Tác phẩm được tạo thành mã vector SVG tối ưu (&lt;1.5KB) nhúng trực tiếp vào Base64 data URI, không phụ thuộc máy chủ IPFS ngoài và tiết kiệm gas.
             </p>
           </div>
 
-          <div className="p-6 bg-[var(--bg-subtle)] border border-[var(--border)] text-center space-y-2">
-            <p className="text-xs font-mono uppercase tracking-widest text-[var(--fg-muted)]">
-              Số dư khả dụng hiện tại
-            </p>
-            <p className="font-mono text-4xl font-bold text-[var(--fg)]">
-              {formatEther(proceeds)} <span className="text-lg text-[var(--accent)]">ETH</span>
-            </p>
+          <div className="space-y-4 text-xs">
+            <div>
+              <label htmlFor="mint-name" className="block text-[var(--text)] font-medium mb-1">
+                Tên tác phẩm
+              </label>
+              <input
+                id="mint-name"
+                type="text"
+                value={mintName}
+                onChange={(e) => setMintName(e.target.value)}
+                placeholder="Ví dụ: Cấu trúc số 09: Vòng cung đối xứng"
+                className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="mint-desc" className="block text-[var(--text)] font-medium mb-1">
+                Mô tả tác phẩm
+              </label>
+              <textarea
+                id="mint-desc"
+                rows={2}
+                value={mintDesc}
+                onChange={(e) => setMintDesc(e.target.value)}
+                placeholder="Bố cục hình học phẳng thử nghiệm trên nền giấy bone kết hợp sắc xanh cobalt..."
+                className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+
+            {/* Bộ chọn bố cục nghệ thuật thuật toán */}
+            <div>
+              <label className="block text-[var(--text)] font-medium mb-2">Bố cục nghệ thuật</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {PATTERNS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPattern(p.id)}
+                    className={`p-2.5 text-xs rounded border text-left transition-colors ${
+                      selectedPattern === p.id
+                        ? 'border-[var(--accent)] bg-[var(--raised)] text-[var(--text)] font-semibold'
+                        : 'border-[var(--line)] bg-[var(--raised)] text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Khung xem trước trực tiếp */}
+            <div className="pt-2">
+              <span className="block text-[var(--muted)] mb-2">Xem trước tác phẩm SVG:</span>
+              <div className="aspect-square max-w-[200px] mx-auto border border-[var(--line)] rounded overflow-hidden">
+                <GenerativeArt tokenId={myTokens.length} pattern={selectedPattern} />
+              </div>
+            </div>
+
+            {/* Tùy chọn nâng cao: Nhập URI thủ công */}
+            <div className="pt-2 border-t border-[var(--line)]">
+              <label className="flex items-center gap-2 cursor-pointer text-[var(--muted)] hover:text-[var(--text)]">
+                <input
+                  type="checkbox"
+                  checked={isAdvancedUri}
+                  onChange={(e) => setIsAdvancedUri(e.target.checked)}
+                  className="rounded border-[var(--line)] bg-[var(--raised)]"
+                />
+                <span>Tùy chọn nâng cao: Nhập tokenURI tùy biến (IPFS / HTTP)</span>
+              </label>
+
+              {isAdvancedUri && (
+                <div className="mt-2">
+                  <input
+                    type="text"
+                    value={customUri}
+                    onChange={(e) => setCustomUri(e.target.value)}
+                    placeholder="ipfs://bafybeih.../metadata.json"
+                    className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs font-mono text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3">
+              <button
+                onClick={handleMint}
+                disabled={isMinting || (!isAdvancedUri && !mintName.trim()) || (isAdvancedUri && !customUri.trim())}
+                className="btn-primary w-full py-2.5"
+              >
+                {isMinting ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Đang đúc tác phẩm lên Sepolia...</span>
+                  </>
+                ) : (
+                  <span>Xác nhận đúc NFT</span>
+                )}
+              </button>
+            </div>
           </div>
-
-          <button
-            onClick={handleWithdraw}
-            disabled={withdrawTx.isBusy || proceeds === 0n}
-            className="btn-primary w-full py-4 text-xs uppercase font-mono font-bold tracking-wider"
-          >
-            <Coins size={16} />
-            {withdrawTx.isBusy ? 'Đang xử lý rút tiền…' : 'Rút Toàn Bộ Doanh Thu Về Ví'}
-          </button>
-
-          <TxBanner tx={withdrawTx.tx} onDismiss={withdrawTx.reset} />
-        </section>
+        </div>
       )}
-    </main>
+
+      {/* =========================================================
+          TAB 3: RÚT DOANH THU (Pull-Payment)
+          ========================================================= */}
+      {activeTab === 'proceeds' && (
+        <div className="max-w-xl mx-auto bg-[var(--panel)] border border-[var(--line)] rounded p-6 space-y-5">
+          <div className="border-b border-[var(--line)] pb-3">
+            <h2 className="font-serif text-xl text-[var(--text)]">Doanh thu bán tranh</h2>
+            <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
+              Hợp đồng Marketplace áp dụng cơ chế <strong>Pull-Payment</strong> nhằm bảo đảm an toàn, loại bỏ triệt để rủi ro tấn công từ chối dịch vụ (DoS) hoặc Reentrancy. Tiền bán tranh sẽ được lưu vào số dư của bạn trên hợp đồng để bạn chủ động rút về ví.
+            </p>
+          </div>
+
+          <div className="bg-[var(--raised)] border border-[var(--line)] rounded p-4 flex items-center justify-between">
+            <div>
+              <span className="text-[11px] text-[var(--muted)] block">Số dư doanh thu khả dụng</span>
+              <span className="tabular font-mono text-2xl font-bold text-[var(--up)]">
+                {formatEther(proceeds)} ETH
+              </span>
+            </div>
+            <button
+              onClick={handleWithdraw}
+              disabled={proceeds === 0n || isWithdrawing}
+              className="btn-primary text-xs py-2 px-4"
+            >
+              {isWithdrawing ? 'Đang chuyển tiền...' : 'Rút toàn bộ doanh thu'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          DRAWER ĐĂNG BÁN 2 BƯỚC
+          ========================================================= */}
+      {listingToken && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md h-full bg-[var(--panel)] border-l border-[var(--line)] p-6 flex flex-col justify-between shadow-2xl">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+                <span className="font-mono text-xs text-[var(--muted)]">
+                  {formatLot(listingToken.tokenId)}
+                </span>
+                <button
+                  onClick={() => setListingToken(null)}
+                  className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div>
+                <h3 className="font-serif text-xl text-[var(--text)]">Đăng bán tác phẩm</h3>
+                <p className="text-xs text-[var(--muted)] mt-1">
+                  {listingToken.metadata?.name || `Tác phẩm #${listingToken.tokenId}`}
+                </p>
+              </div>
+
+              {/* Tiến trình 2 bước trực quan */}
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center gap-3 text-xs">
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center font-mono text-xs font-semibold ${
+                      listStep === 'approved' || listStep === 'done'
+                        ? 'bg-[var(--up)] text-black'
+                        : listStep === 'approving'
+                        ? 'bg-[var(--accent)] text-black animate-pulse'
+                        : 'bg-[var(--raised)] text-[var(--muted)] border border-[var(--line)]'
+                    }`}
+                  >
+                    {listStep === 'approved' || listStep === 'done' ? <Check size={13} /> : '1'}
+                  </div>
+                  <div>
+                    <span className="text-[var(--text)] font-medium">Bước 1: Cấp quyền chuyển tác phẩm</span>
+                    <p className="text-[11px] text-[var(--muted)]">Cho phép sàn Marketplace quản lý token khi khớp lệnh</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 text-xs">
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center font-mono text-xs font-semibold ${
+                      listStep === 'done'
+                        ? 'bg-[var(--up)] text-black'
+                        : listStep === 'listing'
+                        ? 'bg-[var(--accent)] text-black animate-pulse'
+                        : 'bg-[var(--raised)] text-[var(--muted)] border border-[var(--line)]'
+                    }`}
+                  >
+                    {listStep === 'done' ? <Check size={13} /> : '2'}
+                  </div>
+                  <div>
+                    <span className="text-[var(--text)] font-medium">Bước 2: Xác nhận giá niêm yết</span>
+                    <p className="text-[11px] text-[var(--muted)]">Đưa tác phẩm lên bảng giao dịch công khai</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Ô nhập giá */}
+              <div className="space-y-2 pt-2">
+                <label className="block text-xs font-medium text-[var(--text)]">
+                  Giá chào bán (ETH)
+                </label>
+                <input
+                  type="text"
+                  placeholder="0.005"
+                  value={listPrice}
+                  onChange={(e) => setListPrice(e.target.value)}
+                  className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--line)] rounded text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+
+              {listStepError && (
+                <div className="p-3 bg-[rgba(255,123,123,0.12)] border border-[rgba(255,123,123,0.3)] rounded text-xs text-[var(--down)]">
+                  {listStepError}
+                </div>
+              )}
+            </div>
+
+            {/* Các nút bấm thao tác */}
+            <div className="pt-4 border-t border-[var(--line)] flex gap-2">
+              <button
+                onClick={() => setListingToken(null)}
+                className="btn-secondary flex-1 text-xs"
+              >
+                Hủy
+              </button>
+
+              {listStep === 'idle' && (
+                <button
+                  onClick={handleStep1Approve}
+                  className="btn-primary flex-1 text-xs"
+                >
+                  Bắt đầu: Bước 1 Cấp quyền
+                </button>
+              )}
+
+              {listStep === 'approving' && (
+                <button disabled className="btn-primary flex-1 text-xs opacity-60">
+                  <Loader2 size={14} className="animate-spin" /> Đang cấp quyền...
+                </button>
+              )}
+
+              {listStep === 'approved' && (
+                <button
+                  onClick={handleStep2ListItem}
+                  disabled={!listPrice.trim() || Number(listPrice) <= 0}
+                  className="btn-primary flex-1 text-xs"
+                >
+                  Tiếp tục: Bước 2 Niêm yết
+                </button>
+              )}
+
+              {listStep === 'listing' && (
+                <button disabled className="btn-primary flex-1 text-xs opacity-60">
+                  <Loader2 size={14} className="animate-spin" /> Đang niêm yết...
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          MODAL HỦY NIÊM YẾT CÓ XÁC NHẬN
+          ========================================================= */}
+      {cancellingToken && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="p-6 max-w-sm w-full bg-[var(--panel)] border border-[var(--line)] rounded shadow-2xl space-y-4">
+            <h3 className="font-serif text-lg text-[var(--text)]">Xác nhận hủy niêm yết</h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
+              Bạn có chắc chắn muốn hủy bán tác phẩm <strong>{formatLot(cancellingToken.tokenId)}</strong>? Tác phẩm sẽ được rút khỏi bảng giao dịch công khai.
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setCancellingToken(null)}
+                className="btn-secondary flex-1 text-xs"
+              >
+                Giữ lại
+              </button>
+              <button
+                onClick={handleConfirmCancel}
+                disabled={isCancelling}
+                className="btn-danger flex-1 text-xs"
+              >
+                {isCancelling ? 'Đang hủy...' : 'Đồng ý hủy'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

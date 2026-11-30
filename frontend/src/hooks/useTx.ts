@@ -1,47 +1,65 @@
 import { useState, useCallback } from 'react'
 import type { ContractTransactionResponse } from 'ethers'
-import { parseContractError, txLink } from '../config'
-
-export type TxStatus = 'idle' | 'signing' | 'pending' | 'success' | 'error'
-
-export interface TxState {
-  status:  TxStatus
-  hash:    string | null
-  error:   string | null
-  explorerUrl: string | null
-}
+import { parseContractError } from '../config'
+import { useToast } from '../context/ToastContext'
 
 export function useTx() {
-  const [tx, setTx] = useState<TxState>({
-    status: 'idle', hash: null, error: null, explorerUrl: null,
-  })
-
-  const reset = useCallback(() =>
-    setTx({ status: 'idle', hash: null, error: null, explorerUrl: null }),
-  [])
+  const [isBusy, setIsBusy] = useState(false)
+  const { showToast, updateToast } = useToast()
 
   const run = useCallback(async (
     fn: () => Promise<ContractTransactionResponse>,
-    onSuccess?: (hash: string) => void,
+    options?: {
+      signingTitle?: string
+      pendingTitle?: string
+      successTitle?: string
+      onSuccess?: (hash: string) => void
+    },
   ) => {
-    setTx({ status: 'signing', hash: null, error: null, explorerUrl: null })
+    setIsBusy(true)
+    const toastId = showToast(
+      'signing',
+      options?.signingTitle || 'Chờ ký trong ví…',
+      'Vui lòng xác nhận giao dịch trong ví MetaMask của bạn.',
+    )
+
     try {
       const response = await fn()
-      setTx({ status: 'pending', hash: response.hash, error: null, explorerUrl: txLink(response.hash) })
+      const hash = response.hash
+
+      updateToast(
+        toastId,
+        'pending',
+        options?.pendingTitle || 'Đang xử lý trên blockchain…',
+        'Giao dịch đang chờ xác nhận trên khối Sepolia.',
+        hash,
+      )
+
       await response.wait(1)
-      setTx(prev => ({ ...prev, status: 'success' }))
-      onSuccess?.(response.hash)
+
+      updateToast(
+        toastId,
+        'success',
+        options?.successTitle || 'Giao dịch thành công',
+        'Thay đổi trạng thái đã được lưu trữ vĩnh viễn trên sổ cái.',
+        hash,
+      )
+
+      options?.onSuccess?.(hash)
+      return { success: true, hash }
     } catch (e) {
-      setTx({
-        status: 'error',
-        hash: null,
-        error: parseContractError(e),
-        explorerUrl: null,
-      })
+      const errMsg = parseContractError(e)
+      updateToast(
+        toastId,
+        'error',
+        'Giao dịch thất bại',
+        errMsg,
+      )
+      return { success: false, error: errMsg }
+    } finally {
+      setIsBusy(false)
     }
-  }, [])
+  }, [showToast, updateToast])
 
-  const isBusy = tx.status === 'signing' || tx.status === 'pending'
-
-  return { tx, run, reset, isBusy }
+  return { run, isBusy }
 }

@@ -1,104 +1,102 @@
-import { useState, useEffect } from 'react'
-import { WalletProvider } from './context/WalletContext'
+import { useEffect } from 'react'
+import { HashRouter, Routes, Route, Link } from 'react-router-dom'
+import { WalletProvider, useWallet } from './context/WalletContext'
+import { ToastProvider } from './context/ToastContext'
+import { useMarketplaceConfig } from './hooks/useMarketplaceConfig'
 import Navbar from './components/Navbar'
+import Banner from './components/Banner'
 import Explore from './pages/Explore'
 import NftDetail from './pages/NftDetail'
 import Mine from './pages/Mine'
 import Admin from './pages/Admin'
-import { mktContract } from './services/contracts'
-import type { NftListing } from './services/contracts'
+import About from './pages/About'
+import NotFound from './pages/NotFound'
+import { MYNFT_ADDRESS, MARKET_ADDRESS, CHAIN_ID, addrLink } from './config'
 
-type Page = 'explore' | 'detail' | 'mine' | 'admin'
+function AppContent() {
+  const { address, chainId, switchChain, error: walletError } = useWallet()
+  const { paused } = useMarketplaceConfig()
 
-function AppInner() {
-  const [page,     setPage]     = useState<Page>('explore')
-  const [detailId, setDetailId] = useState<number | null>(null)
-  const [dark,     setDark]     = useState(() =>
-    window.matchMedia('(prefers-color-scheme: dark)').matches,
-  )
-  const [paused,   setPaused]   = useState(false)
-
-  // Apply dark mode class
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-  }, [dark])
-
-  // Poll marketplace paused state
-  useEffect(() => {
-    const check = async () => {
-      try {
-        const mkt = mktContract()
-        const p = await mkt.paused() as boolean
-        setPaused(p)
-      } catch {}
-    }
-    check()
-    const id = setInterval(check, 30_000)
-    return () => clearInterval(id)
+    // Chế độ tối mặc định và duy nhất
+    document.documentElement.classList.add('dark')
   }, [])
 
-  const goTo = (p: Page) => { setPage(p); window.scrollTo(0, 0) }
-
-  const handleSelectToken = (t: NftListing) => {
-    setDetailId(t.tokenId)
-    setPage('detail')
-    window.scrollTo(0, 0)
-  }
+  const isWrongChain = Boolean(address && chainId !== CHAIN_ID)
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)', color: 'var(--fg)' }}>
-      {/* Pause banner */}
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
+      {/* 1. Banner tạm dừng hoạt động sàn */}
       {paused && (
-        <div className="pause-banner text-center py-2.5 text-sm font-medium tracking-wide z-50">
-          ⚠️ Sàn giao dịch đang TẠM DỪNG — Mua và niêm yết bị vô hiệu hóa
-        </div>
+        <Banner variant="pause">
+          Sàn giao dịch hiện đang tạm dừng hoạt động — Tính năng mua và niêm yết tạm thời bị vô hiệu hóa.
+        </Banner>
       )}
 
-      <Navbar
-        page={page}
-        setPage={goTo}
-        dark={dark}
-        setDark={setDark}
-      />
+      {/* 2. Banner sai mạng Sepolia */}
+      {isWrongChain && (
+        <Banner
+          variant="error"
+          action={
+            <button
+              onClick={switchChain}
+              className="underline font-medium hover:text-white"
+            >
+              Chuyển sang Sepolia
+            </button>
+          }
+        >
+          Bạn đang ở mạng khác (Chain ID: {chainId}). Vui lòng chuyển sang Ethereum Sepolia (ID: {CHAIN_ID}).
+        </Banner>
+      )}
 
-      <div className="flex-1">
-        {page === 'explore' && (
-          <Explore onSelectToken={handleSelectToken} onNavigateMine={() => goTo('mine')} />
-        )}
-        {page === 'detail' && detailId !== null && (
-          <NftDetail tokenId={detailId} onBack={() => goTo('explore')} />
-        )}
-        {page === 'mine' && <Mine />}
-        {page === 'admin' && <Admin />}
-      </div>
+      {/* 3. Banner thông báo lỗi ví nếu có */}
+      {walletError && (
+        <Banner variant="error">
+          Lỗi kết nối ví: {walletError}
+        </Banner>
+      )}
 
-      {/* Luxury Editorial Footer */}
-      <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] py-12 px-4 mt-20 transition-colors">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 text-xs text-[var(--fg-muted)]">
-          <div className="space-y-3">
-            <p className="font-serif text-base font-semibold text-[var(--fg)]">ATELIER D'ART</p>
-            <p className="leading-relaxed">
-              Phòng đấu giá và sàn giao dịch tác phẩm kỹ thuật số phi tập trung trên mạng Ethereum Sepolia testnet.
-            </p>
-            <p className="font-mono text-[11px] text-[var(--fg-muted)]">Đồ án môn học: Lập trình Blockchain — Đề tài 13</p>
+      {/* Header thanh điều hướng 56px */}
+      <Navbar />
+
+      {/* Khung nội dung chính */}
+      <main className="flex-1 w-full">
+        <Routes>
+          <Route path="/" element={<Explore />} />
+          <Route path="/nft/:id" element={<NftDetail />} />
+          <Route path="/mine" element={<Mine />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/about" element={<About />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+
+      {/* Chân trang sàn giao dịch */}
+      <footer className="border-t border-[var(--line)] bg-[var(--panel)] py-6 text-xs text-[var(--muted)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="font-serif font-semibold text-[var(--text)]">Atelier d'Art</span>
+            <span className="text-[var(--line)]">|</span>
+            <span>Bàn giao dịch NFT chuyên biệt trên Ethereum Sepolia</span>
           </div>
-          <div className="space-y-2 font-mono">
-            <p className="font-sans font-semibold text-[var(--fg)] text-xs uppercase tracking-wider">Hợp đồng thông minh</p>
-            <p>MyNFT (ERC-721): 0x2062f74F44642FF8C363cCcF502472B9B6a64EB2</p>
-            <p>Marketplace: 0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e</p>
-            <p>Mạng: Sepolia Testnet (ChainId 11155111)</p>
+
+          <div className="flex items-center gap-4 tabular font-mono">
+            <span>MyNFT: <a href={addrLink(MYNFT_ADDRESS)} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">{MYNFT_ADDRESS.slice(0, 6)}...{MYNFT_ADDRESS.slice(-4)}</a></span>
+            <span>Market: <a href={addrLink(MARKET_ADDRESS)} target="_blank" rel="noreferrer" className="underline hover:text-[var(--accent)]">{MARKET_ADDRESS.slice(0, 6)}...{MARKET_ADDRESS.slice(-4)}</a></span>
           </div>
-          <div className="space-y-2">
-            <p className="font-semibold text-[var(--fg)] text-xs uppercase tracking-wider">Tiêu chuẩn kỹ thuật</p>
-            <p>• ERC-721 & ERC-721URIStorage</p>
-            <p>• CEI Pattern & ReentrancyGuard</p>
-            <p>• Pull-Payment & Non-Escrow Architecture</p>
-            <p>• Tỷ lệ kiểm thử đạt 100% dòng lệnh (38/38 tests)</p>
+
+          <div className="flex items-center gap-4">
+            <Link to="/about" className="hover:text-[var(--text)] transition-colors">Kiến trúc kỹ thuật</Link>
+            <a
+              href={`https://sepolia.etherscan.io/address/${MARKET_ADDRESS}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--text)] transition-colors"
+            >
+              Hợp đồng Etherscan
+            </a>
           </div>
-        </div>
-        <div className="max-w-7xl mx-auto border-t border-[var(--border)] mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between text-[11px] font-mono text-[var(--fg-muted)]">
-          <span>© 2026 Atelier D'Art NFT Marketplace. All rights reserved.</span>
-          <span>Bảo mật hoàn toàn phi tập trung</span>
         </div>
       </footer>
     </div>
@@ -107,8 +105,12 @@ function AppInner() {
 
 export default function App() {
   return (
-    <WalletProvider>
-      <AppInner />
-    </WalletProvider>
+    <HashRouter>
+      <WalletProvider>
+        <ToastProvider>
+          <AppContent />
+        </ToastProvider>
+      </WalletProvider>
+    </HashRouter>
   )
 }
