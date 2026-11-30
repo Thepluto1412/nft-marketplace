@@ -8,7 +8,7 @@ import { MOTIFS, drawMotif, type MotifId, type MotifInfo } from '../art/diaHinh'
 
 export type ArtPattern = MotifId
 
-/** Danh mục 26 mô-típ cho bộ chọn ở tab Mint. */
+/** Danh mục mô-típ cho bộ chọn ở tab Mint (mỗi tác phẩm của bộ sưu tập là một mô-típ riêng). */
 export const PATTERNS: MotifInfo[] = MOTIFS
 
 /** Mô-típ dùng khi một token không có metadata đọc được (ảnh dự phòng xác định theo tokenId). */

@@ -1,7 +1,7 @@
 {
-  "name": "Địa hình 33: Đồi cát II",
-  "description": "Biến thể thứ hai của Đồi cát: sống cát dời chỗ theo gió.",
-  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0ia3Examd5MiI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2txMWpneTIpIj48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iNjAiIGZpbGw9IiM2RThCRkYiLz48cGF0aCBkPSJNMjQgODBRNTEgNzAgNzcgNTFROTcgNzQgMTc2IDg0VjE3NkgyNFoiIGZpbGw9IiNFN0UzRDgiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cGF0aCBkPSJNMjQgMTEwUTY3IDEwMCAxMDkgNzBRMTI5IDEwNCAxNzYgMTE0VjE3NkgyNFoiIGZpbGw9IiNCOEI1QUIiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cGF0aCBkPSJNMjQgMTM4UTM4IDEyOCA1MiA5OFE3MiAxMzIgMTc2IDE0MlYxNzZIMjRaIiBmaWxsPSIjRTdFM0Q4IiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4yIi8+PHBhdGggZD0iTTI0IDE2MlE1NiAxNTIgODggMTIzUTEwOCAxNTYgMTc2IDE2NlYxNzZIMjRaIiBmaWxsPSIjQjhCNUFCIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS4yIi8+PC9nPjxyZWN0IHg9IjI0IiB5PSIyNCIgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MTgxRCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
+  "name": "Nhà rông",
+  "description": "Mái nhà rông hình lưỡi rìu vươn cao gần chạm mép khung, đặt trên hàng cột sàn.",
+  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI0U3RTNEOCIvPjxjbGlwUGF0aCBpZD0ia3k3MTZ0eCI+PHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2t5NzE2dHgpIj48cGF0aCBkPSJNMjQgMTUwSDE3NlYxNzZIMjRaIiBmaWxsPSIjQjhCNUFCIi8+PHBhdGggZD0iTTY3IDEyM1YxNTBNODcgMTIzVjE1ME0xMDcgMTIzVjE1ME0xMjcgMTIzVjE1MCIgc3Ryb2tlPSIjMTQxODFEIiBzdHJva2Utd2lkdGg9IjMiLz48cmVjdCB4PSI2MSIgeT0iMTIzIiB3aWR0aD0iNzIiIGhlaWdodD0iMTIiIGZpbGw9IiMxNDE4MUQiLz48cGF0aCBkPSJNOTcgMzBRNzYgNzcgNDkgMTIzSDE0NVExMTggNzcgOTcgMzBaIiBmaWxsPSIjMTQxODFEIi8+PHBhdGggZD0iTTg5IDQ2SDEwNU04NCA1NUgxMTBNNzkgNjRIMTE1TTc1IDczSDExOU03MCA4MkgxMjRNNjUgOTFIMTI5TTYxIDEwMEgxMzNNNTYgMTA5SDEzOE01MSAxMThIMTQzIiBzdHJva2U9IiNCOEI1QUIiIHN0cm9rZS13aWR0aD0iMS4yIi8+PHBhdGggZD0iTTkxIDI4bDYgLTZsNiA2IiBmaWxsPSJub25lIiBzdHJva2U9IiM2RThCRkYiIHN0cm9rZS13aWR0aD0iMyIvPjwvZz48cmVjdCB4PSIyNCIgeT0iMjQiIHdpZHRoPSIxNTIiIGhlaWdodD0iMTUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxNDE4MUQiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+",
   "attributes": [
     {
       "trait_type": "Bộ sưu tập",
@@ -9,11 +9,11 @@
     },
     {
       "trait_type": "Mô-típ",
-      "value": "Đồi cát II"
+      "value": "Nhà rông"
     },
     {
       "trait_type": "Vùng cảm hứng",
-      "value": "Mũi Né"
+      "value": "Kon Tum"
     },
     {
       "trait_type": "Hạt giống",

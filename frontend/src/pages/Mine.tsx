@@ -1254,7 +1254,7 @@ export default function Mine() {
                       Mô-típ
                     </span>
                     <span className="text-xs text-[var(--muted)]">
-                      26 mô-típ của bộ sưu tập Địa hình
+                      {PATTERNS.length} mô-típ của bộ sưu tập Địa hình
                     </span>
                   </div>
                   <div

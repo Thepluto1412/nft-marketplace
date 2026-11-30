@@ -8,8 +8,8 @@ const { DRAW, COLORS, rng } = require("../../frontend/src/art/diaHinh.js");
 /**
  * Danh mục bộ sưu tập 35 tác phẩm:
  *   01–08  tám mô-típ gốc
- *   09–26  mười tám mô-típ mở rộng (scripts/art/motifs-2.js)
- *   27–35  chín biến thể "II" của các mô-típ mạnh nhất (seed khác → bố cục khác)
+ *   09–25  mười bảy mô-típ mở rộng
+ *   26–35  mười mô-típ thay cho các biến thể trùng lặp trước đây
  * Giá và trạng thái niêm yết dùng cho seed local: 26 niêm yết, 9 giữ lại.
  */
 const COLLECTION = [
@@ -38,7 +38,7 @@ const COLLECTION = [
     desc: "Dãy mặt tiền nhà ống cao thấp nối nhau; trong cả dãy phố chỉ một ô cửa còn sáng đèn.",
     price: null, list: false },
 
-  // 09–26: mô-típ mở rộng
+  // 09–25: mô-típ mở rộng; 26–35: mô-típ mới thay cho biến thể trùng lặp
   { slug: "thuyen-thung", motif: "Thuyền thúng", region: "Hội An", seed: 9109, draw: DRAW.thung,
     desc: "Những chiếc thúng tròn đan nan nằm rải rác trên mặt nước lặng, nhìn từ trên cao.",
     price: "0.0015", list: true },
@@ -90,37 +90,35 @@ const COLLECTION = [
   { slug: "hang-dong", motif: "Hang động", region: "Phong Nha", seed: 2525, draw: DRAW.hang,
     desc: "Miệng hang mở lên trời, một cột sáng rọi xuống nền hang và bóng một cây nhỏ.",
     price: null, list: false },
-  { slug: "trang-non", motif: "Trăng non trên sông", region: "Sông Hương", seed: 2626, draw: DRAW.trangnon,
-    desc: "Trăng lưỡi liềm trên trời mực, vệt phản chiếu mảnh dần trên mặt sông.",
+  { slug: "mat-trong-dong", motif: "Mặt trống đồng", region: "Đông Sơn", seed: 2626, draw: DRAW.trongdong,
+    desc: "Mặt trống đồng nhìn thẳng: ngôi sao nhiều cánh ở tâm, các vành đồng tâm và đàn chim bay quanh vòng ngoài.",
     price: "0.009", list: true },
-
-  // 27–35: biến thể "II" — cùng thuật toán, seed khác
-  { slug: "vinh-da-voi-ii", motif: "Vịnh đá vôi II", region: "Quảng Ninh", seed: 2727, draw: DRAW.vinh,
-    desc: "Biến thể thứ hai của Vịnh đá vôi: các tháp đá đổi chỗ, mặt trời lệch về một phía.",
+  { slug: "canh-co", motif: "Cánh cò", region: "Đồng bằng Bắc Bộ", seed: 2727, draw: DRAW.canhco,
+    desc: "Đàn cò trắng bay chéo lên trời xanh, phía dưới là dải đất tối của cánh đồng.",
     price: "0.0008", list: true },
-  { slug: "ruong-bac-thang-ii", motif: "Ruộng bậc thang II", region: "Hoàng Su Phì", seed: 2828, draw: DRAW.ruong,
-    desc: "Biến thể thứ hai của Ruộng bậc thang: sườn đồi dốc hơn, thửa nước nằm ở tầng khác.",
+  { slug: "gieng-lang", motif: "Giếng làng", region: "Đường Lâm", seed: 2828, draw: DRAW.gieng,
+    desc: "Miệng giếng nhìn từ trên xuống: hai vòng gạch xếp nan quạt bao quanh lòng nước.",
     price: "0.0018", list: true },
-  { slug: "cuu-long-ii", motif: "Cửu Long II", region: "Đồng bằng sông Cửu Long", seed: 2929, draw: DRAW.chau,
-    desc: "Biến thể thứ hai của Cửu Long: bờ biển lùi vào, các nhánh sông tách sớm hơn.",
+  { slug: "song-cua-go", motif: "Song cửa gỗ", region: "Hội An", seed: 2929, draw: DRAW.songcua,
+    desc: "Lưới song cửa gỗ phủ kín khung tranh; qua một ô cửa, ánh sáng bên ngoài lọt vào.",
     price: null, list: false },
-  { slug: "mai-ngoi-ii", motif: "Mái ngói II", region: "Hội An", seed: 3030, draw: DRAW.ngoi,
-    desc: "Biến thể thứ hai của Mái ngói: viên ngói đổi màu nằm ở hàng khác.",
+  { slug: "bac-da-len-chua", motif: "Bậc đá lên chùa", region: "Yên Tử", seed: 3030, draw: DRAW.bacda,
+    desc: "Những bậc đá leo chéo lên nền trời tối, trên đỉnh là mái chùa nhỏ.",
     price: "0.0028", list: true },
-  { slug: "den-long-ii", motif: "Đèn lồng II", region: "Hội An", seed: 3131, draw: DRAW.den,
-    desc: "Biến thể thứ hai của Đèn lồng: dây võng sâu hơn, chiếc đèn được thắp ở vị trí khác.",
+  { slug: "canh-dao", motif: "Cành đào", region: "Nhật Tân", seed: 3131, draw: DRAW.canhdao,
+    desc: "Một cành đào khô uốn chéo khung tranh, hoa điểm xuyết trên các đầu nhánh.",
     price: "0.0055", list: true },
-  { slug: "pho-co-ii", motif: "Phố cổ II", region: "Hà Nội", seed: 3232, draw: DRAW.pho,
-    desc: "Biến thể thứ hai của Phố cổ: dãy nhà cao thấp khác, ô cửa sáng ở tầng khác.",
+  { slug: "cho-noi", motif: "Chợ nổi", region: "Cái Răng", seed: 3232, draw: DRAW.chonoi,
+    desc: "Ghe xuồng xếp thành nhiều hàng trên sông, cây bẹo dựng đứng treo hàng để rao bán.",
     price: "0.0065", list: true },
-  { slug: "doi-cat-ii", motif: "Đồi cát II", region: "Mũi Né", seed: 3333, draw: DRAW.cat,
-    desc: "Biến thể thứ hai của Đồi cát: sống cát dời chỗ theo gió.",
+  { slug: "nha-rong", motif: "Nhà rông", region: "Kon Tum", seed: 3333, draw: DRAW.nharong,
+    desc: "Mái nhà rông hình lưỡi rìu vươn cao gần chạm mép khung, đặt trên hàng cột sàn.",
     price: null, list: false },
-  { slug: "phao-hoa-ii", motif: "Pháo hoa II", region: "Hồ Gươm", seed: 3434, draw: DRAW.phao,
-    desc: "Biến thể thứ hai của Pháo hoa: hai chùm pháo nở ở độ cao khác.",
+  { slug: "banh-chung", motif: "Bánh chưng", region: "Tết Nguyên đán", seed: 3434, draw: DRAW.banhchung,
+    desc: "Chín chiếc bánh chưng buộc lạt xếp thành lưới; một chiếc đã bóc lá để lộ nhân.",
     price: "0.012", list: true },
-  { slug: "thuyen-thung-ii", motif: "Thuyền thúng II", region: "Cửa Đại", seed: 3535, draw: DRAW.thung,
-    desc: "Biến thể thứ hai của Thuyền thúng: các thúng trôi dạt thành một nhóm khác.",
+  { slug: "den-cau-muc", motif: "Đèn câu mực", region: "Lý Sơn", seed: 3535, draw: DRAW.dencau,
+    desc: "Biển đêm, hàng đèn thuyền câu mực sáng trên đường chân trời, bóng đèn đổ dọc xuống mặt nước.",
     price: null, list: false },
 ];
 
@@ -133,7 +131,7 @@ function metadataFor(index) {
   const item = COLLECTION[index];
   const svg = svgFor(index);
   return {
-    name: `Địa hình ${String(index + 1).padStart(2, "0")}: ${item.motif}`,
+    name: item.motif,
     description: item.desc,
     image: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`,
     attributes: [

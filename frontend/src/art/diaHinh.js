@@ -3,7 +3,7 @@
  *   - frontend (tab Mint, ảnh dự phòng): import { drawMotif, MOTIFS } from '../art/diaHinh'
  *   - scripts (seed, xuất gallery): require("../../frontend/src/art/diaHinh.js") (Node ≥ 22 hỗ trợ require ESM)
  *
- * 26 mô-típ phong cảnh và kiến trúc Việt Nam theo lối hình học phẳng.
+ * 35 mô-típ phong cảnh và kiến trúc Việt Nam theo lối hình học phẳng.
  * Mỗi tranh = mô-típ + hạt giống (seed): cùng seed luôn cho cùng tranh.
  * Chỉ dùng JavaScript thuần (không Buffer, không DOM) để chạy được ở cả trình duyệt lẫn Node.
  * Sửa file này là sửa tranh on-chain của các lần mint sau — chạy lại
@@ -429,21 +429,31 @@ function muoi(seed) {
 
 // 15 — Vó bè: chòi nhỏ, hai cần tre cong, lưới vó hạ sát mặt nước
 function vo(seed) {
+  // Mặt phá chiếm hai phần ba khung; chòi nhà sàn bên trái, hai cần tre cong
+  // kéo tấm lưới vó vuông đang chìm sâu dưới nước ở giữa khung.
   const rand = rng(seed);
-  const water = r0(between(rand, 118, 128));
-  const nx = r0(between(rand, 104, 118));
-  const ny = water - 4;
-  const nw = 52;
-  let net = "";
-  for (let k = 0; k <= 4; k++) net += `M${r0(nx + (k * nw) / 4)} ${ny}l${r0((2 - k) * -3)} 10`;
+  const water = r0(between(rand, 62, 72));
+  const nx = r0(between(rand, 92, 104));
+  const nw = r0(between(rand, 56, 66));
+  const ny = water + r0(between(rand, 34, 48));
+  const nh = r0(nw * 0.6);
+  let mesh = "";
+  for (let k = 0; k <= 5; k++) {
+    mesh += `M${r0(nx + (k * nw) / 5)} ${ny}v${nh}`;
+    if (k <= 3) mesh += `M${nx} ${r0(ny + (k * nh) / 3)}h${nw}`;
+  }
+  const apexX = r0(nx + nw / 2);
+  const apexY = r0(between(rand, 34, 44));
   return frame(
     `<rect x="24" y="${water}" width="152" height="${176 - water}" fill="${C.cobalt}"/>` +
-      `<path d="M36 ${water}V${water - 26}h26V${water}" fill="${C.gray}" stroke="${C.ink}" stroke-width="1.3"/>` +
-      `<path d="M30 ${water - 26}L49 ${water - 40}L68 ${water - 26}Z" fill="${C.ink}"/>` +
-      `<path d="M62 ${water - 20}Q${nx} 30 ${nx + nw} ${ny}M62 ${water - 20}Q${nx - 20} 50 ${nx} ${ny}" fill="none" stroke="${C.ink}" stroke-width="2"/>` +
-      `<path d="M${nx} ${ny}L${nx + nw / 2} ${r0(between(rand, 58, 74))}L${nx + nw} ${ny}" fill="none" stroke="${C.ink}" stroke-dasharray="3 3"/>` +
-      `<path d="M${nx} ${ny}h${nw}${net}" stroke="${C.ink}" stroke-width="1.2"/>` +
-      `<path d="M34 ${water + 18}h44M96 ${water + 30}h60" stroke="${C.bone}" stroke-width="2"/>`,
+      `<path d="M36 ${water - 6}v26M48 ${water - 6}v30M60 ${water - 6}v24" stroke="${C.ink}" stroke-width="2"/>` +
+      `<rect x="30" y="${water - 26}" width="36" height="20" fill="${C.gray}" stroke="${C.ink}" stroke-width="1.3"/>` +
+      `<path d="M26 ${water - 26}L48 ${water - 42}L70 ${water - 26}Z" fill="${C.ink}"/>` +
+      `<path d="M66 ${water - 20}Q${apexX - 20} ${apexY - 10} ${apexX} ${apexY}" fill="none" stroke="${C.ink}" stroke-width="2.4"/>` +
+      `<path d="M${apexX} ${apexY}L${nx} ${ny}M${apexX} ${apexY}L${nx + nw} ${ny}" stroke="${C.ink}" stroke-dasharray="3 3"/>` +
+      `<path d="${mesh}" stroke="${C.bone}" stroke-width="1.2"/>` +
+      `<path d="M${nx} ${ny}h${nw}v${nh}h${-nw}z" fill="none" stroke="${C.ink}" stroke-width="1.6"/>` +
+      `<path d="M30 ${water + 52}h40M118 ${water + 14}h46" stroke="${C.bone}" stroke-width="2"/>`,
   );
 }
 
@@ -667,25 +677,296 @@ function hang(seed) {
   );
 }
 
-// 26 — Trăng non trên sông: trăng lưỡi liềm, vệt phản chiếu mảnh
-function trangnon(seed) {
+// 26 — Mặt trống đồng: vòng tròn đồng tâm, ngôi sao nhiều cánh ở tâm, vành hoa văn
+function trongdong(seed) {
   const rand = rng(seed);
-  const horizon = r0(between(rand, 104, 118));
-  const mx = r0(between(rand, 70, 130));
-  const my = r0(between(rand, 54, 70));
-  const mr = r0(between(rand, 16, 22));
-  let d = "";
-  let half = mr * 0.5;
-  for (let y = horizon + 8; y < 176; y += 9) {
-    d += `M${r0(mx - half + between(rand, -2, 2))} ${y}h${r0(half * 2)}`;
-    half *= 0.8;
+  const rays = 12 + 2 * Math.floor(rand() * 3);
+  let star = "";
+  for (let k = 0; k < rays; k++) {
+    const a = (k / rays) * 6.2832;
+    const b = a + Math.PI / rays;
+    star += `${k ? "L" : "M"}${r0(100 + Math.cos(a) * 26)} ${r0(100 + Math.sin(a) * 26)}L${r0(100 + Math.cos(b) * 9)} ${r0(100 + Math.sin(b) * 9)}`;
+  }
+  let ticks = "";
+  const n = 36;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.2832;
+    ticks += `M${r0(100 + Math.cos(a) * 40)} ${r0(100 + Math.sin(a) * 40)}L${r0(100 + Math.cos(a) * 48)} ${r0(100 + Math.sin(a) * 48)}`;
+  }
+  // vành chim bay: các vạch chéo ngắn quanh vòng ngoài
+  let birds = "";
+  const m = 8 + Math.floor(rand() * 4);
+  for (let k = 0; k < m; k++) {
+    const a = (k / m) * 6.2832 + between(rand, 0, 0.2);
+    const x = 100 + Math.cos(a) * 62;
+    const y = 100 + Math.sin(a) * 62;
+    birds += `M${r0(x)} ${r0(y)}l${r0(Math.cos(a + 1.7) * 8)} ${r0(Math.sin(a + 1.7) * 8)}`;
   }
   return frame(
-    `<rect x="24" y="24" width="152" height="${horizon - 24}" fill="${C.ink}"/>` +
-      `<circle cx="${mx}" cy="${my}" r="${mr}" fill="${C.bone}"/>` +
-      `<circle cx="${mx + r0(mr * 0.45)}" cy="${my - r0(mr * 0.2)}" r="${mr}" fill="${C.ink}"/>` +
-      `<rect x="24" y="${horizon}" width="152" height="${176 - horizon}" fill="${C.cobalt}"/>` +
-      `<path d="${d}" stroke="${C.bone}" stroke-width="2"/>`,
+    `<rect x="24" y="24" width="152" height="152" fill="${C.ink}"/>` +
+      `<circle cx="100" cy="100" r="74" fill="${C.gray}"/>` +
+      `<g fill="none" stroke="${C.ink}" stroke-width="1.4"><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="54"/><circle cx="100" cy="100" r="34"/></g>` +
+      `<path d="${ticks}" stroke="${C.ink}" stroke-width="1.6"/>` +
+      `<path d="${birds}" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="${star}Z" fill="${C.cobalt}"/>`,
+  );
+}
+
+// 27 — Cánh cò: đàn cò trắng bay chéo trên nền trời cobalt
+function canhco(seed) {
+  const rand = rng(seed);
+  let birds = "";
+  const n = 5 + Math.floor(rand() * 4);
+  for (let i = 0; i < n; i++) {
+    const t = (i + between(rand, 0.1, 0.9)) / n;
+    const x = r0(36 + t * 128 + between(rand, -8, 8));
+    const y = r0(150 - t * 100 + between(rand, -14, 14));
+    const s = between(rand, 0.7, 1.3);
+    const w = r0(16 * s);
+    const h = r0(6 * s);
+    // cánh hình chữ M thon: hai đường cong nối tại thân
+    birds += `M${x - w} ${y - h}Q${x - r0(w / 2)} ${y - h * 2} ${x} ${y}Q${x + r0(w / 2)} ${y - h * 2} ${x + w} ${y - h}Q${x + r0(w / 2)} ${y - r0(h / 2)} ${x} ${y + 2}Q${x - r0(w / 2)} ${y - r0(h / 2)} ${x - w} ${y - h}Z`;
+  }
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.cobalt}"/>` +
+      `<path d="M24 160Q100 150 176 162V176H24Z" fill="${C.ink}"/>` +
+      `<path d="${birds}" fill="${C.bone}" stroke="${C.ink}" stroke-width=".8"/>`,
+  );
+}
+
+// 28 — Giếng làng: giếng tròn nhìn từ trên xuống, vòng gạch toả, lòng giếng cobalt
+function gieng(seed) {
+  const rand = rng(seed);
+  const cx = r0(between(rand, 92, 108));
+  const cy = r0(between(rand, 92, 108));
+  let bricks = "";
+  for (const [r1, r2, n] of [[34, 50, 18], [50, 66, 24]]) {
+    const off = between(rand, 0, 1);
+    for (let k = 0; k < n; k++) {
+      const a = ((k + off) / n) * 6.2832;
+      bricks += `M${r0(cx + Math.cos(a) * r1)} ${r0(cy + Math.sin(a) * r1)}L${r0(cx + Math.cos(a) * r2)} ${r0(cy + Math.sin(a) * r2)}`;
+    }
+  }
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.gray}" fill-opacity=".5"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="66" fill="${C.bone}" stroke="${C.ink}" stroke-width="1.5"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="50" fill="none" stroke="${C.ink}" stroke-width="1.2"/>` +
+      `<path d="${bricks}" stroke="${C.ink}" stroke-width="1.2"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="34" fill="${C.ink}"/>` +
+      `<circle cx="${cx + r0(between(rand, -6, 6))}" cy="${cy + r0(between(rand, -6, 6))}" r="20" fill="${C.cobalt}"/>`,
+  );
+}
+
+// 29 — Song cửa gỗ: lưới song cửa dày phủ kín khung, một ô hé ánh sáng
+function songcua(seed) {
+  const rand = rng(seed);
+  const n = 6 + Math.floor(rand() * 3);
+  const step = 152 / n;
+  let grid = "";
+  for (let k = 1; k < n; k++) {
+    const p = r0(24 + k * step);
+    grid += `M${p} 24V176M24 ${p}H176`;
+  }
+  // hoạ tiết chữ thập nhỏ ở giao điểm
+  let knots = "";
+  for (let i = 1; i < n; i++) {
+    for (let j = 1; j < n; j++) {
+      if ((i + j) % 2) continue;
+      const x = r0(24 + i * step);
+      const y = r0(24 + j * step);
+      knots += `M${x - 4} ${y - 4}h8v8h-8z`;
+    }
+  }
+  const li = Math.floor(rand() * n);
+  const lj = Math.floor(rand() * n);
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.ink}"/>` +
+      `<rect x="${r0(24 + li * step) + 3}" y="${r0(24 + lj * step) + 3}" width="${r0(step) - 6}" height="${r0(step) - 6}" fill="${C.cobalt}"/>` +
+      `<path d="${grid}" stroke="${C.gray}" stroke-width="5"/>` +
+      `<path d="${knots}" fill="${C.gray}" stroke="${C.ink}"/>`,
+  );
+}
+
+// 30 — Bậc đá lên chùa: bậc thang zíc zắc leo chéo lên nền trời mực, mái chùa trên đỉnh
+function bacda(seed) {
+  const rand = rng(seed);
+  const steps = 9 + Math.floor(rand() * 3);
+  const sw = 120 / steps;
+  const sh = 110 / steps;
+  let d = `M24 176`;
+  for (let k = 0; k < steps; k++) d += `V${r0(176 - (k + 1) * sh)}h${r0(sw)}`;
+  d += "V176Z";
+  const tx = r0(24 + steps * sw);
+  const ty = r0(176 - steps * sh);
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.ink}"/>` +
+      `<circle cx="${r0(between(rand, 44, 70))}" cy="${r0(between(rand, 44, 60))}" r="9" fill="${C.cobalt}"/>` +
+      `<path d="${d}" fill="${C.gray}" stroke="${C.ink}" stroke-width="1.2"/>` +
+      `<path d="M${tx - 18} ${ty}Q${tx - 4} ${ty - 6} ${tx} ${ty - 16}Q${tx + 4} ${ty - 6} ${tx + 18} ${ty}Z" fill="${C.bone}"/>` +
+      `<path d="M${tx - 10} ${ty}v10h20v-10" fill="${C.bone}"/>`,
+  );
+}
+
+// 31 — Cành đào: cành khô uốn chéo, hoa điểm xuyết, nền xám
+function canhdao(seed) {
+  const rand = rng(seed);
+  // nhánh gom theo cấp (mỗi cấp một path, nét mỏng dần); hoa vẽ bằng nét dài 0 đầu tròn cho gọn
+  const wood = ["", "", "", "", ""];
+  const flowers = [];
+  const grow = (x, y, ang, len, depth) => {
+    const x2 = x + Math.cos(ang) * len;
+    const y2 = y + Math.sin(ang) * len;
+    const mx = (x + x2) / 2 + between(rand, -6, 6);
+    const my = (y + y2) / 2 + between(rand, -6, 6);
+    wood[depth] += `M${r0(x)} ${r0(y)}Q${r0(mx)} ${r0(my)} ${r0(x2)} ${r0(y2)}`;
+    if (depth === 0) {
+      flowers.push([x2, y2]);
+      return;
+    }
+    flowers.push([mx, my]);
+    if (rand() < 0.5) flowers.push([(x + mx) / 2, (y + my) / 2]);
+    grow(x2, y2, ang + between(rand, -0.6, -0.15), len * 0.72, depth - 1);
+    grow(x2, y2, ang + between(rand, 0.15, 0.6), len * 0.68, depth - 1);
+  };
+  grow(24, between(rand, 156, 172), between(rand, -0.8, -0.55), 58, 4);
+  let bone = "";
+  let blue = "";
+  flowers.forEach(([x, y], i) => {
+    const dot = `M${r0(x)} ${r0(y)}h0`;
+    if (i % 5 === 0) blue += dot;
+    else bone += dot;
+  });
+  let branches = "";
+  wood.forEach((d, depth) => {
+    if (d) branches += `<path d="${d}" stroke-width="${(1 + depth * 1.5).toFixed(1)}"/>`;
+  });
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.gray}"/>` +
+      `<g fill="none" stroke="${C.ink}" stroke-linecap="round">${branches}</g>` +
+      `<g stroke-linecap="round"><path d="${bone}" stroke="${C.bone}" stroke-width="8"/><path d="${blue}" stroke="${C.cobalt}" stroke-width="11"/></g>`,
+  );
+}
+
+// 32 — Chợ nổi: ghe xếp tầng trên sông cobalt, cây bẹo dựng đứng treo hàng
+function chonoi(seed) {
+  const rand = rng(seed);
+  let hulls = "";
+  let poles = "";
+  let goods = "";
+  for (let row = 0; row < 4; row++) {
+    const y = 68 + row * 30;
+    let x = 24 - r0(between(rand, 0, 20));
+    while (x < 176) {
+      const w = r0(between(rand, 40, 64));
+      hulls += `M${x} ${y}h${w}l-8 10h${-(w - 16)}z`;
+      if (rand() < 0.7) {
+        const px = x + r0(w / 2);
+        const top = y - r0(between(rand, 26, 40));
+        poles += `M${px} ${y}V${top}`;
+        goods += `<circle cx="${px}" cy="${top + 4}" r="4" fill="${rand() < 0.25 ? C.cobalt : C.bone}" stroke="${C.ink}"/>`;
+      }
+      x += w + r0(between(rand, 6, 16));
+    }
+  }
+  return frame(
+    `<rect x="24" y="56" width="152" height="120" fill="${C.cobalt}"/>` +
+      `<path d="${poles}" stroke="${C.ink}" stroke-width="1.4"/>` +
+      `<path d="${hulls}" fill="${C.ink}"/>${goods}`,
+  );
+}
+
+// 33 — Nhà rông: mái lưỡi rìu cao vút chiếm trọn khung, nhà sàn trên cột
+function nharong(seed) {
+  const rand = rng(seed);
+  const cx = r0(between(rand, 94, 106));
+  const top = r0(between(rand, 28, 36));
+  const eave = r0(between(rand, 118, 126));
+  const half = r0(between(rand, 34, 42));
+  let thatch = "";
+  for (let y = top + 16; y < eave; y += 9) {
+    const t = (y - top) / (eave - top);
+    thatch += `M${r0(cx - half * t * 1.15)} ${y}H${r0(cx + half * t * 1.15)}`;
+  }
+  return frame(
+    `<path d="M24 150H176V176H24Z" fill="${C.gray}"/>` +
+      `<path d="M${cx - 30} ${eave}V150M${cx - 10} ${eave}V150M${cx + 10} ${eave}V150M${cx + 30} ${eave}V150" stroke="${C.ink}" stroke-width="3"/>` +
+      `<rect x="${cx - 36}" y="${eave}" width="72" height="12" fill="${C.ink}"/>` +
+      `<path d="M${cx} ${top}Q${cx - half * 0.5} ${r0((top + eave) / 2)} ${cx - half - 6} ${eave}H${cx + half + 6}Q${cx + half * 0.5} ${r0((top + eave) / 2)} ${cx} ${top}Z" fill="${C.ink}"/>` +
+      `<path d="${thatch}" stroke="${C.gray}" stroke-width="1.2"/>` +
+      `<path d="M${cx - 6} ${top - 2}l6 -6l6 6" fill="none" stroke="${C.cobalt}" stroke-width="3"/>`,
+  );
+}
+
+// 34 — Bánh chưng: bánh vuông buộc lạt, xếp lưới nhìn từ trên xuống, một chiếc bóc lá
+function banhchung(seed) {
+  const rand = rng(seed);
+  const n = 3;
+  const cell = 152 / n;
+  const pad = 7;
+  const opened = Math.floor(rand() * n * n);
+  let cakes = "";
+  let ties = "";
+  let inside = "";
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const x = r0(24 + i * cell + pad + between(rand, -2, 2));
+      const y = r0(24 + j * cell + pad + between(rand, -2, 2));
+      const s = r0(cell - 2 * pad);
+      if (i * n + j === opened) {
+        inside += `<rect x="${x}" y="${y}" width="${s}" height="${s}" fill="${C.bone}" stroke="${C.ink}" stroke-width="1.3"/><rect x="${x + 12}" y="${y + 12}" width="${s - 24}" height="${s - 24}" fill="${C.cobalt}"/>`;
+        continue;
+      }
+      cakes += `M${x} ${y}h${s}v${s}h${-s}z`;
+      const a = r0(s / 3);
+      ties += `M${x + a} ${y}v${s}M${x + 2 * a} ${y}v${s}M${x} ${y + a}h${s}M${x} ${y + 2 * a}h${s}`;
+    }
+  }
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.ink}"/>` +
+      `<path d="${cakes}" fill="${C.gray}" stroke="${C.ink}" stroke-width="1.3"/>` +
+      `<path d="${ties}" stroke="${C.bone}" stroke-width="1.6"/>${inside}`,
+  );
+}
+
+// 35 — Đèn câu mực: biển đêm, hàng đèn sáng trên đường chân trời, bóng đèn dọc xuống mặt nước
+function dencau(seed) {
+  // Cận cảnh: hai, ba thuyền câu xám nằm thấp, mỗi thuyền một giàn đèn lớn sáng rực,
+  // vệt sáng đổ thẳng xuống mặt biển đêm; xa xa vài đốm đèn trên đường chân trời.
+  const rand = rng(seed);
+  const horizon = r0(between(rand, 66, 78));
+  const sea = r0(between(rand, 132, 140));
+  let far = "";
+  for (let i = 0; i < 6; i++) far += `M${r0(between(rand, 30, 170))} ${horizon - 2}h0`;
+  let hulls = "";
+  let rigs = "";
+  let lamps = "";
+  let glow = "";
+  let litLamp = "";
+  const boats = 2 + Math.floor(rand() * 2);
+  const accentBoat = Math.floor(rand() * boats);
+  for (let b = 0; b < boats; b++) {
+    const w = r0(between(rand, 52, 64));
+    const x = r0(24 + ((b + 0.5) * 152) / boats - w / 2 + between(rand, -6, 6));
+    const rig = sea - r0(between(rand, 34, 48));
+    hulls += `M${x} ${sea}h${w}l-8 12h${-(w - 16)}z`;
+    rigs += `M${x + 8} ${sea}V${rig}H${x + w - 8}V${sea}`;
+    const n = 5;
+    for (let k = 0; k < n; k++) {
+      const lx = r0(x + 8 + ((k + 0.5) * (w - 16)) / n);
+      const dot = `M${lx} ${rig + 7}h0`;
+      if (b === accentBoat && k === 2) litLamp += dot;
+      else lamps += dot;
+      glow += `M${lx} ${sea + 16}v${r0(between(rand, 8, 22))}`;
+    }
+  }
+  return frame(
+    `<rect x="24" y="24" width="152" height="152" fill="${C.ink}"/>` +
+      `<path d="M24 ${horizon}H176" stroke="${C.gray}" stroke-width=".8"/>` +
+      `<path d="${far}" stroke="${C.bone}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="${glow}" stroke="${C.bone}" stroke-width="2" stroke-dasharray="2 3"/>` +
+      `<path d="${rigs}" fill="none" stroke="${C.gray}" stroke-width="1.6"/>` +
+      `<path d="${hulls}" fill="${C.gray}"/>` +
+      `<g stroke-linecap="round"><path d="${lamps}" stroke="${C.bone}" stroke-width="9"/><path d="${litLamp}" stroke="${C.cobalt}" stroke-width="11"/></g>`,
   );
 }
 
@@ -716,13 +997,23 @@ export const MOTIFS = [
   { id: "dieu", name: "Cánh diều", region: "Đồng quê Bắc Bộ" },
   { id: "binhminh", name: "Bình minh biển", region: "Nha Trang" },
   { id: "hang", name: "Hang động", region: "Phong Nha" },
-  { id: "trangnon", name: "Trăng non trên sông", region: "Sông Hương" },
+  { id: "trongdong", name: "Mặt trống đồng", region: "Đông Sơn" },
+  { id: "canhco", name: "Cánh cò", region: "Đồng bằng Bắc Bộ" },
+  { id: "gieng", name: "Giếng làng", region: "Đường Lâm" },
+  { id: "songcua", name: "Song cửa gỗ", region: "Hội An" },
+  { id: "bacda", name: "Bậc đá lên chùa", region: "Yên Tử" },
+  { id: "canhdao", name: "Cành đào", region: "Nhật Tân" },
+  { id: "chonoi", name: "Chợ nổi", region: "Cái Răng" },
+  { id: "nharong", name: "Nhà rông", region: "Kon Tum" },
+  { id: "banhchung", name: "Bánh chưng", region: "Tết Nguyên đán" },
+  { id: "dencau", name: "Đèn câu mực", region: "Lý Sơn" },
 ];
 
 /** Hàm vẽ theo id mô-típ. */
 export const DRAW = {
   vinh, ruong, chau, ngoi, den, trang, non, pho,
-  thung, cau, cotco, motcot, sen, muoi, vo, mua, tram, che, cat, duongtau, thocam, phao, dieu, binhminh, hang, trangnon,
+  thung, cau, cotco, motcot, sen, muoi, vo, mua, tram, che, cat, duongtau, thocam, phao, dieu, binhminh, hang,
+  trongdong, canhco, gieng, songcua, bacda, canhdao, chonoi, nharong, banhchung, dencau,
 };
 
 /** Vẽ một tranh: trả về chuỗi SVG (≈ 0.6–1.3 KB). Seed được chuẩn hoá về số nguyên không âm. */

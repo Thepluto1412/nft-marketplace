@@ -4,7 +4,8 @@
 export type MotifId =
   | 'vinh' | 'ruong' | 'chau' | 'ngoi' | 'den' | 'trang' | 'non' | 'pho'
   | 'thung' | 'cau' | 'cotco' | 'motcot' | 'sen' | 'muoi' | 'vo' | 'mua' | 'tram'
-  | 'che' | 'cat' | 'duongtau' | 'thocam' | 'phao' | 'dieu' | 'binhminh' | 'hang' | 'trangnon'
+  | 'che' | 'cat' | 'duongtau' | 'thocam' | 'phao' | 'dieu' | 'binhminh' | 'hang'
+  | 'trongdong' | 'canhco' | 'gieng' | 'songcua' | 'bacda' | 'canhdao' | 'chonoi' | 'nharong' | 'banhchung' | 'dencau'
 
 export interface MotifInfo {
   id: MotifId
