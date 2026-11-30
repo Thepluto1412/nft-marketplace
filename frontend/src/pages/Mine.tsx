@@ -69,7 +69,7 @@ export default function Mine() {
 
   useEffect(() => {
     if (address) load()
-    document.title = "Danh mục của tôi — Atelier d'Art"
+    document.title = 'Danh mục — Atelier'
   }, [address, load])
 
   // ==========================================
@@ -266,7 +266,7 @@ export default function Mine() {
     return (
       <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
         <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-4">
-          <h2 className="font-serif text-2xl text-[var(--text)]">Danh mục đầu tư cá nhân</h2>
+          <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Danh mục đầu tư cá nhân</h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Vui lòng kết nối ví MetaMask ở góc phải phía trên để xem các tác phẩm bạn sở hữu hoặc đúc NFT mới.
           </p>
@@ -282,7 +282,7 @@ export default function Mine() {
     return (
       <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
         <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-4">
-          <p className="font-serif text-2xl text-[var(--warn)]">Mạng không tương thích</p>
+          <p className="font-sans font-semibold text-2xl text-[var(--warn)]">Mạng không tương thích</p>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Vui lòng chuyển mạng ví sang {ACTIVE_NETWORK.name} để tương tác với bộ sưu tập của bạn.
           </p>
@@ -305,7 +305,7 @@ export default function Mine() {
       {/* Tiêu đề trang & Thanh chỉ số tóm tắt danh mục */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--line)] pb-5">
         <div>
-          <h1 className="font-serif text-2xl text-[var(--text)]">Danh mục đầu tư & xưởng sáng tác</h1>
+          <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">Danh mục đầu tư & xưởng sáng tác</h1>
           <p className="text-xs text-[var(--muted)] font-mono mt-1">
             Ví cá nhân: {address}
           </p>
@@ -420,7 +420,7 @@ export default function Mine() {
               </div>
             ) : myTokens.length === 0 ? (
               <div className="py-16 text-center space-y-3">
-                <p className="text-base font-serif text-[var(--muted)]">Bạn chưa sở hữu tác phẩm nào</p>
+                <p className="text-base font-sans font-semibold text-[var(--muted)]">Bạn chưa sở hữu tác phẩm nào</p>
                 <p className="text-xs text-[var(--muted)]">
                   Bạn có thể đúc tác phẩm đầu tiên bằng công cụ bên dưới hoặc mua từ phòng tranh.
                 </p>
@@ -558,7 +558,7 @@ export default function Mine() {
       {activeTab === 'mint' && (
         <div className="max-w-2xl mx-auto bg-[var(--panel)] border border-[var(--line)] rounded p-6 space-y-6">
           <div className="border-b border-[var(--line)] pb-3">
-            <h2 className="font-serif text-xl text-[var(--text)]">Đúc tác phẩm hình học mới</h2>
+            <h2 className="font-sans font-semibold text-xl text-[var(--text)]">Đúc tác phẩm hình học mới</h2>
             <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
               Tác phẩm được tạo thành mã vector SVG tối ưu (&lt;1.5KB) nhúng trực tiếp vào Base64 data URI, không phụ thuộc máy chủ IPFS ngoài và tiết kiệm gas.
             </p>
@@ -675,7 +675,7 @@ export default function Mine() {
       {activeTab === 'proceeds' && (
         <div className="max-w-xl mx-auto bg-[var(--panel)] border border-[var(--line)] rounded p-6 space-y-5">
           <div className="border-b border-[var(--line)] pb-3">
-            <h2 className="font-serif text-xl text-[var(--text)]">Doanh thu bán tranh</h2>
+            <h2 className="font-sans font-semibold text-xl text-[var(--text)]">Doanh thu bán tranh</h2>
             <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
               Hợp đồng Marketplace áp dụng cơ chế <strong>Pull-Payment</strong> nhằm bảo đảm an toàn, loại bỏ triệt để rủi ro tấn công từ chối dịch vụ (DoS) hoặc Reentrancy. Tiền bán tranh sẽ được lưu vào số dư của bạn trên hợp đồng để bạn chủ động rút về ví.
             </p>
@@ -726,7 +726,7 @@ export default function Mine() {
               </div>
 
               <div>
-                <h3 className="font-serif text-xl text-[var(--text)]">Đăng bán tác phẩm</h3>
+                <h3 className="font-sans font-semibold text-xl text-[var(--text)]">Đăng bán tác phẩm</h3>
                 <p className="text-xs text-[var(--muted)] mt-1">
                   {listingToken.meta?.name || `Tác phẩm #${listingToken.tokenId}`}
                 </p>
@@ -861,7 +861,7 @@ export default function Mine() {
       {cancellingToken && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
           <div className="p-6 max-w-sm w-full bg-[var(--panel)] border border-[var(--line)] rounded shadow-2xl space-y-4">
-            <h3 className="font-serif text-lg text-[var(--text)]">Xác nhận hủy niêm yết</h3>
+            <h3 className="font-sans font-semibold text-lg text-[var(--text)]">Xác nhận hủy niêm yết</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Bạn có chắc chắn muốn hủy bán tác phẩm <strong>{cancellingToken.lot}</strong>? Tác phẩm sẽ được rút khỏi bảng giao dịch công khai.
             </p>

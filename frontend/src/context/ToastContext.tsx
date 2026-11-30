@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { ExternalLink, X, CheckCircle2, AlertCircle, Loader2, Info } from 'lucide-react'
 import { ACTIVE_NETWORK, txLink } from '../chain/networks'
 
@@ -60,7 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (id: string, type: ToastType) => {
       clearTimer(id)
       if (type === 'success' || type === 'error' || type === 'neutral') {
-        const delay = type === 'neutral' ? 6000 : 8000
+        const delay = type === 'neutral' ? 4500 : 5000
         const timer = setTimeout(() => {
           removeToast(id)
         }, delay)
@@ -96,6 +96,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [scheduleAutoRemove],
   )
 
+  useEffect(() => {
+    if (!celebrationLot) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCelebrationLot(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [celebrationLot])
+
   return (
     <ToastContext.Provider
       value={{ toasts, showToast, updateToast, removeToast, celebrationLot, setCelebrationLot }}
@@ -105,7 +114,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {/* Toast Container Toàn Cục */}
       <div
         aria-live="polite"
-        className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
+        className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
       >
         {toasts.map((toast) => {
           const explorerHref = toast.hash ? txLink(toast.hash) : null
@@ -113,30 +122,31 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={toast.id}
-              className="pointer-events-auto p-3.5 border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] rounded shadow-xl flex flex-col gap-1.5 transition-all"
+              className="pointer-events-auto p-3.5 border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] rounded-[10px] float-shadow flex flex-col gap-1.5 anim-dialog-pop"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
                   {toast.type === 'signing' && (
-                    <Loader2 size={15} className="animate-spin text-[var(--accent)]" />
+                    <Loader2 size={15} className="animate-spin text-[var(--accent)]" aria-hidden="true" />
                   )}
                   {toast.type === 'pending' && (
-                    <Loader2 size={15} className="animate-spin text-[var(--muted)]" />
+                    <Loader2 size={15} className="animate-spin text-[var(--muted)]" aria-hidden="true" />
                   )}
                   {toast.type === 'success' && (
-                    <CheckCircle2 size={15} className="text-[var(--up)]" />
+                    <CheckCircle2 size={15} className="text-[var(--up)]" aria-hidden="true" />
                   )}
                   {toast.type === 'error' && (
-                    <AlertCircle size={15} className="text-[var(--down)]" />
+                    <AlertCircle size={15} className="text-[var(--down)]" aria-hidden="true" />
                   )}
                   {toast.type === 'neutral' && (
-                    <Info size={15} className="text-[var(--muted)]" />
+                    <Info size={15} className="text-[var(--muted)]" aria-hidden="true" />
                   )}
                   <span className="font-medium text-xs text-[var(--text)]">{toast.title}</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => removeToast(toast.id)}
-                  className="text-[var(--muted)] hover:text-[var(--text)] p-0.5 -mr-0.5"
+                  className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1 cursor-pointer rounded"
                   aria-label="Đóng thông báo"
                 >
                   <X size={14} />
@@ -144,13 +154,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </div>
 
               {toast.message && (
-                <p className="text-xs text-[var(--muted)] leading-relaxed pl-5 font-sans">
+                <p className="text-xs text-[var(--muted)] leading-relaxed pl-6 font-sans">
                   {toast.message}
                 </p>
               )}
 
               {toast.hash && (
-                <div className="pl-5 pt-0.5">
+                <div className="pl-6 pt-0.5">
                   {explorerHref ? (
                     <a
                       href={explorerHref}
@@ -158,7 +168,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)] hover:underline"
                     >
-                      Xem trên Etherscan ({shortTxHash(toast.hash)}) <ExternalLink size={10} />
+                      <span>Xem trên Explorer ({shortTxHash(toast.hash)})</span>
+                      <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   ) : (
                     <span
@@ -175,30 +186,41 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         })}
       </div>
 
-      {/* Modal Chúc Mừng Mua Thành Công */}
+      {/* Modal Xác Nhận Mua Thành Công */}
       {celebrationLot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="p-6 max-w-md w-full bg-[var(--panel)] text-center space-y-4 border border-[var(--line)] rounded-lg shadow-2xl">
-            <div className="w-12 h-12 mx-auto rounded-full bg-[rgba(82,214,160,0.15)] text-[var(--up)] flex items-center justify-center">
-              <CheckCircle2 size={24} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="celebration-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay)]"
+          onClick={() => setCelebrationLot(null)}
+        >
+          <div
+            className="p-6 max-w-md w-full bg-[var(--panel)] text-center space-y-4 border border-[var(--line)] rounded-[10px] float-shadow anim-dialog-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-full bg-[var(--up-soft)] text-[var(--up)] flex items-center justify-center">
+              <CheckCircle2 size={24} aria-hidden="true" />
             </div>
 
             <div className="space-y-1.5">
-              <span className="badge badge-success">Đã xác nhận on-chain</span>
-              <h3 className="font-sans font-semibold text-xl text-[var(--text)] pt-1">
-                Bạn đã sở hữu {celebrationLot}
+              <span className="badge badge-up">Đã xác nhận on-chain</span>
+              <h3 id="celebration-title" className="font-sans font-semibold text-xl text-[var(--text)] pt-1">
+                Đã mua {celebrationLot}
               </h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Tác phẩm đã được chuyển thành công vào ví của bạn. Quyền sở hữu được cập nhật vĩnh viễn trên sổ cái {ACTIVE_NETWORK.name}.
+                Tác phẩm đã được chuyển vào ví của bạn trên sổ cái {ACTIVE_NETWORK.name}.
               </p>
             </div>
 
-            <div className="pt-2 flex flex-col gap-2">
+            <div className="pt-2">
               <button
+                type="button"
+                autoFocus
                 onClick={() => setCelebrationLot(null)}
                 className="btn-primary w-full text-xs py-2.5"
               >
-                Tiếp tục xem thị trường
+                Tiếp tục giao dịch
               </button>
             </div>
           </div>

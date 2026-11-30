@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="UTF-8"><title>wallet test</title></head><body><div id="root"></div>
+<!doctype html><html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>wallet test</title></head><body><div id="root"></div>
 <script>
 // Local-only test shim: routes wallet calls to the Hardhat node's unlocked dev accounts.
 const rpc = async (method, params=[]) => { const r = await fetch('http://127.0.0.1:8545',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:Date.now(),method,params})}).then(r=>r.json()); if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; e.data = r.error.data; throw e;} return r.result; };

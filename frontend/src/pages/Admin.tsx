@@ -62,7 +62,7 @@ export default function Admin() {
   }, [])
 
   useEffect(() => {
-    document.title = "Quản trị sàn — Atelier d'Art"
+    document.title = 'Quản trị sàn — Atelier'
     if (isOwner) {
       void loadAdminData()
     }
@@ -159,7 +159,7 @@ export default function Admin() {
       <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
         <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-8 space-y-3">
           <ShieldAlert size={36} className="mx-auto text-[var(--warn)]" />
-          <h2 className="font-serif text-2xl text-[var(--text)]">Khu vực giới hạn quyền hạn</h2>
+          <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Khu vực giới hạn quyền hạn</h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Trang này chỉ dành riêng cho ví chủ sở hữu hợp đồng (Contract Owner:{' '}
             {owner ? shortAddr(owner) : configError ? 'Không đọc được' : 'Đang tải...'}).
@@ -181,7 +181,7 @@ export default function Admin() {
     <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
-          <h1 className="font-serif text-2xl text-[var(--text)]">Bảng điều khiển quản trị sàn</h1>
+          <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">Bảng điều khiển quản trị sàn</h1>
           <p className="text-xs text-[var(--muted)] font-mono mt-1">
             Chủ sở hữu hợp đồng (Owner): {address}
           </p>
@@ -344,7 +344,7 @@ export default function Admin() {
           NHẬT KÝ SỰ KIỆN QUẢN TRỊ ON-CHAIN
           ========================================================= */}
       <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-5 space-y-4">
-        <h2 className="font-serif text-lg text-[var(--text)]">Nhật ký sự kiện quản trị on-chain</h2>
+        <h2 className="font-sans font-semibold text-lg text-[var(--text)]">Nhật ký sự kiện quản trị on-chain</h2>
         {adminEvents.length === 0 ? (
           <p className="text-xs text-[var(--muted)] py-4 text-center">
             Chưa có sự kiện quản trị nào được ghi nhận trong các khối đã đồng bộ.

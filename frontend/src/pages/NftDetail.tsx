@@ -1,20 +1,16 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, ShoppingCart, RefreshCw, X, AlertCircle, TrendingUp, History, FileText } from 'lucide-react'
+import { ArrowLeft, ExternalLink, RefreshCw, AlertCircle, TrendingUp, History, FileText } from 'lucide-react'
 import { formatEther } from 'ethers'
-import { useWallet } from '../context/WalletContext'
-import { useToast } from '../context/ToastContext'
-import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { dataSource, type ActivityEvent, type NftItem } from '../data'
-import { getMarketAddress, getMyNftAddress, getWriteMarketContract } from '../chain/contracts'
+import { getMarketAddress, getMyNftAddress } from '../chain/contracts'
 import { decodeErrorText } from '../chain/errors'
 import { ACTIVE_NETWORK, addrLink, txLink } from '../chain/networks'
-import { getReadProvider } from '../chain/provider'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
 import GenerativeArt from '../components/GenerativeArt'
-import TxStatusBanner from '../components/TxStatusBanner'
+import ActionPanel from '../components/ActionPanel'
 
 type DetailTab = 'history' | 'activity' | 'contract'
 
@@ -40,10 +36,7 @@ export default function NftDetail() {
   const { id } = useParams<{ id: string }>()
   const tokenId = Number(id)
 
-  const { signer, address, balanceWei, isWrongNetwork, connect, switchNetwork } = useWallet()
-  const { setCelebrationLot } = useToast()
-  const { run: runBuyTx, state: buyTxState, isBusy: isBuying, reset: resetBuyTx } = useTx()
-  const { feeBps, feePercent, paused } = useMarketplaceConfig()
+  const { feeBps, feePercent } = useMarketplaceConfig()
 
   const [token, setToken] = useState<NftItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,11 +47,6 @@ export default function NftDetail() {
   const [provenance, setProvenance] = useState<ActivityEvent[]>([])
   const [priceHistory, setPriceHistory] = useState<PriceHistoryPoint[]>([])
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
-
-  // Modal mua tác phẩm
-  const [buyModalOpen, setBuyModalOpen] = useState(false)
-  const [estimatedGasEth, setEstimatedGasEth] = useState<string>('—')
-  const [estimatingGas, setEstimatingGas] = useState(false)
 
   const lotText = isNaN(tokenId) ? '' : formatLot(tokenId)
 
@@ -85,7 +73,7 @@ export default function NftDetail() {
         setToken(null)
       } else {
         setToken(item)
-        document.title = `${item.meta?.name || lotText} — Atelier d'Art`
+        document.title = `${item.meta?.name || lotText} — Atelier`
       }
 
       setProvenance(history)
@@ -111,74 +99,13 @@ export default function NftDetail() {
     load()
   }, [load])
 
-  // Chuẩn bị modal mua: ước tính gas thực tế (không có giá trị giả mặc định)
-  const openBuyModal = async () => {
-    if (!token?.listing || !signer || isWrongNetwork || paused) return
-    resetBuyTx()
-    setBuyModalOpen(true)
-    setEstimatingGas(true)
-    setEstimatedGasEth('—')
-    try {
-      const mkt = getWriteMarketContract(signer)
-      const provider = getReadProvider()
-      const [gasEst, feeData] = await Promise.all([
-        mkt.buyItem.estimateGas(getMyNftAddress(), tokenId, {
-          value: token.listing.priceWei,
-        }),
-        provider.getFeeData(),
-      ])
-      if (feeData.gasPrice) {
-        setEstimatedGasEth(`~${formatEth(gasEst * feeData.gasPrice, 6)} ETH`)
-      }
-    } catch {
-      setEstimatedGasEth('—')
-    } finally {
-      setEstimatingGas(false)
-    }
-  }
-
-  const handleConfirmBuy = async () => {
-    if (!signer || !token?.listing || isWrongNetwork || paused) return
-    if (balanceWei !== null && balanceWei < token.listing.priceWei) return
-
-    const mkt = getWriteMarketContract(signer)
-    await runBuyTx(
-      {
-        contract: mkt,
-        method: 'buyItem',
-        args: [getMyNftAddress(), BigInt(tokenId)],
-        overrides: { value: token.listing.priceWei },
-      },
-      {
-        signingTitle: `Đang chuẩn bị mua ${lotText}`,
-        pendingTitle: `Giao dịch mua ${lotText} đang xử lý`,
-        successTitle: `Mua ${lotText} thành công!`,
-        successMessage: 'Quyền sở hữu đã được chuyển vào ví của bạn.',
-        invalidateTokenId: tokenId,
-        onConfirmed: () => {
-          setBuyModalOpen(false)
-          setCelebrationLot(lotText)
-          void load()
-        },
-      },
-    )
-  }
-
   // Phân chia phí sàn bằng BigInt
   const feeSplit =
     token?.listing && feeBps !== null
       ? splitFee(token.listing.priceWei, feeBps)
       : null
 
-  const isOwner = Boolean(address && token?.owner && address.toLowerCase() === token.owner.toLowerCase())
-  const isSeller = Boolean(address && token?.listing?.seller && address.toLowerCase() === token.listing.seller.toLowerCase())
   const isListingActive = token?.listing?.status === 'active'
-  const hasInsufficientBalance = Boolean(
-    balanceWei !== null && token?.listing && balanceWei < token.listing.priceWei,
-  )
-  const canBuy = Boolean(
-    isListingActive && !isOwner && !isSeller && !paused && !isWrongNetwork && !hasInsufficientBalance,
-  )
 
   if (loading) {
     return (
@@ -193,7 +120,7 @@ export default function NftDetail() {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
         <span className="badge badge-down">Mã không tồn tại</span>
-        <h2 className="font-serif text-2xl text-[var(--text)]">Tác phẩm không tồn tại</h2>
+        <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Tác phẩm không tồn tại</h2>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
           Token ID #{tokenId} chưa từng được đúc trên hợp đồng MyNFT hoặc đã bị thu hồi.
         </p>
@@ -210,7 +137,7 @@ export default function NftDetail() {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
         <AlertCircle size={28} className="mx-auto text-[var(--down)]" />
-        <h2 className="font-serif text-2xl text-[var(--text)]">Lỗi kết nối RPC</h2>
+        <h2 className="font-sans font-semibold text-2xl text-[var(--text)]">Lỗi kết nối RPC</h2>
         <p className="text-xs text-[var(--muted)] leading-relaxed">{rpcErrorMsg}</p>
         <div className="pt-4 flex justify-center gap-3">
           <button onClick={load} className="btn-primary text-xs">
@@ -289,7 +216,7 @@ export default function NftDetail() {
               </span>
             </div>
 
-            <h1 className="font-serif text-3xl text-[var(--text)] mt-2 leading-tight">
+            <h1 className="font-sans font-semibold text-3xl text-[var(--text)] mt-2 leading-tight">
               {name}
             </h1>
 
@@ -336,9 +263,9 @@ export default function NftDetail() {
             )}
           </div>
 
-          {/* Hộp Giá & Mua Ngay */}
-          <div className="bg-[var(--panel)] border border-[var(--line)] rounded p-5 space-y-4">
-            {token.listing ? (
+          {/* Hộp Giá & Bảng hành động (§7.3 dùng chung ActionPanel) */}
+          <div className="bg-[var(--panel)] border border-[var(--line)] rounded-[10px] p-5 space-y-4">
+            {token.listing && (
               <>
                 <div className="flex items-baseline justify-between">
                   <div>
@@ -364,63 +291,10 @@ export default function NftDetail() {
                     {feeSplit ? `${formatEthExact(feeSplit.sellerWei)} ETH` : '—'}
                   </span>
                 </div>
-
-                {!isListingActive ? (
-                  <p className="text-xs text-[var(--warn)] text-center py-2 font-medium">
-                    {token.listing.status === 'stale'
-                      ? 'Niêm yết này không còn hợp lệ vì NFT đã rời ví người bán (StaleListing).'
-                      : 'Người bán đã thu hồi quyền chuyển NFT của sàn, không thể mua.'}
-                  </p>
-                ) : !address ? (
-                  <button
-                    onClick={connect}
-                    className="btn-primary w-full text-xs font-sans h-11"
-                  >
-                    Kết nối ví để mua
-                  </button>
-                ) : isWrongNetwork ? (
-                  <button
-                    onClick={() => switchNetwork()}
-                    className="btn-primary w-full text-xs font-sans h-11 bg-[var(--warn)] text-black"
-                  >
-                    Chuyển mạng ({ACTIVE_NETWORK.name})
-                  </button>
-                ) : isSeller || isOwner ? (
-                  <Link
-                    to="/mine"
-                    className="btn-secondary w-full text-xs h-11 flex items-center justify-center"
-                  >
-                    Bạn đang sở hữu tác phẩm này (Mở trang quản lý)
-                  </Link>
-                ) : paused ? (
-                  <button
-                    disabled
-                    className="btn-primary w-full text-xs font-sans h-11 opacity-50 cursor-not-allowed"
-                  >
-                    Sàn đang tạm dừng — không thể mua
-                  </button>
-                ) : hasInsufficientBalance ? (
-                  <button
-                    disabled
-                    className="btn-primary w-full text-xs font-sans h-11 opacity-50 cursor-not-allowed"
-                  >
-                    Số dư không đủ
-                  </button>
-                ) : canBuy ? (
-                  <button
-                    onClick={openBuyModal}
-                    className="btn-primary w-full text-xs font-sans h-11"
-                  >
-                    <ShoppingCart size={15} />
-                    <span>Mua tác phẩm ngay</span>
-                  </button>
-                ) : null}
               </>
-            ) : (
-              <div className="text-xs text-[var(--muted)] text-center py-4">
-                Tác phẩm hiện đang nằm trong bộ sưu tập riêng và chưa được chào bán trên thị trường.
-              </div>
             )}
+
+            <ActionPanel token={token} onSuccess={() => void load()} />
           </div>
 
           {/* HỆ THỐNG TAB NÂNG CAO: LỊCH SỬ GIÁ / HOẠT ĐỘNG / HỢP ĐỒNG */}
@@ -654,94 +528,6 @@ export default function NftDetail() {
         </div>
       </div>
 
-      {/* =========================================================
-          MODAL XÁC NHẬN MUA TÁC PHẨM
-          ========================================================= */}
-      {buyModalOpen && token.listing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="p-6 max-w-md w-full bg-[var(--panel)] text-left space-y-4 border border-[var(--line)] rounded shadow-2xl">
-            <div className="flex items-start justify-between border-b border-[var(--line)] pb-3">
-              <div>
-                <span className="font-mono text-xs text-[var(--muted)]">{lotText}</span>
-                <h3 className="font-sans font-semibold text-lg text-[var(--text)]">Xác nhận mua tác phẩm</h3>
-              </div>
-              <button
-                onClick={() => {
-                  if (!isBuying) {
-                    resetBuyTx()
-                    setBuyModalOpen(false)
-                  }
-                }}
-                disabled={isBuying}
-                className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1 disabled:opacity-40"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--muted)]">Tác phẩm</span>
-                <span className="text-[var(--text)] font-medium">{name}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--muted)]">Người bán (Nhận tiền)</span>
-                <span className="tabular font-mono text-[var(--text)]">
-                  {shortAddr(token.listing.seller)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--muted)]">Giá thanh toán</span>
-                <span className="tabular font-mono font-semibold text-[var(--text)]">
-                  {formatEth(token.listing.priceWei)} ETH
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--muted)]">Phí sàn trích lại ({feePercent})</span>
-                <span className="tabular font-mono text-[var(--muted)]">
-                  {feeSplit ? `${formatEthExact(feeSplit.feeWei)} ETH` : '—'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--muted)]">Ước tính phí gas mạng</span>
-                <span className="tabular font-mono text-[var(--muted)]">
-                  {estimatingGas ? 'Đang ước tính...' : estimatedGasEth}
-                </span>
-              </div>
-            </div>
-
-            <TxStatusBanner state={buyTxState} />
-
-            <div className="pt-3 border-t border-[var(--line)] flex gap-2">
-              <button
-                onClick={() => {
-                  if (!isBuying) {
-                    resetBuyTx()
-                    setBuyModalOpen(false)
-                  }
-                }}
-                disabled={isBuying}
-                className="btn-secondary flex-1 text-xs"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                onClick={handleConfirmBuy}
-                disabled={isBuying || paused || isWrongNetwork || hasInsufficientBalance}
-                className="btn-primary flex-1 text-xs"
-              >
-                {isBuying
-                  ? buyTxState.status === 'preflight'
-                    ? 'Đang kiểm tra…'
-                    : buyTxState.status === 'awaiting_signature'
-                    ? 'Chờ ký ví…'
-                    : 'Đang xác nhận…'
-                  : 'Xác nhận thanh toán'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

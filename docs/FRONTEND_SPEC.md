@@ -284,6 +284,34 @@ Sơ đồ kiến trúc (React ↔ MetaMask ↔ Marketplace/MyNFT; đường đ�
 - **Chip trạng thái**: Đang bán (viền accent), Không hợp lệ (nền warn 12% + chữ warn), Đã bán (up), Đã hủy (muted). Loại event dùng icon riêng: Mint ✦, Niêm yết ◆, Hủy ✕, Bán ▲, Chuyển →.
 - **GenerativeArt**: giữ như MASTER.md (nền bone #E7E3D8 — là "giấy" của tác phẩm, tương phản tốt trên nền tối). Tranh dùng `image` trong metadata nếu tải được; lỗi → GenerativeArt theo tokenId.
 
+## 8b. Phụ lục từ skill thiết kế (ui-ux-pro-max + frontend-design, 01/12/2026)
+
+Đã chạy `ui-ux-pro-max --design-system "NFT marketplace trading terminal dark"`: gợi ý chung là Cyberpunk (neon tím/vàng, Orbitron/Exo 2, glow, glitch, bố cục landing). **Không áp dụng**: trái hướng B + bảng màu đã chốt; Orbitron/Exo 2 không phù hợp tiếng Việt; neon/glow đã bị cấm ở §8. Chỉ giữ các quy tắc dưới đây.
+
+**Điểm nhấn duy nhất (frontend-design: "spend your boldness in one place").** Mọi thứ quanh nó yên tĩnh, kỷ luật. Điểm nhấn của sàn là **tác phẩm**: tranh nền bone trong inspector chiếm trọn chiều rộng cột 360px, sát mép, là mảng sáng duy nhất trên nền graphite. Không thêm gradient, khung trang trí hay bóng quanh tranh.
+
+**Tránh các dấu hiệu "giao diện tự sinh"** (frontend-design):
+- Không nhãn eyebrow viết hoa trên mỗi tiêu đề (tiêu đề cột bảng 11px là ngoại lệ duy nhất, vì nó là cấu trúc dữ liệu).
+- Không ghép thông tin bằng dấu chấm giữa "A · B · C"; dùng cột/nhãn rõ ràng. Không gắn "→" vào chữ trên nút/link.
+- Không đánh số 01/02/03 trang trí. Lot là dữ liệu thật nên được phép.
+- Không chặt mọi thứ thành thẻ bo góc giống hệt nhau có bóng mờ. Bàn giao dịch dùng bảng + đường kẻ; bo góc phân cấp theo §8 (6px điều khiển, 10px panel).
+- Mono chỉ cho số/định danh (§1), không dùng cho nhãn nhỏ.
+
+**Chuyển động có chủ đích** (frontend-design + ui-ux-pro-max): chỉ **một** khoảnh khắc tự động có dàn dựng, là lúc đồng bộ lần đầu xong thì các dòng bảng hiện lần lượt (stagger 20ms, tối đa 12 dòng, fade + 6px, easing chuẩn, **không dùng `back.out`/overshoot trên bảng dữ liệu**). Mọi chuyển động khác phải là phản hồi cho hành động người dùng hoặc sự kiện chuỗi thật (chọn dòng, mở drawer, giá đổi, event mới, tx xác nhận). **Bỏ** hiệu ứng đếm số ở ticker (§9) vì chỉ để trang trí.
+
+**Chữ trên giao diện** (frontend-design): động từ rõ việc, giữ nguyên tên hành động suốt luồng ("Niêm yết" → toast "Đã niêm yết"; "Mua ngay" → "Đã mua Lot 003"). Lỗi nói rõ chuyện gì xảy ra và cách sửa, không xin lỗi, không mơ hồ. Trạng thái trống luôn kèm một hành động tiếp theo.
+
+**Quy tắc UX bắt buộc** (ui-ux-pro-max, mức High):
+- Link "Bỏ qua tới nội dung chính" ở đầu trang (skip link), hiện khi focus.
+- Thứ tự Tab khớp thứ tự thị giác; mọi thao tác làm được không cần chuột; focus ring 2px `--accent` offset 2px trên mọi điều khiển, kể cả trong dialog/drawer.
+- Giữ chỗ cố định cho nội dung bất đồng bộ (chip trạng thái, số đếm, tranh `aspect-ratio: 1`, skeleton cùng kích thước thật) để CLS < 0.1.
+- Font tải với `font-display: swap` và fallback có số đo gần giống (`system-ui`).
+- Thông báo cập nhật trực tiếp: **một** vùng `role="status" aria-atomic="true"` với câu có ngữ cảnh ("Lot 003 vừa được bán với giá 0.002 ETH"), không đọc số trơn, không biến mọi badge thành live region.
+- Bảng ở màn hẹp: chuyển sang danh sách thẻ (§6.1), không để bảng tràn ngang trang.
+- Mọi phần tử bấm được có `cursor: pointer` và trạng thái hover 120–200ms; icon dùng lucide SVG, không emoji.
+
+**Checklist trước khi bàn giao** (ui-ux-pro-max): kiểm ở 375 / 768 / 1024 / 1440px; focus nhìn thấy; reduced-motion; không icon emoji; không có chuyển trạng thái tức thời 0ms ở điều khiển; tương phản chữ ≥ 4.5:1.
+
 ## 9. Chuyển động (để giao diện "có hồn" mà không lòe loẹt)
 
 Easing chuẩn `cubic-bezier(0.16, 1, 0.3, 1)`. Tất cả tắt khi `prefers-reduced-motion: reduce`.
@@ -296,7 +324,7 @@ Easing chuẩn `cubic-bezier(0.16, 1, 0.3, 1)`. Tất cả tắt khi `prefers-re
 | Giá thay đổi khi làm mới | nền ô nháy `--up`/`--down` 14% → 0 trong 900ms, kèm ▲/▼ cạnh giá 3 giây |
 | Event mới | dòng trượt vào đầu luồng hoạt động 220ms + chấm accent pulse 1 lần |
 | Khối mới | chấm cạnh số khối pulse 600ms |
-| Số thống kê | đếm lên 400ms chỉ khi giá trị đổi |
+| Số thống kê | ~~đếm lên~~ bỏ (xem §8b); chỉ nháy nền nhẹ như ô giá khi giá trị đổi |
 | Skeleton | shimmer 1.2s, cùng kích thước nội dung thật (không nhảy layout) |
 | Inspector/drawer | trượt 220ms; dialog scale .98→1 + fade 180ms |
 | Nút | hover 120ms, nhấn scale .98 |

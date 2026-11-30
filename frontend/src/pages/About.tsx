@@ -4,13 +4,13 @@ import { MYNFT_ADDRESS, MARKET_ADDRESS, addrLink } from '../config'
 
 export default function About() {
   useEffect(() => {
-    document.title = "Kiến trúc kỹ thuật — Atelier d'Art"
+    document.title = 'Kiến trúc kỹ thuật — Atelier'
   }, [])
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-left">
       <div className="border-b border-[var(--line)] pb-4 space-y-1">
-        <h1 className="font-serif text-2xl text-[var(--text)]">Kiến trúc kỹ thuật & kiểm thử</h1>
+        <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">Kiến trúc kỹ thuật & kiểm thử</h1>
         <p className="text-xs text-[var(--muted)]">
           Đồ án Chuyên đề: Lập trình Blockchain — Đề tài 13: Xây dựng sàn giao dịch NFT phi tập trung.
         </p>
@@ -18,7 +18,7 @@ export default function About() {
 
       {/* Kiến trúc kỹ thuật và thông số thật */}
       <section className="space-y-4">
-        <h2 className="font-serif text-lg text-[var(--text)]">Kiến trúc và giải pháp kỹ thuật</h2>
+        <h2 className="font-sans font-semibold text-lg text-[var(--text)]">Kiến trúc và giải pháp kỹ thuật</h2>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
           Dự án được xây dựng trên nền tảng Ethereum Sepolia, tuân thủ các chuẩn lập trình hợp đồng thông minh hiện đại của OpenZeppelin v5.
         </p>
@@ -73,7 +73,7 @@ export default function About() {
 
       {/* Thông tin hợp đồng thông minh trên Sepolia */}
       <section className="bg-[var(--panel)] border border-[var(--line)] rounded p-5 space-y-4">
-        <h2 className="font-serif text-lg text-[var(--text)]">Hợp đồng thông minh trên Sepolia</h2>
+        <h2 className="font-sans font-semibold text-lg text-[var(--text)]">Hợp đồng thông minh trên Sepolia</h2>
         <div className="space-y-3 text-xs font-mono text-[var(--muted)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-[var(--line)] pb-2.5">
             <div>

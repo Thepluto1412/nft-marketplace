@@ -38,7 +38,7 @@ flowchart LR
 - **Tài khoản**: Bất kỳ (hoặc chưa kết nối ví).
 - **Thao tác**:
   1. Truy cập trang chủ `http://localhost:5173`.
-  2. Giới thiệu ngôn ngữ thiết kế: phong cách phòng đấu giá / catalogue nghệ thuật với nền giấy ấm (`#F7F5F0`), chữ mực đen (`#1C1917`), duy nhất một màu nhấn chu sa (`#991B1B`), font có chân cổ điển `Fraunces` kết hợp `Instrument Sans`.
+  2. Giới thiệu ngôn ngữ thiết kế: phong cách bàn giao dịch (trading terminal) với bảng màu Graphite & Cobalt chỉ dùng chế độ tối (`#0D0F12` / `#14181D`), chữ sáng (`#ECEFF4`), duy nhất một màu nhấn cobalt (`#6E8BFF`), font `Be Vietnam Pro` kết hợp `JetBrains Mono` (`tabular-nums`) cho số liệu và định danh.
   3. Chỉ ra số liệu thống kê thời gian thực đọc từ on-chain: số tác phẩm, số lượng đang mở bán, tỷ lệ phí sàn hiện hành (`2.5%`).
   4. Trải nghiệm bộ lọc: *Tất cả*, *Đang bán*, *Chưa bán* và ô tìm kiếm theo tên/Lot.
   5. Cuộn xuống xem khối **"Nhật ký hoạt động on-chain"** hiển thị các sự kiện `ItemListed`, `ItemSold` quét trực tiếp từ blockchain Sepolia.
