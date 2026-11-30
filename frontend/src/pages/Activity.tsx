@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Sparkles,
   Tag,
@@ -9,20 +9,40 @@ import {
   ExternalLink,
   RefreshCw,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react'
 import { dataSource, type ActivityEvent, type ActivityType } from '../data'
-import { txLink } from '../chain/networks'
+import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { formatEth, formatLot, shortAddr, timeAgo } from '../lib/format'
 
-const TYPE_OPTIONS: { value: ActivityType | 'all'; label: string }[] = [
+const PAGE_SIZE = 25
+
+type FilterValue = ActivityType | 'all'
+
+const VALID_TYPES: ReadonlySet<ActivityType> = new Set([
+  'mint',
+  'list',
+  'cancel',
+  'sale',
+  'transfer',
+])
+
+const TYPE_OPTIONS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
-  { value: 'sale', label: 'Bán' },
+  { value: 'mint', label: 'Mint' },
   { value: 'list', label: 'Niêm yết' },
   { value: 'cancel', label: 'Hủy' },
-  { value: 'mint', label: 'Mint' },
+  { value: 'sale', label: 'Bán' },
   { value: 'transfer', label: 'Chuyển' },
 ]
+
+function parseTypeParam(raw: string | null): FilterValue {
+  if (raw && VALID_TYPES.has(raw as ActivityType)) {
+    return raw as ActivityType
+  }
+  return 'all'
+}
 
 function EventBadge({ type }: { type: ActivityType }) {
   if (type === 'sale') {
@@ -43,7 +63,7 @@ function EventBadge({ type }: { type: ActivityType }) {
   }
   if (type === 'cancel') {
     return (
-      <span className="badge badge-down">
+      <span className="badge">
         <XIcon size={12} aria-hidden="true" />
         <span>Hủy</span>
       </span>
@@ -65,130 +85,320 @@ function EventBadge({ type }: { type: ActivityType }) {
   )
 }
 
+function AddressCell({ address }: { address?: string }) {
+  if (!address) {
+    return <span className="text-[var(--muted)]">—</span>
+  }
+  const href = addrLink(address)
+  if (href) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        title={address}
+        className="tabular font-mono text-xs text-[var(--muted)] hover:text-[var(--accent)] hover:underline transition-colors duration-180"
+      >
+        {shortAddr(address)}
+      </a>
+    )
+  }
+  return (
+    <span title={address} className="tabular font-mono text-xs text-[var(--muted)]">
+      {shortAddr(address)}
+    </span>
+  )
+}
+
 export default function Activity() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const typeFilter = parseTypeParam(searchParams.get('type'))
+
   const [events, setEvents] = useState<ActivityEvent[]>([])
-  const [typeFilter, setTypeFilter] = useState<ActivityType | 'all'>('all')
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
+  const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const list = await dataSource.getActivity({
-        type: typeFilter === 'all' ? undefined : typeFilter,
-        limit: 50,
-      })
-      setEvents(list)
-    } catch (err) {
-      setError(decodeErrorText(err))
-    } finally {
-      setLoading(false)
+  const setFilter = (nextType: FilterValue) => {
+    const next = new URLSearchParams(searchParams)
+    if (nextType === 'all') {
+      next.delete('type')
+    } else {
+      next.set('type', nextType)
     }
-  }, [typeFilter])
+    setVisibleLimit(PAGE_SIZE)
+    setSearchParams(next, { replace: true })
+  }
+
+  const load = useCallback(
+    async (limit: number, isLoadMore = false) => {
+      if (isLoadMore) {
+        setLoadingMore(true)
+      } else {
+        setLoading(true)
+      }
+      setError(null)
+
+      try {
+        const fetched = await dataSource.getActivity({
+          type: typeFilter === 'all' ? undefined : typeFilter,
+          limit: limit + 1,
+        })
+        setHasMore(fetched.length > limit)
+        setEvents(fetched.slice(0, limit))
+      } catch (err) {
+        setError(decodeErrorText(err))
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [typeFilter],
+  )
 
   useEffect(() => {
     document.title = 'Hoạt động — Atelier'
-    void load()
+  }, [])
+
+  useEffect(() => {
+    void load(visibleLimit, visibleLimit > PAGE_SIZE)
+  }, [load, visibleLimit])
+
+  useEffect(() => {
     const unsub = dataSource.subscribe(() => {
-      void load()
+      void load(visibleLimit, false)
     })
     return unsub
-  }, [load])
+  }, [load, visibleLimit])
+
+  const handleLoadMore = () => {
+    if (loadingMore || !hasMore) return
+    setVisibleLimit((prev) => prev + PAGE_SIZE)
+  }
+
+  const isInitialLoading = loading && events.length === 0
 
   return (
-    <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-5 text-left">
+      {/* Đầu trang & Bộ lọc loại sự kiện */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h1 className="font-sans font-semibold text-xl text-[var(--text)]">
+          <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
             Hoạt động toàn sàn
           </h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Nhật ký các sự kiện đọc từ hợp đồng MyNFT và Marketplace.
+            Nhật ký các sự kiện từ hợp đồng MyNFT và Marketplace.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {TYPE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setTypeFilter(opt.value)}
-              className={`px-3 py-1.5 text-xs rounded-[6px] border transition-colors duration-180 cursor-pointer ${
-                typeFilter === opt.value
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
-                  : 'bg-[var(--panel)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo loại sự kiện">
+          {TYPE_OPTIONS.map((opt) => {
+            const pressed = typeFilter === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => setFilter(opt.value)}
+                className={`min-h-[36px] px-3 py-1.5 text-xs rounded-[6px] border transition-colors duration-180 cursor-pointer ${
+                  pressed
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
+                    : 'bg-[var(--panel)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
 
           <button
             type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="btn-secondary text-xs h-8 px-2.5 ml-1"
+            onClick={() => void load(visibleLimit, false)}
+            disabled={loading || loadingMore}
+            className="btn-secondary min-h-[36px] px-2.5 ml-0.5"
             aria-label="Làm mới nhật ký"
+            title="Làm mới nhật ký"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            <RefreshCw
+              size={14}
+              className={loading && !loadingMore ? 'animate-spin' : ''}
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
 
+      {/* Bảng / Thẻ dữ liệu */}
       <div className="panel-surface overflow-hidden">
-        {loading ? (
-          <div className="p-4 space-y-2.5">
-            {Array.from({ length: 6 }).map((_, i) => (
+        {isInitialLoading ? (
+          <div className="p-4 space-y-2.5" aria-busy="true" aria-label="Đang tải nhật ký hoạt động">
+            {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-[52px] w-full skeleton-shimmer rounded-[6px]" />
             ))}
           </div>
-        ) : error ? (
-          <div className="p-8 text-center space-y-2 text-xs text-[var(--down)]">
-            <AlertTriangle size={22} className="mx-auto" aria-hidden="true" />
-            <p>{error}</p>
-            <button type="button" onClick={() => void load()} className="btn-secondary text-xs mt-2">
+        ) : error && events.length === 0 ? (
+          <div role="alert" className="p-10 text-center space-y-3 text-xs">
+            <AlertTriangle size={22} className="mx-auto text-[var(--down)]" aria-hidden="true" />
+            <p className="text-[var(--down)]">Không tải được nhật ký hoạt động: {error}</p>
+            <button
+              type="button"
+              onClick={() => void load(visibleLimit, false)}
+              className="btn-secondary"
+            >
               Thử lại
             </button>
           </div>
         ) : events.length === 0 ? (
-          <div className="p-12 text-center text-xs text-[var(--muted)]">
-            Chưa ghi nhận sự kiện nào phù hợp với bộ lọc.
+          <div className="p-12 text-center space-y-3">
+            <p className="text-sm font-medium text-[var(--text)]">
+              {typeFilter === 'all'
+                ? 'Chưa ghi nhận hoạt động nào trên sàn'
+                : 'Không có sự kiện nào thuộc loại đã chọn'}
+            </p>
+            <p className="text-xs text-[var(--muted)]">
+              {typeFilter === 'all'
+                ? 'Khi có giao dịch mint, niêm yết hoặc mua bán, sự kiện sẽ xuất hiện tại đây.'
+                : 'Bạn có thể bỏ lọc để xem toàn bộ lịch sử hoạt động trên chuỗi.'}
+            </p>
+            <div className="pt-1">
+              {typeFilter !== 'all' ? (
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className="btn-secondary"
+                >
+                  Xem tất cả hoạt động
+                </button>
+              ) : (
+                <Link to="/" className="btn-primary">
+                  Về Bàn giao dịch
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase">
-                  <th className="py-2.5 px-4">Loại</th>
-                  <th className="py-2.5 px-3">Lot</th>
-                  <th className="py-2.5 px-3 text-right">Giá</th>
-                  <th className="py-2.5 px-3 hidden sm:table-cell">Từ</th>
-                  <th className="py-2.5 px-3 hidden sm:table-cell">Đến</th>
-                  <th className="py-2.5 px-3 text-right">Thời gian</th>
-                  <th className="py-2.5 px-4 text-right">Tx</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)] text-[13px]">
-                {events.map((evt) => {
-                  const href = txLink(evt.txHash)
-                  return (
-                    <tr
-                      key={`${evt.txHash}-${evt.logIndex}`}
-                      className="h-[52px] hover:bg-[var(--raised)] transition-colors duration-180"
-                    >
-                      <td className="py-2.5 px-4">
+          <>
+            {error && (
+              <div
+                role="alert"
+                className="px-4 py-2.5 border-b border-[var(--down-border)] bg-[var(--down-soft)] flex items-center justify-between gap-2 text-xs text-[var(--down)]"
+              >
+                <span>Không thể tải thêm sự kiện: {error}</span>
+                <button
+                  type="button"
+                  onClick={() => void load(visibleLimit, false)}
+                  className="btn-secondary min-h-[30px] px-2.5 py-1 text-xs shrink-0"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+
+            {/* Bảng chuẩn >= 768px */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--line)] bg-[var(--raised)] text-[11px] font-medium text-[var(--muted)] tracking-wider uppercase">
+                    <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Loại</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Lot</th>
+                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">Giá</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Từ</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Đến</th>
+                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">Thời gian</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">Tx</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)] text-[13px]">
+                  {events.map((evt) => {
+                    const href = txLink(evt.txHash)
+                    return (
+                      <tr
+                        key={`${evt.txHash}-${evt.logIndex}`}
+                        className="h-[52px] hover:bg-[var(--raised)] transition-colors duration-180"
+                      >
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          <EventBadge type={evt.type} />
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Link
+                            to={`/item/${evt.tokenId}`}
+                            className="tabular font-mono text-xs text-[var(--text)] hover:text-[var(--accent)] hover:underline transition-colors duration-180"
+                          >
+                            {formatLot(evt.tokenId)}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular font-mono whitespace-nowrap">
+                          {evt.priceWei !== undefined ? (
+                            <span title={`${evt.priceWei.toString()} wei`}>
+                              {formatEth(evt.priceWei)} ETH
+                            </span>
+                          ) : (
+                            <span className="text-[var(--muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <AddressCell address={evt.from} />
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <AddressCell address={evt.to} />
+                        </td>
+                        <td
+                          className="py-2.5 px-3 text-right text-xs text-[var(--muted)] whitespace-nowrap"
+                          title={
+                            evt.timestamp
+                              ? new Date(evt.timestamp * 1000).toLocaleString('vi-VN')
+                              : `Khối #${evt.block}`
+                          }
+                        >
+                          {evt.timestamp ? timeAgo(evt.timestamp) : `Khối #${evt.block}`}
+                        </td>
+                        <td className="py-2.5 px-4 text-right tabular font-mono text-xs whitespace-nowrap">
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline transition-colors duration-180"
+                            >
+                              <span>{shortAddr(evt.txHash)}</span>
+                              <ExternalLink size={12} aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span title={evt.txHash} className="text-[var(--muted)]">
+                              {shortAddr(evt.txHash)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Danh sách thẻ < 768px */}
+            <div className="md:hidden divide-y divide-[var(--line)]">
+              {events.map((evt) => {
+                const href = txLink(evt.txHash)
+                return (
+                  <article
+                    key={`card-${evt.txHash}-${evt.logIndex}`}
+                    className="p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <EventBadge type={evt.type} />
-                      </td>
-                      <td className="py-2.5 px-3">
                         <Link
                           to={`/item/${evt.tokenId}`}
-                          className="tabular font-mono text-xs text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+                          className="tabular font-mono font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline py-1"
                         >
                           {formatLot(evt.tokenId)}
                         </Link>
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular font-mono">
+                      </div>
+
+                      <div className="tabular font-mono font-medium text-[var(--text)] shrink-0">
                         {evt.priceWei !== undefined ? (
                           <span title={`${evt.priceWei.toString()} wei`}>
                             {formatEth(evt.priceWei)} ETH
@@ -196,39 +406,76 @@ export default function Activity() {
                         ) : (
                           <span className="text-[var(--muted)]">—</span>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 tabular font-mono text-xs text-[var(--muted)] hidden sm:table-cell">
-                        {evt.from ? shortAddr(evt.from) : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 tabular font-mono text-xs text-[var(--muted)] hidden sm:table-cell">
-                        {evt.to ? shortAddr(evt.to) : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="text-[var(--muted)]">Từ</div>
+                        <div>
+                          <AddressCell address={evt.from} />
+                        </div>
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="text-[var(--muted)]">Đến</div>
+                        <div>
+                          <AddressCell address={evt.to} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[var(--muted)]">
+                      <span>
                         {evt.timestamp ? timeAgo(evt.timestamp) : `Khối #${evt.block}`}
-                      </td>
-                      <td className="py-2.5 px-4 text-right tabular font-mono text-xs">
-                        {href ? (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
-                          >
-                            <span>{shortAddr(evt.txHash)}</span>
-                            <ExternalLink size={12} aria-hidden="true" />
-                          </a>
-                        ) : (
-                          <span title={evt.txHash} className="text-[var(--muted)]">
-                            {shortAddr(evt.txHash)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="tabular font-mono inline-flex items-center gap-1 text-[var(--accent)] hover:underline py-1"
+                        >
+                          <span>{shortAddr(evt.txHash)}</span>
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <span title={evt.txHash} className="tabular font-mono">
+                          {shortAddr(evt.txHash)}
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+
+            {/* Chân bảng & phân trang 25/lần */}
+            <div className="px-4 py-3 border-t border-[var(--line)] bg-[var(--panel)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <span className="text-[var(--muted)]">
+                Đang hiển thị{' '}
+                <span className="tabular font-mono text-[var(--text)]">{events.length}</span> sự kiện
+              </span>
+
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                  className="btn-secondary w-full sm:w-auto min-h-[40px] sm:min-h-[36px]"
+                >
+                  {loadingMore ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      <span>Đang tải thêm…</span>
+                    </>
+                  ) : (
+                    <span>Tải thêm</span>
+                  )}
+                </button>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>

@@ -68,7 +68,7 @@ const ACTIVITY_META: Record<
 > = {
   mint: { label: 'Mint', badgeClass: 'badge', iconColor: 'text-[var(--muted)]' },
   list: { label: 'Niêm yết', badgeClass: 'badge badge-accent', iconColor: 'text-[var(--accent)]' },
-  cancel: { label: 'Hủy niêm yết', badgeClass: 'badge badge-down', iconColor: 'text-[var(--down)]' },
+  cancel: { label: 'Hủy niêm yết', badgeClass: 'badge', iconColor: 'text-[var(--muted)]' },
   sale: { label: 'Bán', badgeClass: 'badge badge-up', iconColor: 'text-[var(--up)]' },
   transfer: { label: 'Chuyển quyền', badgeClass: 'badge', iconColor: 'text-[var(--muted)]' },
 }

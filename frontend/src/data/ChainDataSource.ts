@@ -149,6 +149,7 @@ export class ChainDataSource implements DataSource {
   private subscribers = new Set<() => void>()
   private blockListenerAttached = false
   private lastBlockNotifyAt = 0
+  private trailingRefreshTimer: ReturnType<typeof setTimeout> | null = null
   private blockHandler: (() => void) | null = null
 
   private get storageKey(): string {
@@ -216,15 +217,25 @@ export class ChainDataSource implements DataSource {
   private ensureBlockListener(): void {
     if (this.blockListenerAttached || this.subscribers.size === 0) return
     const provider = getReadProvider()
+    const runRefresh = () => {
+      this.lastBlockNotifyAt = Date.now()
+      this.refresh({ resetCache: false }).catch(() => {
+        // Lỗi tạm thời ở chu kỳ làm mới nền không làm sập listener
+      })
+    }
     this.blockHandler = () => {
-      const now = Date.now()
-      if (now - this.lastBlockNotifyAt < BLOCK_THROTTLE_MS) return
-      this.lastBlockNotifyAt = now
-      this.refresh({ resetCache: false })
-        .then(() => this.notifySubscribers())
-        .catch(() => {
-          // Lỗi tạm thời ở chu kỳ làm mới nền không làm sập listener
-        })
+      const wait = BLOCK_THROTTLE_MS - (Date.now() - this.lastBlockNotifyAt)
+      if (wait <= 0) {
+        runRefresh()
+        return
+      }
+      // Giới hạn tần suất nhưng KHÔNG bỏ sự kiện: hẹn một lần làm mới ở cuối khoảng chờ.
+      // Trên Hardhat local khối chỉ sinh khi có giao dịch, bỏ sự kiện sẽ làm UI đứng ở số cũ.
+      if (this.trailingRefreshTimer) return
+      this.trailingRefreshTimer = setTimeout(() => {
+        this.trailingRefreshTimer = null
+        runRefresh()
+      }, wait)
     }
     provider.on('block', this.blockHandler)
     this.blockListenerAttached = true
@@ -979,6 +990,28 @@ export class ChainDataSource implements DataSource {
       .sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex)
       .slice(0, limit)
 
+    const missingBlocks = Array.from(
+      new Set(
+        list
+          .filter((e) => e.timestamp == null && !this.blockTimestampCache.has(e.blockNumber))
+          .map((e) => e.blockNumber),
+      ),
+    )
+
+    if (missingBlocks.length > 0) {
+      const provider = getReadProvider()
+      await mapWithConcurrency(missingBlocks, VERIFY_CONCURRENCY, async (blockNum) => {
+        try {
+          const block = await provider.getBlock(blockNum)
+          if (block) {
+            this.blockTimestampCache.set(blockNum, Number(block.timestamp))
+          }
+        } catch {
+          // Bỏ qua nếu không lấy được timestamp của khối
+        }
+      })
+    }
+
     return list.map((e) => ({
       name: e.name,
       blockNumber: e.blockNumber,
@@ -1014,6 +1047,8 @@ export class ChainDataSource implements DataSource {
       }
     }
     await this.ensureSynced(true)
+    // Báo cho ticker, bảng và các trang đang theo dõi để vẽ lại sau mỗi lần làm mới.
+    this.notifySubscribers()
   }
 
   async invalidateToken(tokenId: number): Promise<void> {
