@@ -1,90 +1,28 @@
-import { formatLot } from '../lib/format'
+import { MOTIFS, drawMotif, type MotifId, type MotifInfo } from '../art/diaHinh'
 
-export type ArtPattern = 'arcs' | 'grid' | 'blocks' | 'diagonals'
+/**
+ * Tranh "Địa hình" trên giao diện: dùng chung bộ sinh tranh với script seed
+ * (frontend/src/art/diaHinh.js), nên tác phẩm mint từ tab Mint cùng ngôn ngữ hình
+ * và cùng cấu trúc metadata với 35 tác phẩm của bộ sưu tập.
+ */
 
-export const PATTERNS: { id: ArtPattern; name: string }[] = [
-  { id: 'arcs',      name: 'Vòng cung đối xứng' },
-  { id: 'grid',      name: 'Ô lưới cấu trúc' },
-  { id: 'blocks',    name: 'Khối chồng hình học' },
-  { id: 'diagonals', name: 'Đường chéo nhịp điệu' },
-]
+export type ArtPattern = MotifId
 
-// Bảng màu phẳng chuẩn bàn giao dịch: Bone, Graphite, Cobalt, Xám
-const C_BONE     = '#E7E3D8'
-const C_GRAPHITE = '#14181D'
-const C_COBALT   = '#6E8BFF'
-const C_GRAY     = '#B8B5AB'
+/** Danh mục 26 mô-típ cho bộ chọn ở tab Mint. */
+export const PATTERNS: MotifInfo[] = MOTIFS
 
-function pseudoRandom(seed: number) {
-  const x = Math.sin(seed + 1) * 10000
-  return x - Math.floor(x)
+/** Mô-típ dùng khi một token không có metadata đọc được (ảnh dự phòng xác định theo tokenId). */
+function fallbackMotif(tokenId: number): MotifId {
+  const n = Math.abs(Math.floor(tokenId))
+  return MOTIFS[n % MOTIFS.length].id
 }
 
 /**
- * Sinh mã nguồn SVG phẳng xác định theo tokenId (arcs, grid, blocks, diagonals).
- * Hoàn toàn không dùng gradient, không blur, không chữ lồng.
+ * Sinh SVG xác định. Có `pattern` → vẽ mô-típ đó với `seed`;
+ * không có → ảnh dự phòng theo tokenId.
  */
-export function generateSvgString(tokenId: number, patternOverride?: ArtPattern): string {
-  const patternIndex = patternOverride
-    ? PATTERNS.findIndex(p => p.id === patternOverride)
-    : Math.abs(tokenId) % 4
-
-  const s1 = pseudoRandom(tokenId * 13)
-  const s2 = pseudoRandom(tokenId * 29)
-  const s3 = pseudoRandom(tokenId * 47)
-
-  let content = ''
-
-  if (patternIndex === 0) {
-    // Vòng cung đối xứng (Arcs)
-    const r1 = 70 + Math.floor(s1 * 35)
-    const r2 = 35 + Math.floor(s2 * 25)
-    const cx = Math.floor(s1 * 60) + 70
-    const cy = Math.floor(s2 * 60) + 70
-    content = `
-      <rect x="24" y="24" width="152" height="152" fill="${C_GRAY}" opacity="0.35" />
-      <circle cx="${cx}" cy="${cy}" r="${r1}" fill="${C_GRAPHITE}" />
-      <circle cx="${cx}" cy="${cy}" r="${r2}" fill="${C_COBALT}" />
-      <path d="M 24 100 A 76 76 0 0 1 176 100 Z" fill="${C_BONE}" />
-      <circle cx="100" cy="100" r="16" fill="${C_BONE}" stroke="${C_GRAPHITE}" stroke-width="3" />
-      <line x1="24" y1="176" x2="176" y2="24" stroke="${C_GRAPHITE}" stroke-width="2" />
-    `
-  } else if (patternIndex === 1) {
-    // Ô lưới cấu trúc (Grid)
-    const splitX = 60 + Math.floor(s1 * 80)
-    const splitY = 60 + Math.floor(s2 * 80)
-    content = `
-      <rect x="24" y="24" width="${splitX - 24}" height="${splitY - 24}" fill="${C_COBALT}" />
-      <rect x="${splitX}" y="24" width="${176 - splitX}" height="${splitY - 24}" fill="${C_GRAY}" />
-      <rect x="24" y="${splitY}" width="${splitX - 24}" height="${176 - splitY}" fill="${C_GRAY}" opacity="0.5" />
-      <rect x="${splitX}" y="${splitY}" width="${176 - splitX}" height="${176 - splitY}" fill="${C_GRAPHITE}" />
-      <line x1="24" y1="${splitY}" x2="176" y2="${splitY}" stroke="${C_GRAPHITE}" stroke-width="3" />
-      <line x1="${splitX}" y1="24" x2="${splitX}" y2="176" stroke="${C_GRAPHITE}" stroke-width="3" />
-    `
-  } else if (patternIndex === 2) {
-    // Khối chồng hình học (Blocks)
-    const bW = 65 + Math.floor(s1 * 45)
-    const bH = 65 + Math.floor(s2 * 45)
-    content = `
-      <rect x="32" y="32" width="136" height="136" fill="${C_GRAY}" opacity="0.3" />
-      <rect x="42" y="48" width="${bW}" height="${bH}" fill="${C_GRAPHITE}" />
-      <rect x="${48 + Math.floor(s3 * 40)}" y="38" width="56" height="104" fill="${C_COBALT}" />
-      <circle cx="138" cy="138" r="26" fill="${C_BONE}" stroke="${C_GRAPHITE}" stroke-width="2.5" />
-      <rect x="26" y="156" width="148" height="6" fill="${C_GRAPHITE}" />
-    `
-  } else {
-    // Đường chéo nhịp điệu (Diagonals)
-    const shift = Math.floor(s1 * 28)
-    content = `
-      <rect x="24" y="24" width="152" height="152" fill="${C_GRAY}" opacity="0.25" />
-      <polygon points="24,24 176,24 24,176" fill="${C_GRAPHITE}" />
-      <polygon points="${40 + shift},24 176,${40 + shift} 176,24" fill="${C_COBALT}" />
-      <circle cx="100" cy="100" r="30" fill="${C_BONE}" stroke="${C_GRAPHITE}" stroke-width="3" />
-      <line x1="24" y1="24" x2="176" y2="176" stroke="${C_BONE}" stroke-width="2" />
-    `
-  }
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%"><rect width="200" height="200" fill="${C_BONE}" />${content.trim()}<rect x="24" y="24" width="152" height="152" fill="none" stroke="${C_GRAPHITE}" stroke-width="1.5" /></svg>`.replace(/\s+/g, ' ')
+export function generateSvgString(seed: number, pattern?: ArtPattern): string {
+  return drawMotif(pattern ?? fallbackMotif(seed), seed)
 }
 
 export interface CustomArtAttribute {
@@ -92,80 +30,76 @@ export interface CustomArtAttribute {
   value: string
 }
 
-/**
- * Tính kích thước byte UTF-8 của chuỗi data URI hoặc văn bản.
- */
+/** Kích thước byte UTF-8 của chuỗi (data URI, JSON…). */
 export function getByteSize(text: string): number {
   return new TextEncoder().encode(text).length
 }
 
+function toBase64Utf8(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin)
+}
+
 /**
- * Tạo chuỗi Base64 Data URI cho metadata JSON của tác phẩm.
- * Tối ưu kích thước nhỏ gọn dưới 2KB on-chain.
+ * Tạo data URI metadata JSON cho tác phẩm mint từ tab Mint.
+ * Thuộc tính trùng khớp bộ sưu tập: Bộ sưu tập, Mô-típ, Vùng cảm hứng, Hạt giống, Định dạng.
  */
 export function createNftMetadataDataUri(
   name: string,
   description: string,
   seed: number,
-  pattern?: ArtPattern,
+  pattern: ArtPattern,
   customAttributes?: CustomArtAttribute[],
 ): string {
   const safeSeed = Number.isFinite(seed) ? Math.max(0, Math.floor(seed)) : 0
-  const svg = generateSvgString(safeSeed, pattern)
-  const svgBase64 =
-    typeof window !== 'undefined' ? window.btoa(svg) : Buffer.from(svg).toString('base64')
-  const imageUri = `data:image/svg+xml;base64,${svgBase64}`
-
-  const patternName =
-    (pattern ? PATTERNS.find((p) => p.id === pattern)?.name : undefined) ??
-    PATTERNS[safeSeed % PATTERNS.length].name
+  const motif = MOTIFS.find((m) => m.id === pattern) ?? MOTIFS[0]
+  const svg = drawMotif(motif.id, safeSeed)
 
   const extraAttrs = (customAttributes ?? [])
     .map((a) => ({ trait_type: a.trait_type.trim(), value: a.value.trim() }))
     .filter((a) => a.trait_type.length > 0 && a.value.length > 0)
 
-  const metadata: {
-    name: string
-    description?: string
-    image: string
-    attributes: { trait_type: string; value: string | number }[]
-  } = {
-    name: name.trim() || formatLot(safeSeed),
-    image: imageUri,
+  const title = name.trim() || `${motif.name}, hạt giống ${safeSeed}`
+  const metadata = {
+    name: title,
+    description:
+      description.trim() ||
+      `Biến thể "${motif.name}" của bộ sưu tập Địa hình, sinh bằng thuật toán với hạt giống ${safeSeed}.`,
+    image: `data:image/svg+xml;base64,${toBase64Utf8(svg)}`,
     attributes: [
-      { trait_type: 'Bố cục', value: patternName },
-      { trait_type: 'Seed', value: safeSeed },
+      { trait_type: 'Bộ sưu tập', value: 'Địa hình' },
+      { trait_type: 'Mô-típ', value: motif.name },
+      { trait_type: 'Vùng cảm hứng', value: motif.region },
+      { trait_type: 'Hạt giống', value: String(safeSeed) },
+      { trait_type: 'Định dạng', value: 'SVG nhúng on-chain' },
       ...extraAttrs,
     ],
   }
 
-  if (description.trim()) {
-    metadata.description = description.trim()
-  } else {
-    metadata.description = 'Tác phẩm hình học trên Atelier.'
-  }
-
-  const jsonStr = JSON.stringify(metadata)
-  const jsonBase64 =
-    typeof window !== 'undefined'
-      ? window.btoa(unescape(encodeURIComponent(jsonStr)))
-      : Buffer.from(jsonStr).toString('base64')
-  return `data:application/json;base64,${jsonBase64}`
+  return `data:application/json;base64,${toBase64Utf8(JSON.stringify(metadata))}`
 }
 
 interface GenerativeArtProps {
+  /** tokenId (ảnh dự phòng) hoặc seed (khi có `pattern`) */
   tokenId: number
   pattern?: ArtPattern
   className?: string
+  /** Văn bản thay thế; mặc định để trống vì tranh thường đi kèm tên tác phẩm ngay bên cạnh */
+  label?: string
 }
 
-/** Component hiển thị tranh hình học phẳng xác định từ tokenId */
-export default function GenerativeArt({ tokenId, pattern, className = '' }: GenerativeArtProps) {
+/** Hiển thị một tranh "Địa hình" xác định. */
+export default function GenerativeArt({ tokenId, pattern, className = '', label }: GenerativeArtProps) {
   const svgContent = generateSvgString(tokenId, pattern)
 
   return (
     <div
-      className={`relative w-full h-full flex items-center justify-center bg-[#E7E3D8] select-none ${className}`}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      className={`relative w-full h-full flex items-center justify-center bg-[#E7E3D8] select-none [&>svg]:w-full [&>svg]:h-full ${className}`}
       dangerouslySetInnerHTML={{ __html: svgContent }}
     />
   )

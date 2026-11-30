@@ -42,7 +42,8 @@ import ListingModal from '../components/ListingModal'
 type PortfolioTab = 'owned' | 'listed' | 'mint'
 type MintSourceMode = 'generative' | 'uri'
 
-const MAX_RECOMMENDED_BYTES = 2048
+// Ngưỡng khuyến nghị cho tokenURI on-chain: metadata của bộ sưu tập Địa hình nằm trong 1.8–3.1 KB.
+const MAX_RECOMMENDED_BYTES = 4096
 
 const TABS: { id: PortfolioTab; label: string }[] = [
   { id: 'owned', label: 'Đang sở hữu' },
@@ -117,7 +118,7 @@ export default function Mine() {
   const [mintName, setMintName] = useState('')
   const [mintNameError, setMintNameError] = useState<string | null>(null)
   const [mintDesc, setMintDesc] = useState('')
-  const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('arcs')
+  const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('vinh')
   const [mintSeed, setMintSeed] = useState<number>(1)
   const [customAttrs, setCustomAttrs] = useState<CustomArtAttribute[]>([])
   const [customUri, setCustomUri] = useState('')
@@ -182,6 +183,8 @@ export default function Mine() {
       ),
     [mintName, mintDesc, mintSeed, selectedPattern, customAttrs],
   )
+
+  const selectedMotif = PATTERNS.find((p) => p.id === selectedPattern) ?? PATTERNS[0]
 
   const metadataByteSize = useMemo(
     () => getByteSize(generatedDataUri),
@@ -1217,7 +1220,7 @@ export default function Mine() {
                         setMintNameError('Vui lòng nhập tên tác phẩm.')
                       }
                     }}
-                    placeholder="Ví dụ: Cấu trúc đối xứng"
+                    placeholder="Ví dụ: Vịnh đá vôi lúc chiều"
                     className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                       mintNameError
                         ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -1246,8 +1249,19 @@ export default function Mine() {
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block font-medium text-[var(--text)]">Mẫu bố cục</span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span id="mint-motif-label" className="block font-medium text-[var(--text)]">
+                      Mô-típ
+                    </span>
+                    <span className="text-xs text-[var(--muted)]">
+                      26 mô-típ của bộ sưu tập Địa hình
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-labelledby="mint-motif-label"
+                    className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[340px] overflow-y-auto pr-1"
+                  >
                     {PATTERNS.map((p) => {
                       const active = selectedPattern === p.id
                       return (
@@ -1256,13 +1270,25 @@ export default function Mine() {
                           type="button"
                           onClick={() => setSelectedPattern(p.id)}
                           aria-pressed={active}
-                          className={`px-3 py-2.5 text-xs rounded-[6px] border text-left transition-colors duration-180 cursor-pointer ${
+                          title={`${p.name} · ${p.region}`}
+                          className={`group flex flex-col rounded-[6px] border overflow-hidden text-left transition-colors duration-180 cursor-pointer ${
                             active
-                              ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-semibold'
-                              : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                              ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                              : 'border-[var(--line)] hover:border-[var(--muted)]'
                           }`}
                         >
-                          {p.name}
+                          <span className="block aspect-square w-full">
+                            <GenerativeArt tokenId={mintSeed} pattern={p.id} />
+                          </span>
+                          <span
+                            className={`block px-1.5 py-1 text-[12px] leading-tight truncate ${
+                              active
+                                ? 'bg-[var(--accent-soft)] text-[var(--text)] font-semibold'
+                                : 'bg-[var(--raised)] text-[var(--muted)] group-hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {p.name}
+                          </span>
                         </button>
                       )
                     })}
@@ -1389,8 +1415,16 @@ export default function Mine() {
                 </div>
 
                 <div className="aspect-square w-full max-w-[300px] mx-auto bg-[#E7E3D8] border border-[var(--line)] rounded-[10px] overflow-hidden">
-                  <GenerativeArt tokenId={mintSeed} pattern={selectedPattern} />
+                  <GenerativeArt
+                    tokenId={mintSeed}
+                    pattern={selectedPattern}
+                    label={`Xem trước: ${selectedMotif.name}, hạt giống ${mintSeed}`}
+                  />
                 </div>
+                <p className="text-center text-xs text-[var(--muted)]">
+                  <span className="block text-sm text-[var(--text)] font-medium">{selectedMotif.name}</span>
+                  Cảm hứng từ {selectedMotif.region}
+                </p>
 
                 <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
@@ -1420,7 +1454,7 @@ export default function Mine() {
 
                   <p className="text-[var(--muted)]">
                     Ngưỡng khuyến nghị: ≤{' '}
-                    <span className="tabular font-mono text-[var(--text)]">2 048</span> byte (2 KB).
+                    <span className="tabular font-mono text-[var(--text)]">4 096</span> byte (4 KB).
                   </p>
                 </div>
 
@@ -1431,7 +1465,7 @@ export default function Mine() {
                   >
                     <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
                     <span>
-                      Metadata vượt quá 2 KB — chi phí gas ghi on-chain sẽ cao hơn. Hãy rút ngắn mô tả hoặc bớt thuộc tính để tối ưu.
+                      Metadata vượt quá 4 KB nên phí gas khi mint sẽ cao. Rút ngắn mô tả hoặc bớt thuộc tính tùy chọn để giảm dung lượng.
                     </span>
                   </div>
                 )}
