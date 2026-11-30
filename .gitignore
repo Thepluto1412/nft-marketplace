@@ -8,3 +8,8 @@ coverage
 coverage.json
 graphify-out
 deployments/localhost.json
+
+# AI agent skills (third-party, installed locally)
+.skills/
+skills/
+.agents/
