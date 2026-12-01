@@ -1,44 +1,31 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
+// Kết nối MongoDB và tạo index. Mô tả từng collection nằm trong collections.js.
+
+const { MongoClient } = require('mongodb');
+const { COLLECTIONS, ensureIndexes } = require('./collections');
 
 /**
- * Mở kết nối SQLite, khởi tạo lược đồ và ghi chế độ bảo vệ mặc định nếu chưa có.
+ * Mở kết nối, tạo index (lệnh createIndexes chạy lại nhiều lần không sao),
+ * và ghi chế độ bảo vệ ban đầu nếu chưa có.
+ * Trả về { client, db }; nhớ gọi client.close() khi tắt.
  */
-function openDb({ dbPath, mode = 'IDS' }) {
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  }
+async function connectDb({ url, dbName, mode = 'IDS', serverSelectionTimeoutMS = 5000 }) {
+  const client = new MongoClient(url, { serverSelectionTimeoutMS });
+  await client.connect();
+  const db = client.db(dbName);
+  await ensureIndexes(db);
 
-  const db = new DatabaseSync(dbPath);
-  const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  db.exec(schemaSql);
-
-  // Chỉ chèn mode ban đầu nếu chưa tồn tại để không ghi đè cấu hình đã đổi khi chạy
-  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('mode', ?)").run(mode);
-
-  return db;
+  // $setOnInsert: chỉ ghi khi chưa có, để không ghi đè chế độ quản trị đã đổi lúc chạy.
+  await db.collection(COLLECTIONS.settings).updateOne(
+    { _id: 'mode' },
+    { $setOnInsert: { value: mode } },
+    { upsert: true },
+  );
+  return { client, db };
 }
 
-/**
- * Thực thi hàm fn trong một transaction SQLite (thay cho .transaction() không có ở node:sqlite).
- */
-function transaction(db, fn) {
-  db.exec('BEGIN');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // Bỏ qua lỗi rollback để giữ nguyên lỗi gốc
-    }
-    throw err;
-  }
-}
+// Mã lỗi 11000 = trùng khóa của unique index.
+const isDuplicateKey = (err) => err && (err.code === 11000 || err.code === 11001);
 
-module.exports = { openDb, transaction };
+module.exports = { connectDb, isDuplicateKey, COLLECTIONS };

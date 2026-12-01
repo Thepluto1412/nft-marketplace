@@ -3,10 +3,11 @@
 // Kiểm thử indexer bằng một "chuỗi giả" trong bộ nhớ: log được mã hóa bằng đúng ABI của
 // contract, nên phần giải mã chạy như với RPC thật, nhưng không cần mạng.
 
-const { describe, it, beforeEach } = require('node:test');
+const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { openDb } = require('../src/db');
+const { COLLECTIONS } = require('../src/db');
+const { openTestDb } = require('./helpers/mongo');
 const { createIndexer } = require('../src/indexer/indexer');
 const { nftIface, marketIface } = require('../src/indexer/decode');
 
@@ -72,7 +73,7 @@ function makeChain() {
   return chain;
 }
 
-const fakeChainState = async () => ({ fee_bps: '1000', accumulated_fees_wei: '123', paused: 'false' });
+const fakeChainState = async () => ({ feeBps: 1000, accumulatedFeesWei: '123', paused: false });
 
 // Kịch bản gồm các tình huống khó: bán qua sàn, chuyển NFT ngoài sàn (listing cũ),
 // chủ mới niêm yết đè, hủy niêm yết, NFT của contract khác, metadata hỏng.
@@ -105,110 +106,149 @@ function seedScenario(chain) {
   chain.emit(nftIface, OTHER, 'Transfer', [ZERO, A, 99], 104);
 }
 
-describe('indexer', () => {
+describe('indexer (MongoDB)', () => {
+  let t;
   let db;
   let chain;
   let indexer;
 
-  beforeEach(() => {
-    db = openDb({ dbPath: ':memory:', mode: 'IDS' });
+  before(async () => {
+    t = await openTestDb();
+    db = t.db;
+  });
+
+  after(async () => {
+    if (t && !t.unavailable) await t.drop();
+  });
+
+  beforeEach(async () => {
+    if (t.unavailable) return;
+    // Mỗi ca bắt đầu từ CSDL trống.
+    await Promise.all(Object.values(COLLECTIONS).map((name) => db.collection(name).deleteMany({})));
     chain = makeChain();
     seedScenario(chain);
     indexer = createIndexer({ db, provider: chain.provider, config, logger: silent, confirmations: 2, readChainState: fakeChainState });
   });
 
-  const owner = (id) => db.prepare('SELECT owner FROM nfts WHERE token_id = ?').get(id)?.owner;
-  const listings = () => db.prepare('SELECT token_id, seller, price_wei, price_gwei FROM listings ORDER BY token_id').all().map((r) => ({ ...r }));
-  const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+  const col = (name) => db.collection(name);
+  const owner = async (id) => (await col('nfts').findOne({ tokenId: id }))?.owner;
+  const listings = () => col('listings')
+    .find({ active: true }, { projection: { _id: 0, tokenId: 1, seller: 1, priceWei: 1, priceGwei: 1 } })
+    .sort({ tokenId: 1 }).toArray();
+  const count = (name, filter = {}) => col(name).countDocuments(filter);
+  const skip = (ctx) => t.unavailable && (ctx.skip(t.unavailable), true);
 
-  it('đồng bộ đúng chủ sở hữu, metadata và listing', async () => {
+  it('đồng bộ đúng chủ sở hữu, metadata và listing', async (ctx) => {
+    if (skip(ctx)) return;
     const r = await indexer.syncOnce();
     assert.equal(r.fromBlock, 100);
     assert.equal(r.toBlock, 108); // head 110 trừ 2 block xác nhận
     assert.equal(r.newEvents, 13);
 
-    assert.equal(owner(0), C);
-    assert.equal(owner(1), D);
-    assert.equal(owner(2), A);
-    assert.equal(count('nfts'), 3); // token 99 của contract khác không vào
+    assert.equal(await owner(0), C);
+    assert.equal(await owner(1), D);
+    assert.equal(await owner(2), A);
+    assert.equal(await count('nfts'), 3); // token 99 của contract khác không vào
 
-    const n0 = db.prepare('SELECT name, description, minted_block FROM nfts WHERE token_id = 0').get();
+    const n0 = await col('nfts').findOne({ tokenId: 0 });
     assert.equal(n0.name, 'Vịnh đá vôi');
     assert.equal(n0.description, 'Quảng Ninh');
-    assert.equal(n0.minted_block, 100);
-    assert.equal(db.prepare('SELECT name FROM nfts WHERE token_id = 2').get().name, null); // metadata hỏng
+    assert.equal(n0.mintedBlock, 100);
+    assert.equal((await col('nfts').findOne({ tokenId: 2 })).name, null); // metadata hỏng
 
     // Chỉ còn listing token 1 của B; nó cũ vì chủ hiện tại là D.
-    assert.deepEqual(listings(), [{ token_id: 1, seller: B, price_wei: '2000000000000000', price_gwei: 2_000_000 }]);
+    assert.deepEqual(await listings(), [{ tokenId: 1, seller: B, priceWei: '2000000000000000', priceGwei: 2_000_000 }]);
 
-    const sold = db.prepare("SELECT from_address, to_address, price_wei, block_time FROM events WHERE event_name = 'ItemSold'").get();
-    assert.equal(sold.from_address, A);
-    assert.equal(sold.to_address, C);
-    assert.equal(sold.price_wei, '1000000000000000');
-    assert.equal(sold.block_time, new Date((1_700_000_000 + 102 * 12) * 1000).toISOString());
+    const sold = await col('events').findOne({ event: 'ItemSold' });
+    assert.equal(sold.from, A);
+    assert.equal(sold.to, C);
+    assert.equal(sold.priceWei, '1000000000000000');
+    assert.equal(sold.args.buyer, C);
+    assert.deepEqual(sold.blockTime, new Date((1_700_000_000 + 102 * 12) * 1000));
 
-    assert.equal(db.prepare("SELECT value FROM chain_state WHERE key = 'fee_bps'").get().value, '1000');
+    assert.equal((await col('chain_state').findOne({ _id: 'market' })).feeBps, 1000);
   });
 
-  it('chủ mới niêm yết đè listing cũ', async () => {
+  it('chủ mới niêm yết đè listing cũ', async (ctx) => {
+    if (skip(ctx)) return;
     chain.emit(marketIface, MARKET, 'ItemListed', [D, NFT, 1, 3n * 10n ** 15n], 105);
     await indexer.syncOnce();
-    assert.deepEqual(listings(), [{ token_id: 1, seller: D, price_wei: '3000000000000000', price_gwei: 3_000_000 }]);
+    assert.deepEqual(await listings(), [{ tokenId: 1, seller: D, priceWei: '3000000000000000', priceGwei: 3_000_000 }]);
   });
 
-  it('chạy lại không trùng dữ liệu, kể cả khi quét lại đoạn đã xử lý', async () => {
+  it('chạy lại không trùng dữ liệu, kể cả khi quét lại đoạn đã xử lý', async (ctx) => {
+    if (skip(ctx)) return;
     await indexer.syncOnce();
-    const before = { events: count('events'), listings: listings(), owner1: owner(1) };
+    const before = { events: await count('events'), listings: await listings(), owner1: await owner(1) };
 
-    const again = await indexer.syncOnce();
-    assert.equal(again.newEvents, 0);
+    assert.equal((await indexer.syncOnce()).newEvents, 0);
 
-    // Giả lập mất trạng thái: lùi last_block về trước điểm bắt đầu rồi quét lại toàn bộ.
-    db.prepare('UPDATE sync_state SET last_block = 99, last_block_hash = NULL').run();
+    // Lùi tiến độ về trước điểm bắt đầu rồi quét lại toàn bộ: event cũ (listing đã hủy,
+    // đã bán) không được làm listing sống lại.
+    await col('sync_state').updateOne({ _id: 'main' }, { $set: { lastBlock: 99, lastBlockHash: null } });
     const rescan = await indexer.syncOnce();
     assert.equal(rescan.newEvents, 0);
-    assert.equal(count('events'), before.events);
-    assert.deepEqual(listings(), before.listings);
-    assert.equal(owner(1), before.owner1);
+    assert.equal(await count('events'), before.events);
+    assert.deepEqual(await listings(), before.listings);
+    assert.equal(await owner(1), before.owner1);
   });
 
-  it('chỉ đọc tới block đã đủ xác nhận, block mới sẽ vào ở vòng sau', async () => {
+  it('dừng giữa chừng (event đã lưu, trạng thái chưa cập nhật) thì lần sau tự sửa', async (ctx) => {
+    if (skip(ctx)) return;
+    await indexer.syncOnce();
+    const expected = { listings: await listings(), owner0: await owner(0) };
+
+    // Giả lập mất điện sau khi ghi events nhưng trước khi cập nhật nfts/listings và tiến độ.
+    await col('nfts').deleteMany({});
+    await col('listings').deleteMany({});
+    await col('sync_state').updateOne({ _id: 'main' }, { $set: { lastBlock: 99, lastBlockHash: null } });
+
+    await indexer.syncOnce();
+    assert.deepEqual(await listings(), expected.listings);
+    assert.equal(await owner(0), expected.owner0);
+    assert.equal((await col('nfts').findOne({ tokenId: 0 })).name, 'Vịnh đá vôi');
+  });
+
+  it('chỉ đọc tới block đã đủ xác nhận, block mới sẽ vào ở vòng sau', async (ctx) => {
+    if (skip(ctx)) return;
     chain.emit(marketIface, MARKET, 'ItemListed', [D, NFT, 1, 7n * 10n ** 15n], 110);
     await indexer.syncOnce();
-    assert.equal(listings()[0].seller, B);
+    assert.equal((await listings())[0].seller, B);
 
     chain.head = 112;
     const r = await indexer.syncOnce();
     assert.equal(r.fromBlock, 109);
     assert.equal(r.newEvents, 1);
-    assert.equal(listings()[0].seller, D);
+    assert.equal((await listings())[0].seller, D);
   });
 
-  it('RPC từ chối khoảng block rộng thì tự chia nhỏ lô', async () => {
+  it('RPC từ chối khoảng block rộng thì tự chia nhỏ lô', async (ctx) => {
+    if (skip(ctx)) return;
     chain.maxSpan = 3;
     const r = await indexer.syncOnce();
     assert.equal(r.toBlock, 108);
     assert.equal(r.newEvents, 13);
-    // Mọi lần gọi thành công đều không vượt 3 block, và các lô nối liền nhau.
-    const ok = chain.getLogsCalls.filter(([f, t]) => t - f + 1 <= 3);
+    const ok = chain.getLogsCalls.filter(([f, to]) => to - f + 1 <= 3);
     assert.equal(ok[0][0], 100);
     assert.equal(ok.at(-1)[1], 108);
   });
 
-  it('hash block cuối không còn khớp (chuỗi bị viết lại) thì quét lại từ đầu', async () => {
+  it('hash block cuối không còn khớp (chuỗi bị viết lại) thì quét lại từ đầu', async (ctx) => {
+    if (skip(ctx)) return;
     await indexer.syncOnce();
-    const before = { events: count('events'), listings: listings() };
+    const before = { events: await count('events'), listings: await listings() };
     chain.setHash(108, hex(0xdead));
     const r = await indexer.syncOnce();
     assert.equal(r.fromBlock, 100);
     assert.equal(r.newEvents, before.events);
-    assert.deepEqual(listings(), before.listings);
+    assert.deepEqual(await listings(), before.listings);
   });
 
-  it('RPC sai mạng thì dừng, không ghi gì', async () => {
+  it('RPC sai mạng thì dừng, không ghi gì', async (ctx) => {
+    if (skip(ctx)) return;
     chain.provider.send = async () => '0x1';
     await assert.rejects(indexer.syncOnce(), /chainId 1/);
-    assert.equal(count('events'), 0);
+    assert.equal(await count('events'), 0);
     assert.match(indexer.getStatus().lastError, /chainId 1/);
   });
 });

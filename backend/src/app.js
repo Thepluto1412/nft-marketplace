@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { COLLECTIONS } = require('./db');
 
 /**
  * Khởi tạo ứng dụng Express (chưa gọi listen để tái sử dụng trong kiểm thử).
@@ -12,19 +13,25 @@ function createApp({ db, config, getIndexerStatus = null }) {
   app.set('trust proxy', config.trustProxy);
   app.use(express.json({ limit: '10kb' }));
 
-  const stmtSync = db.prepare('SELECT last_block FROM sync_state WHERE id = 1');
-  const stmtMode = db.prepare("SELECT value FROM settings WHERE key = 'mode'");
-
-  app.get('/api/health', (req, res) => {
-    const syncRow = stmtSync.get();
-    const modeRow = stmtMode.get();
+  app.get('/api/health', async (req, res) => {
     const ix = getIndexerStatus ? getIndexerStatus() : null;
+    let syncDoc;
+    let modeDoc;
+    try {
+      [syncDoc, modeDoc] = await Promise.all([
+        db.collection(COLLECTIONS.syncState).findOne({ _id: 'main' }, { projection: { lastBlock: 1 } }),
+        db.collection(COLLECTIONS.settings).findOne({ _id: 'mode' }),
+      ]);
+    } catch {
+      // Mất kết nối MongoDB: báo 503 để công cụ giám sát (hoặc Nginx) biết dịch vụ đang hỏng.
+      return res.status(503).json({ status: 'degraded', error: { code: 'DB_UNAVAILABLE', message: 'Không kết nối được CSDL' } });
+    }
 
     res.json({
       status: 'ok',
       chainId: config.chainId,
-      lastSyncedBlock: syncRow ? syncRow.last_block : null,
-      mode: modeRow ? modeRow.value : (config.mode ?? null),
+      lastSyncedBlock: syncDoc?.lastBlock ?? null,
+      mode: modeDoc?.value ?? config.mode ?? null,
       // Trạng thái vòng đồng bộ (null khi app chạy không kèm indexer, ví dụ trong kiểm thử)
       indexer: ix && {
         running: ix.running,

@@ -1,40 +1,35 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
+const { ensureIndexes } = require('../src/db/collections');
+const { openTestDb } = require('./helpers/mongo');
 
-describe('API /api/health và lược đồ CSDL', () => {
-  let db;
+describe('API /api/health và CSDL', () => {
+  let t;
   let server;
   let baseUrl;
 
   before(async () => {
-    db = openDb({ dbPath: ':memory:', mode: 'IDS' });
+    t = await openTestDb();
+    if (t.unavailable) return;
     const config = { chainId: 11155111, trustProxy: false };
-    const app = createApp({ db, config });
-
+    const app = createApp({ db: t.db, config });
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', resolve);
     });
-    const { port } = server.address();
-    baseUrl = `http://127.0.0.1:${port}`;
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
   });
 
   after(async () => {
-    if (server) {
-      await new Promise((resolve) => server.close(resolve));
-    }
-    if (db) {
-      db.close();
-    }
+    if (server) await new Promise((resolve) => server.close(resolve));
+    if (t && !t.unavailable) await t.drop();
   });
 
-  it('GET /api/health trả 200 và thông tin trạng thái hợp lệ', async () => {
+  it('GET /api/health trả 200 và thông tin trạng thái hợp lệ', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
     const res = await fetch(`${baseUrl}/api/health`);
     assert.equal(res.status, 200);
 
@@ -45,15 +40,15 @@ describe('API /api/health và lược đồ CSDL', () => {
     assert.equal(body.chainId, 11155111);
   });
 
-  it('GET /api/khong-ton-tai trả 404 với mã lỗi NOT_FOUND', async () => {
+  it('GET /api/khong-ton-tai trả 404 với mã lỗi NOT_FOUND', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
     const res = await fetch(`${baseUrl}/api/khong-ton-tai`);
     assert.equal(res.status, 404);
-
-    const body = await res.json();
-    assert.equal(body.error.code, 'NOT_FOUND');
+    assert.equal((await res.json()).error.code, 'NOT_FOUND');
   });
 
-  it('JSON hỏng trả 400, body quá lớn trả 413, không trả 500', async () => {
+  it('JSON hỏng trả 400, body quá lớn trả 413, không trả 500', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
     const bad = await fetch(`${baseUrl}/api/health`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -71,12 +66,12 @@ describe('API /api/health và lược đồ CSDL', () => {
     assert.equal((await big.json()).error.code, 'PAYLOAD_TOO_LARGE');
   });
 
-  it('chạy schema.sql lần thứ hai trên cùng CSDL không ném lỗi', () => {
-    const schemaPath = path.join(__dirname, '..', 'src', 'db', 'schema.sql');
-    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-
-    assert.doesNotThrow(() => {
-      db.exec(schemaSql);
-    });
+  it('tạo index lần thứ hai không lỗi, có đủ unique index chống trùng', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    await assert.doesNotReject(ensureIndexes(t.db));
+    const names = (await t.db.collection('events').indexes()).map((i) => i.name);
+    assert.ok(names.includes('uniq_tx_log'));
+    const ttl = (await t.db.collection('blocked_ips').indexes()).find((i) => i.name === 'ttl_expires');
+    assert.equal(ttl.expireAfterSeconds, 0);
   });
 });

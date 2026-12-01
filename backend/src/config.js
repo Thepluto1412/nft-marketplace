@@ -16,7 +16,8 @@ const DEFAULTS = {
   MYNFT_ADDRESS: '0x2062f74F44642FF8C363cCcF502472B9B6a64EB2',
   MARKET_ADDRESS: '0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e',
   START_BLOCK: '12162692',
-  DB_PATH: './data/marketplace.db',
+  MONGO_URL: 'mongodb://127.0.0.1:27017',
+  MONGO_DB: 'nft_marketplace',
   MODE: 'IDS',
   ADMIN_KEY: '',
   TRUST_PROXY: 'false',
@@ -85,18 +86,27 @@ function parseMode(raw, errors) {
 }
 
 /**
- * Chuẩn hóa đường dẫn CSDL; đường dẫn tương đối được tính từ thư mục backend/.
+ * Chuỗi kết nối MongoDB. Không đưa giá trị vào thông báo lỗi vì có thể chứa mật khẩu.
  */
-function parseDbPath(raw, errors) {
+function parseMongoUrl(raw, errors) {
   const trimmed = String(raw).trim();
-  if (!trimmed) {
-    errors.push('DB_PATH không được để trống');
+  if (!/^mongodb(\+srv)?:\/\/\S+$/.test(trimmed)) {
+    errors.push('MONGO_URL phải bắt đầu bằng mongodb:// hoặc mongodb+srv://');
     return '';
   }
-  if (trimmed === ':memory:' || path.isAbsolute(trimmed)) {
-    return trimmed;
+  return trimmed;
+}
+
+/**
+ * Tên database: chữ, số, gạch dưới, gạch ngang; tối đa 63 ký tự.
+ */
+function parseMongoDb(raw, errors) {
+  const trimmed = String(raw).trim();
+  if (!/^[A-Za-z0-9_-]{1,63}$/.test(trimmed)) {
+    errors.push('MONGO_DB chỉ gồm chữ, số, _ hoặc -, tối đa 63 ký tự');
+    return '';
   }
-  return path.resolve(BACKEND_DIR, trimmed);
+  return trimmed;
 }
 
 /**
@@ -153,7 +163,8 @@ function loadConfig(env = process.env) {
   const myNftAddress = parseAddress(env.MYNFT_ADDRESS ?? DEFAULTS.MYNFT_ADDRESS, 'MYNFT_ADDRESS', errors);
   const marketAddress = parseAddress(env.MARKET_ADDRESS ?? DEFAULTS.MARKET_ADDRESS, 'MARKET_ADDRESS', errors);
   const startBlock = parseInteger(env.START_BLOCK ?? DEFAULTS.START_BLOCK, 'START_BLOCK', errors);
-  const dbPath = parseDbPath(env.DB_PATH ?? DEFAULTS.DB_PATH, errors);
+  const mongoUrl = parseMongoUrl(env.MONGO_URL ?? DEFAULTS.MONGO_URL, errors);
+  const mongoDb = parseMongoDb(env.MONGO_DB ?? DEFAULTS.MONGO_DB, errors);
   const mode = parseMode(env.MODE ?? DEFAULTS.MODE, errors);
   const adminKey = parseAdminKey(env.ADMIN_KEY ?? DEFAULTS.ADMIN_KEY, errors);
   const trustProxy = parseTrustProxy(env.TRUST_PROXY ?? DEFAULTS.TRUST_PROXY, errors);
@@ -173,7 +184,8 @@ function loadConfig(env = process.env) {
     myNftAddress,
     marketAddress,
     startBlock,
-    dbPath,
+    mongoUrl,
+    mongoDb,
     mode,
     adminKey,
     trustProxy,

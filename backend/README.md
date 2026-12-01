@@ -1,10 +1,11 @@
 # Backend sàn giao dịch NFT
 
-Backend Node.js (CommonJS) đọc dữ liệu từ mạng Sepolia, lưu vào SQLite và cung cấp REST API cho sàn NFT.
+Backend Node.js (CommonJS) đọc dữ liệu từ mạng Sepolia, lưu vào MongoDB và cung cấp REST API cho sàn NFT.
 
 ## Yêu cầu
 
-- Node.js >= 22.13 (sử dụng mô-đun tích hợp `node:sqlite`).
+- Node.js >= 22.13.
+- MongoDB (máy cá nhân: dịch vụ MongoDB chạy tại `127.0.0.1:27017`; hoặc MongoDB Atlas). Đặt `MONGO_URL` và `MONGO_DB` trong `.env`.
 
 ## Cài đặt và chạy
 
@@ -32,24 +33,28 @@ npm test
 ```text
 backend/
 ├── .env.example          # Mẫu biến môi trường và chú thích
-├── package.json          # Khai báo script và phụ thuộc (express, dotenv, ethers)
+├── package.json          # Khai báo script và phụ thuộc (express, dotenv, ethers, mongodb)
 ├── README.md             # Tài liệu hướng dẫn backend
 ├── src/
-│   ├── app.js            # Khởi tạo ứng dụng Express, route /api/health, xử lý 404 và lỗi 500
+│   ├── app.js            # Ứng dụng Express, route /api/health, xử lý 404 và lỗi
 │   ├── config.js         # Nạp .env, kiểm tra hợp lệ và chuẩn hóa cấu hình
-│   ├── server.js         # Điểm vào chạy HTTP server và xử lý đóng kết nối an toàn
+│   ├── server.js         # Điểm vào: kết nối MongoDB, chạy HTTP server và indexer nền
 │   ├── chain/
-│   │   └── abi.js        # ABI rút gọn của MyNFT và Marketplace
-│   └── db/
-│       ├── index.js      # Mở SQLite bằng node:sqlite, nạp schema và cung cấp hàm transaction
-│       └── schema.sql    # Lược đồ các bảng đồng bộ chuỗi và nhật ký bảo mật
+│   │   ├── abi.js        # ABI rút gọn của MyNFT và Marketplace
+│   │   └── provider.js   # Provider chỉ-đọc tới RPC
+│   ├── db/
+│   │   ├── index.js      # Kết nối MongoDB, tạo index, ghi chế độ bảo vệ ban đầu
+│   │   └── collections.js# Thiết kế các collection và index
+│   └── indexer/          # Đồng bộ blockchain (xem mục Indexer)
 └── tests/
-    └── health.test.js    # Kiểm thử /api/health, 404 và tính chạy lại được của schema.sql
+    ├── helpers/mongo.js  # Database kiểm thử tạm, tự xóa
+    ├── health.test.js    # /api/health, 404, lỗi 400/413, index
+    └── indexer.test.js   # Indexer trên chuỗi giả trong bộ nhớ
 ```
 
 ## Ghi chú
 
-- Lược đồ CSDL nằm ở `src/db/schema.sql`.
+- Lược đồ CSDL nằm ở `src/db/collections.js`.
 - ABI rút gọn nằm ở `src/chain/abi.js`.
 - Backend chỉ đọc dữ liệu từ mạng Sepolia, không gửi giao dịch và không giữ khóa riêng.
 
@@ -61,17 +66,24 @@ backend/
 
 Cách indexer giữ dữ liệu đúng:
 
-- Mỗi lô block ghi trong một transaction cùng `sync_state`; dừng giữa chừng thì lần sau chạy tiếp đúng chỗ.
-- Event có khóa duy nhất `(tx_hash, log_index)`; bảng `nfts`, `listings` chỉ cập nhật khi event được chèn mới, nên quét lại không làm sai dữ liệu.
-- Chủ NFT theo event `Transfer`, nên bắt được cả chuyển nhượng ngoài sàn; listing cũ được tính khi truy vấn (`listings.seller <> nfts.owner`).
+- Mỗi event có khóa duy nhất `(txHash, logIndex)`; ghi lại event đã có không tạo bản trùng.
+- MongoDB chạy đơn lẻ không có transaction, nên mọi cập nhật `nfts`, `listings` đều kèm điều kiện vị trí: `pos = blockNumber * 1e6 + logIndex` của event phải lớn hơn `pos` đang lưu. Quét lại hay dừng giữa chừng rồi chạy lại đều cho cùng kết quả.
+- Tiến độ (`sync_state.lastBlock`) chỉ lưu sau khi cả lô đã ghi xong.
+- Listing đã hủy hoặc đã bán giữ lại với `active: false` cùng `pos`, để event cũ quét lại không làm listing sống lại.
+- Chủ NFT theo event `Transfer`, nên bắt được cả chuyển nhượng ngoài sàn; listing cũ là listing `active` có `seller` khác `owner` hiện tại.
 - Chỉ đọc tới block mới nhất trừ `CONFIRMATIONS`; nếu hash block cuối đã lưu không còn khớp (chuỗi bị viết lại) hoặc đổi contract/`START_BLOCK`, indexer xóa dữ liệu chuỗi và quét lại.
 - RPC từ chối khoảng block quá rộng thì tự chia đôi lô rồi thử lại.
+
+## Kiểm thử và MongoDB
+
+`npm test` dùng MongoDB thật (mặc định `mongodb://127.0.0.1:27017`, đổi bằng biến `TEST_MONGO_URL`). Mỗi bộ kiểm thử tạo một database `nft_test_<ngẫu nhiên>` và xóa sau khi chạy, không đụng tới database thật. Máy không có MongoDB thì các ca được bỏ qua kèm lý do.
 
 | File | Vai trò |
 | --- | --- |
 | `src/chain/provider.js` | Provider chỉ-đọc tới RPC |
 | `src/indexer/decode.js` | Giải mã log thành sự kiện theo ABI |
-| `src/indexer/apply.js` | Ghi sự kiện và cập nhật `nfts`, `listings` |
+| `src/db/collections.js` | Mô tả các collection, tạo index (unique, TTL) |
+| `src/indexer/apply.js` | Ghi sự kiện và cập nhật `nfts`, `listings` có điều kiện vị trí |
 | `src/indexer/metadata.js` | Tách tên, mô tả từ tokenURI dạng data URI (không tải URL ngoài) |
 | `src/indexer/indexer.js` | Vòng đồng bộ theo lô |
 | `src/indexer/cli.js`, `verify.js` | Lệnh `npm run sync`, `npm run verify` |

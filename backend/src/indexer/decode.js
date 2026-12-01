@@ -1,6 +1,6 @@
 'use strict';
 
-// Giải mã log thô từ RPC thành một object sự kiện thống nhất, khớp các cột của bảng events.
+// Giải mã log thô từ RPC thành một object sự kiện thống nhất, khớp các trường của collection events.
 
 const { Interface } = require('ethers');
 const { MY_NFT_ABI, MARKETPLACE_ABI } = require('../chain/abi');
@@ -19,8 +19,8 @@ function toSafeNumber(value, field) {
 
 const lower = (addr) => (addr ? String(addr).toLowerCase() : null);
 
-// Chuyển toàn bộ tham số event sang JSON (bigint → chuỗi, địa chỉ → chữ thường).
-function argsToJson(desc) {
+// Chuyển toàn bộ tham số event sang object thường (bigint → chuỗi, địa chỉ → chữ thường).
+function argsToObject(desc) {
   const out = {};
   desc.fragment.inputs.forEach((input, i) => {
     const v = desc.args[i];
@@ -28,7 +28,7 @@ function argsToJson(desc) {
     else if (input.type === 'address') out[input.name] = lower(v);
     else out[input.name] = v;
   });
-  return JSON.stringify(out);
+  return out;
 }
 
 /**
@@ -59,7 +59,7 @@ function decodeLog(log, { myNftAddress, marketAddress }) {
     priceWei: null,
     priceGwei: null,
     tokenUri: null,
-    argsJson: argsToJson(desc),
+    args: argsToObject(desc),
   };
 
   switch (desc.name) {

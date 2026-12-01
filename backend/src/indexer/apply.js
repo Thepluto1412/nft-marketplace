@@ -1,92 +1,108 @@
 'use strict';
 
-// Ghi một sự kiện vào CSDL. Quy tắc quan trọng nhất: chỉ cập nhật nfts/listings khi
-// event được chèn MỚI vào bảng events. Nhờ vậy quét lại một đoạn block đã xử lý
-// (chạy lại indexer, mất điện giữa chừng) không làm sai trạng thái.
+// Ghi một sự kiện vào MongoDB và cập nhật trạng thái nfts/listings.
+//
+// Không dùng transaction. Thay vào đó mọi cập nhật trạng thái đều "có điều kiện vị trí":
+// chỉ ghi khi pos của event lớn hơn pos đang lưu. Hệ quả:
+//   * Quét lại một đoạn đã xử lý: event cũ có pos nhỏ hơn → không ghi đè gì.
+//   * Dừng giữa chừng (event đã lưu nhưng trạng thái chưa cập nhật): lần sau quét lại,
+//     trạng thái vẫn được cập nhật vì bước này chạy cho MỌI event, không chỉ event mới.
 
+const { COLLECTIONS, isDuplicateKey } = require('../db');
 const { parseMetadata } = require('./metadata');
 
 const ZERO = '0x0000000000000000000000000000000000000000';
+const POS_FACTOR = 1_000_000; // logIndex trong một block luôn nhỏ hơn 1 triệu
+
+const positionOf = (ev) => ev.blockNumber * POS_FACTOR + ev.logIndex;
+
+/**
+ * Upsert chỉ khi document chưa có hoặc có posField nhỏ hơn pos.
+ * Nếu document đã có pos mới hơn, bộ lọc không khớp nên MongoDB thử chèn document mới
+ * và vấp unique index (lỗi 11000): đó chính là trường hợp "bỏ qua", không phải lỗi.
+ */
+async function guardedUpsert(coll, key, posField, pos, fields) {
+  try {
+    await coll.updateOne(
+      { ...key, $or: [{ [posField]: { $lt: pos } }, { [posField]: { $exists: false } }] },
+      { $set: { ...fields, [posField]: pos } },
+      { upsert: true },
+    );
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+  }
+}
 
 function createApplier(db) {
-  const insertEvent = db.prepare(`
-    INSERT OR IGNORE INTO events
-      (block_number, block_time, tx_hash, log_index, contract, event_name,
-       nft_address, token_id, from_address, to_address, price_wei, price_gwei, args_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const events = db.collection(COLLECTIONS.events);
+  const nfts = db.collection(COLLECTIONS.nfts);
+  const listings = db.collection(COLLECTIONS.listings);
 
-  // Transfer: cập nhật chủ sở hữu. Lần mint (from = 0x0) thì ghi thêm block và tx mint.
-  const upsertOwner = db.prepare(`
-    INSERT INTO nfts (nft_address, token_id, owner, minted_block, minted_tx, updated_block)
-    VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (nft_address, token_id) DO UPDATE SET
-      owner = excluded.owner,
-      updated_block = excluded.updated_block,
-      minted_block = COALESCE(nfts.minted_block, excluded.minted_block),
-      minted_tx = COALESCE(nfts.minted_tx, excluded.minted_tx)`);
-
-  // NFTMinted: ghi tokenURI và metadata. Không đổi owner nếu dòng đã có (Transfer đã ghi).
-  const upsertUri = db.prepare(`
-    INSERT INTO nfts (nft_address, token_id, owner, token_uri, name, description,
-                      minted_block, minted_tx, updated_block)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (nft_address, token_id) DO UPDATE SET
-      token_uri = excluded.token_uri,
-      name = excluded.name,
-      description = excluded.description`);
-
-  // ItemListed ghi đè: contract cho phép chủ mới niêm yết đè listing cũ của chủ trước.
-  const upsertListing = db.prepare(`
-    INSERT INTO listings (nft_address, token_id, seller, price_wei, price_gwei, listed_block, listed_tx)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (nft_address, token_id) DO UPDATE SET
-      seller = excluded.seller,
-      price_wei = excluded.price_wei,
-      price_gwei = excluded.price_gwei,
-      listed_block = excluded.listed_block,
-      listed_tx = excluded.listed_tx`);
-
-  const deleteListing = db.prepare('DELETE FROM listings WHERE nft_address = ? AND token_id = ?');
-
-  /** Trả về true nếu event mới được chèn (và đã cập nhật trạng thái). */
-  function apply(ev, blockTime) {
-    const res = insertEvent.run(
-      ev.blockNumber, blockTime ?? null, ev.txHash, ev.logIndex, ev.contract, ev.name,
-      ev.nftAddress, ev.tokenId, ev.from, ev.to, ev.priceWei, ev.priceGwei, ev.argsJson,
+  /** Trả về true nếu event mới được lưu lần đầu. */
+  async function apply(ev, blockTime) {
+    const pos = positionOf(ev);
+    const res = await events.updateOne(
+      { txHash: ev.txHash, logIndex: ev.logIndex },
+      {
+        $setOnInsert: {
+          blockNumber: ev.blockNumber,
+          blockTime: blockTime ?? null,
+          pos,
+          contract: ev.contract,
+          event: ev.name,
+          nft: ev.nftAddress,
+          tokenId: ev.tokenId,
+          from: ev.from,
+          to: ev.to,
+          priceWei: ev.priceWei,
+          priceGwei: ev.priceGwei,
+          args: ev.args,
+        },
+      },
+      { upsert: true },
     );
-    if (res.changes === 0) return false;
+    const isNew = res.upsertedCount === 1;
+    const token = { nft: ev.nftAddress, tokenId: ev.tokenId };
 
     switch (ev.name) {
-      case 'Transfer': {
-        const isMint = ev.from === ZERO;
-        upsertOwner.run(
-          ev.nftAddress, ev.tokenId, ev.to,
-          isMint ? ev.blockNumber : null, isMint ? ev.txHash : null, ev.blockNumber,
-        );
+      case 'Transfer':
+        if (ev.from === ZERO) {
+          // Thông tin mint không bao giờ đổi nên ghi lại bao nhiêu lần cũng như nhau.
+          await nfts.updateOne(token, { $set: { mintedBlock: ev.blockNumber, mintedTx: ev.txHash } }, { upsert: true });
+        }
+        await guardedUpsert(nfts, token, 'ownerPos', pos, { owner: ev.to, updatedBlock: ev.blockNumber });
         break;
-      }
       case 'NFTMinted': {
         const meta = parseMetadata(ev.tokenUri);
-        upsertUri.run(
-          ev.nftAddress, ev.tokenId, ev.to, ev.tokenUri, meta.name, meta.description,
-          ev.blockNumber, ev.txHash, ev.blockNumber,
+        await nfts.updateOne(
+          token,
+          { $set: { tokenUri: ev.tokenUri, name: meta.name, description: meta.description } },
+          { upsert: true },
         );
         break;
       }
       case 'ItemListed':
-        upsertListing.run(ev.nftAddress, ev.tokenId, ev.from, ev.priceWei, ev.priceGwei, ev.blockNumber, ev.txHash);
+        // Ghi đè: contract cho phép chủ mới niêm yết đè listing của chủ trước.
+        await guardedUpsert(listings, token, 'pos', pos, {
+          active: true,
+          seller: ev.from,
+          priceWei: ev.priceWei,
+          priceGwei: ev.priceGwei,
+          listedBlock: ev.blockNumber,
+          listedTx: ev.txHash,
+        });
         break;
       case 'ListingCancelled':
       case 'ItemSold':
-        deleteListing.run(ev.nftAddress, ev.tokenId);
+        await guardedUpsert(listings, token, 'pos', pos, { active: false });
         break;
       default:
         break;
     }
-    return true;
+    return isNew;
   }
 
   return { apply };
 }
 
-module.exports = { createApplier };
+module.exports = { createApplier, positionOf };
