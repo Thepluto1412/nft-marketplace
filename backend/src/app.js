@@ -5,7 +5,7 @@ const express = require('express');
 /**
  * Khởi tạo ứng dụng Express (chưa gọi listen để tái sử dụng trong kiểm thử).
  */
-function createApp({ db, config }) {
+function createApp({ db, config, getIndexerStatus = null }) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -18,12 +18,20 @@ function createApp({ db, config }) {
   app.get('/api/health', (req, res) => {
     const syncRow = stmtSync.get();
     const modeRow = stmtMode.get();
+    const ix = getIndexerStatus ? getIndexerStatus() : null;
 
     res.json({
       status: 'ok',
       chainId: config.chainId,
       lastSyncedBlock: syncRow ? syncRow.last_block : null,
       mode: modeRow ? modeRow.value : (config.mode ?? null),
+      // Trạng thái vòng đồng bộ (null khi app chạy không kèm indexer, ví dụ trong kiểm thử)
+      indexer: ix && {
+        running: ix.running,
+        headBlock: ix.headBlock,
+        lastSuccessAt: ix.lastSuccessAt,
+        lastError: ix.lastError,
+      },
       uptimeSec: Math.floor(process.uptime()),
       time: new Date().toISOString(),
     });

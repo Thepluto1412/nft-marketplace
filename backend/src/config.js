@@ -20,6 +20,9 @@ const DEFAULTS = {
   MODE: 'IDS',
   ADMIN_KEY: '',
   TRUST_PROXY: 'false',
+  INDEXER_ENABLED: 'true',
+  INDEXER_INTERVAL_MS: '15000',
+  CONFIRMATIONS: '2',
 };
 
 /**
@@ -130,6 +133,17 @@ function parseTrustProxy(raw, errors) {
   return trimmed;
 }
 
+/**
+ * Chuỗi true/false (không phân biệt hoa thường).
+ */
+function parseBoolean(raw, name, errors) {
+  const v = String(raw).trim().toLowerCase();
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  errors.push(`${name} phải là true hoặc false`);
+  return false;
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
 
@@ -143,6 +157,10 @@ function loadConfig(env = process.env) {
   const mode = parseMode(env.MODE ?? DEFAULTS.MODE, errors);
   const adminKey = parseAdminKey(env.ADMIN_KEY ?? DEFAULTS.ADMIN_KEY, errors);
   const trustProxy = parseTrustProxy(env.TRUST_PROXY ?? DEFAULTS.TRUST_PROXY, errors);
+  const indexerEnabled = parseBoolean(env.INDEXER_ENABLED ?? DEFAULTS.INDEXER_ENABLED, 'INDEXER_ENABLED', errors);
+  // Tối thiểu 3 giây để không gọi RPC công khai quá dày.
+  const indexerIntervalMs = parseInteger(env.INDEXER_INTERVAL_MS ?? DEFAULTS.INDEXER_INTERVAL_MS, 'INDEXER_INTERVAL_MS', errors, { min: 3000 });
+  const confirmations = parseInteger(env.CONFIRMATIONS ?? DEFAULTS.CONFIRMATIONS, 'CONFIRMATIONS', errors, { max: 64 });
 
   if (errors.length > 0) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
@@ -159,6 +177,9 @@ function loadConfig(env = process.env) {
     mode,
     adminKey,
     trustProxy,
+    indexerEnabled,
+    indexerIntervalMs,
+    confirmations,
   });
 }
 
