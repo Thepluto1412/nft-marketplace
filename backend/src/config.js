@@ -1,0 +1,165 @@
+'use strict';
+
+const path = require('node:path');
+const dotenv = require('dotenv');
+const { isAddress } = require('ethers');
+
+const BACKEND_DIR = path.resolve(__dirname, '..');
+
+// Nạp biến môi trường từ backend/.env nếu tồn tại; thiếu file vẫn dùng giá trị mặc định
+dotenv.config({ path: path.join(BACKEND_DIR, '.env') });
+
+const DEFAULTS = {
+  PORT: '4000',
+  RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
+  CHAIN_ID: '11155111',
+  MYNFT_ADDRESS: '0x2062f74F44642FF8C363cCcF502472B9B6a64EB2',
+  MARKET_ADDRESS: '0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e',
+  START_BLOCK: '12162692',
+  DB_PATH: './data/marketplace.db',
+  MODE: 'IDS',
+  ADMIN_KEY: '',
+  TRUST_PROXY: 'false',
+};
+
+/**
+ * Kiểm tra và chuyển đổi chuỗi số nguyên không âm trong khoảng cho phép.
+ */
+function parseInteger(raw, name, errors, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  const trimmed = String(raw).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    errors.push(`${name} phải là số nguyên trong khoảng ${min}..${max}`);
+    return 0;
+  }
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < min || num > max) {
+    errors.push(`${name} phải là số nguyên trong khoảng ${min}..${max}`);
+    return 0;
+  }
+  return num;
+}
+
+/**
+ * Kiểm tra địa chỉ Ethereum hợp lệ và chuẩn hóa về chữ thường.
+ */
+function parseAddress(raw, name, errors) {
+  const trimmed = String(raw).trim();
+  if (!isAddress(trimmed)) {
+    errors.push(`${name} không phải địa chỉ Ethereum hợp lệ`);
+    return '';
+  }
+  return trimmed.toLowerCase();
+}
+
+/**
+ * Kiểm tra URL RPC có giao thức http hoặc https.
+ */
+function parseRpcUrl(raw, errors) {
+  const trimmed = String(raw).trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      errors.push('RPC_URL phải dùng giao thức http: hoặc https:');
+      return '';
+    }
+    return trimmed;
+  } catch {
+    errors.push('RPC_URL không phải URL hợp lệ');
+    return '';
+  }
+}
+
+/**
+ * Kiểm tra chế độ bảo vệ IDS hoặc IPS.
+ */
+function parseMode(raw, errors) {
+  const normalized = String(raw).trim().toUpperCase();
+  if (normalized !== 'IDS' && normalized !== 'IPS') {
+    errors.push('MODE phải là IDS hoặc IPS');
+    return 'IDS';
+  }
+  return normalized;
+}
+
+/**
+ * Chuẩn hóa đường dẫn CSDL; đường dẫn tương đối được tính từ thư mục backend/.
+ */
+function parseDbPath(raw, errors) {
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    errors.push('DB_PATH không được để trống');
+    return '';
+  }
+  if (trimmed === ':memory:' || path.isAbsolute(trimmed)) {
+    return trimmed;
+  }
+  return path.resolve(BACKEND_DIR, trimmed);
+}
+
+/**
+ * Kiểm tra khóa quản trị (cho phép trống ở bước này, nếu có phải >= 16 ký tự).
+ */
+function parseAdminKey(raw, errors) {
+  const value = String(raw ?? '');
+  if (value !== '' && value.length < 16) {
+    // Tuyệt đối không đưa giá trị ADMIN_KEY vào thông báo lỗi
+    errors.push('ADMIN_KEY quá ngắn (tối thiểu 16 ký tự)');
+    return '';
+  }
+  return value;
+}
+
+/**
+ * Chuẩn hóa cấu hình trust proxy cho Express.
+ */
+function parseTrustProxy(raw, errors) {
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    errors.push('TRUST_PROXY không được để trống');
+    return false;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false') return false;
+  if (lower === 'true') return true;
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number(trimmed);
+    if (Number.isSafeInteger(hops)) return hops;
+    errors.push('TRUST_PROXY dạng số không hợp lệ');
+    return false;
+  }
+  return trimmed;
+}
+
+function loadConfig(env = process.env) {
+  const errors = [];
+
+  const port = parseInteger(env.PORT ?? DEFAULTS.PORT, 'PORT', errors, { min: 1, max: 65535 });
+  const rpcUrl = parseRpcUrl(env.RPC_URL ?? DEFAULTS.RPC_URL, errors);
+  const chainId = parseInteger(env.CHAIN_ID ?? DEFAULTS.CHAIN_ID, 'CHAIN_ID', errors);
+  const myNftAddress = parseAddress(env.MYNFT_ADDRESS ?? DEFAULTS.MYNFT_ADDRESS, 'MYNFT_ADDRESS', errors);
+  const marketAddress = parseAddress(env.MARKET_ADDRESS ?? DEFAULTS.MARKET_ADDRESS, 'MARKET_ADDRESS', errors);
+  const startBlock = parseInteger(env.START_BLOCK ?? DEFAULTS.START_BLOCK, 'START_BLOCK', errors);
+  const dbPath = parseDbPath(env.DB_PATH ?? DEFAULTS.DB_PATH, errors);
+  const mode = parseMode(env.MODE ?? DEFAULTS.MODE, errors);
+  const adminKey = parseAdminKey(env.ADMIN_KEY ?? DEFAULTS.ADMIN_KEY, errors);
+  const trustProxy = parseTrustProxy(env.TRUST_PROXY ?? DEFAULTS.TRUST_PROXY, errors);
+
+  if (errors.length > 0) {
+    throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
+  }
+
+  return Object.freeze({
+    port,
+    rpcUrl,
+    chainId,
+    myNftAddress,
+    marketAddress,
+    startBlock,
+    dbPath,
+    mode,
+    adminKey,
+    trustProxy,
+  });
+}
+
+module.exports = loadConfig();
