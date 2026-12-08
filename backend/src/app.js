@@ -2,6 +2,12 @@
 
 const express = require('express');
 const { COLLECTIONS } = require('./db');
+const { ApiError } = require('./api/errors');
+const createNftsRouter = require('./routes/nfts');
+const createOwnersRouter = require('./routes/owners');
+const createActivityRouter = require('./routes/activity');
+const createStatsRouter = require('./routes/stats');
+const createMarketEventsRouter = require('./routes/marketEvents');
 
 /**
  * Khởi tạo ứng dụng Express (chưa gọi listen để tái sử dụng trong kiểm thử).
@@ -44,6 +50,12 @@ function createApp({ db, config, getIndexerStatus = null }) {
     });
   });
 
+  app.use('/api/nfts', createNftsRouter({ db, config }));
+  app.use('/api/owners', createOwnersRouter({ db, config }));
+  app.use('/api/activity', createActivityRouter({ db, config }));
+  app.use('/api/stats', createStatsRouter({ db, config }));
+  app.use('/api/market-events', createMarketEventsRouter({ db, config }));
+
   // Bắt mọi đường dẫn /api/... chưa được định nghĩa
   app.use('/api', (req, res) => {
     res.status(404).json({
@@ -56,6 +68,13 @@ function createApp({ db, config, getIndexerStatus = null }) {
 
   // Bộ xử lý lỗi tập trung: chỉ ghi stack ra log máy chủ, không gửi về client
   app.use((err, req, res, _next) => {
+    if (err instanceof ApiError) {
+      const error = { code: err.code, message: err.message };
+      if (Array.isArray(err.details) && err.details.length > 0) {
+        error.details = err.details;
+      }
+      return res.status(err.status).json({ error });
+    }
     // Lỗi do client (JSON hỏng → 400, body quá 10kb → 413): trả đúng mã 4xx,
     // không coi là lỗi máy chủ. Đây là dạng request mà các bài tấn công hay gửi.
     if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {

@@ -33,7 +33,7 @@
 //   "bia mộ" mang pos, để event cũ quét lại không làm listing sống lại).
 //   Listing cũ (stale) tính lúc truy vấn: seller khác owner hiện tại.
 //
-// chain_state { _id: 'market', feeBps, accumulatedFeesWei, paused, updatedAt }
+// chain_state { _id: 'market', feeBps, accumulatedFeesWei, paused, owner, updatedAt }
 //   Đọc thẳng từ contract sau mỗi vòng có event mới.
 //
 // ---------------------------------------------------------------------------

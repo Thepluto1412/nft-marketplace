@@ -87,3 +87,16 @@ Cách indexer giữ dữ liệu đúng:
 | `src/indexer/metadata.js` | Tách tên, mô tả từ tokenURI dạng data URI (không tải URL ngoài) |
 | `src/indexer/indexer.js` | Vòng đồng bộ theo lô |
 | `src/indexer/cli.js`, `verify.js` | Lệnh `npm run sync`, `npm run verify` |
+
+## REST API
+
+Mọi endpoint chỉ đọc MongoDB (chi tiết trong `docs/API.md`):
+
+- `GET /api/health` — Trạng thái dịch vụ, block đã đồng bộ, chế độ IDS/IPS, trạng thái indexer
+- `GET /api/nfts` — Tìm kiếm, lọc, sắp xếp, phân trang danh sách NFT
+- `GET /api/nfts/:tokenId` — Chi tiết một NFT theo `tokenId`
+- `GET /api/nfts/:tokenId/history` — Lịch sử hoạt động của một NFT
+- `GET /api/owners/:address/nfts` — Danh sách NFT thuộc một địa chỉ ví
+- `GET /api/activity` — Hoạt động gần đây toàn sàn
+- `GET /api/stats` — Thống kê tổng quan của sàn và bộ sưu tập
+- `GET /api/market-events` — Sự kiện quản trị sàn (`FeeUpdated`, `FeesWithdrawn`, `Paused`, `Unpaused`)

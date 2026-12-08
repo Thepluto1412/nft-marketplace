@@ -25,6 +25,8 @@ const MARKETPLACE_ABI = [
   'function feeBps() view returns (uint256)',
   'function accumulatedFees() view returns (uint256)',
   'function paused() view returns (bool)',
+  // Ownable (OpenZeppelin v5)
+  'function owner() view returns (address)',
 ];
 
 module.exports = { MY_NFT_ABI, MARKETPLACE_ABI };

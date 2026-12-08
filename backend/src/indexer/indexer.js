@@ -11,19 +11,21 @@ const { COLLECTIONS } = require('../db');
 const { decodeLog } = require('./decode');
 const { createApplier } = require('./apply');
 
-// Đọc 3 giá trị của sàn mà event không cho biết trực tiếp (phí tích lũy phụ thuộc feeBps
+// Đọc 4 giá trị của sàn mà event không cho biết trực tiếp (phí tích lũy phụ thuộc feeBps
 // tại thời điểm bán). Gọi 1 lần mỗi vòng có event mới, không phải mỗi request API.
 async function readMarketState(provider, marketAddress) {
   const market = new Contract(marketAddress, MARKETPLACE_ABI, provider);
-  const [feeBps, accumulatedFees, paused] = await Promise.all([
+  const [feeBps, accumulatedFees, paused, owner] = await Promise.all([
     market.feeBps(),
     market.accumulatedFees(),
     market.paused(),
+    market.owner(),
   ]);
   return {
     feeBps: Number(feeBps),
     accumulatedFeesWei: accumulatedFees.toString(),
     paused: Boolean(paused),
+    owner: owner.toLowerCase(),
   };
 }
 

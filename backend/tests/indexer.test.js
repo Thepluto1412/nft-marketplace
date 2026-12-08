@@ -73,7 +73,7 @@ function makeChain() {
   return chain;
 }
 
-const fakeChainState = async () => ({ feeBps: 1000, accumulatedFeesWei: '123', paused: false });
+const fakeChainState = async () => ({ feeBps: 1000, accumulatedFeesWei: '123', paused: false, owner: A });
 
 // Kịch bản gồm các tình huống khó: bán qua sàn, chuyển NFT ngoài sàn (listing cũ),
 // chủ mới niêm yết đè, hủy niêm yết, NFT của contract khác, metadata hỏng.
