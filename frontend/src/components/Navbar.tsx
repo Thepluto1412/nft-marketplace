@@ -128,6 +128,7 @@ export default function Navbar() {
     { to: '/', label: 'Phòng tranh', end: true },
     { to: '/portfolio', label: 'Danh mục', end: false },
     { to: '/activity', label: 'Hoạt động', end: false },
+    { to: '/guide', label: 'Hướng dẫn', end: false },
     ...(isOwner ? [{ to: '/admin', label: 'Quản trị', end: false }] : []),
   ]
 

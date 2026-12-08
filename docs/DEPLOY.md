@@ -13,16 +13,20 @@ Internet ──► :8080  web      Nginx: frontend tĩnh + chuyển /api/ sang b
                     backend  Node 24: REST API + indexer Sepolia (không mở cổng ra ngoài)
                      │
                      ▼
-                    mongo    MongoDB 8, có mật khẩu (không mở cổng ra ngoài)
+                    mongo    MongoDB 4.4, có mật khẩu (không mở cổng ra ngoài)
 ```
 
 Ba container nằm trong mạng Docker riêng của dự án `nft-marketplace`. Chỉ cổng 8080 được mở ra Internet.
 
+MongoDB dùng bản 4.4 vì CPU của VPS không hỗ trợ AVX. Từ bản 5.0, `mongod` cần AVX và dừng ngay với mã thoát 132.
+
 | File | Vai trò |
 |---|---|
 | `deploy/docker-compose.yml` | Khai báo 3 container, giới hạn RAM và log |
-| `deploy/nginx/default.conf` | Header bảo mật, CSP, giới hạn 20 req/s cho `/api/`, ghi IP thật vào `X-Forwarded-For` |
-| `deploy/mongo-init/01-app-user.js` | Tạo user `nft_app` chỉ có quyền đọc/ghi `nft_marketplace` |
+| `deploy/nginx/default.conf` | Giới hạn 20 req/s cho `/api/`, ghi IP thật vào `X-Forwarded-For`, `noindex` và `Cache-Control: no-cache` cho `/api/`, cache dài cho `/assets/` |
+| `deploy/nginx/security-headers.conf` | Header bảo mật và CSP dùng chung, được include vào từng location |
+| `deploy/mongo-init/01-app-user.sh` | Tạo user `nft_app` chỉ có quyền đọc/ghi `nft_marketplace` |
+| `frontend/public/robots.txt` | Không cho máy tìm kiếm lập chỉ mục `/api/` |
 | `deploy/.env.example` | Mẫu cấu hình; file `.env` thật chỉ nằm trên máy chủ |
 | `deploy/init-env.sh` | Tạo `.env` với mật khẩu ngẫu nhiên ngay trên máy chủ |
 | `deploy/pack.ps1` | Đóng gói mã nguồn trên Windows (bỏ `node_modules`, `dist`, `.env`) |
@@ -70,8 +74,12 @@ Trên Windows, chạy lại `pack.ps1` và `scp` như trên. Sau đó, trên VPS
 ```sh
 tar -xzf /root/nft-marketplace.tgz -C /opt/nft-marketplace
 cd /opt/nft-marketplace/deploy
-docker compose up -d --build
+docker compose build
+docker compose run --rm --no-deps web nginx -t
+docker compose up -d
 ```
+
+Lệnh `nginx -t` kiểm tra cấu hình Nginx mới trong một container tạm, trước khi thay container web đang chạy. Nếu nó báo lỗi thì **dừng lại, không chạy `up -d`**: web cũ vẫn chạy bình thường trong lúc sửa.
 
 Gói mã nguồn không chứa `.env`, nên mật khẩu trên máy chủ được giữ nguyên.
 
@@ -83,7 +91,7 @@ Gói mã nguồn không chứa `.env`, nên mật khẩu trên máy chủ đư�
 | Log truy cập Nginx | `docker compose logs -f web` |
 | Khởi động lại backend | `docker compose restart backend` |
 | Dừng web (giữ dữ liệu) | `docker compose down` |
-| Vào MongoDB | `docker compose exec mongo mongosh -u root -p --authenticationDatabase admin` (mật khẩu ở dòng `MONGO_ROOT_PASSWORD` trong `.env`) |
+| Vào MongoDB | `docker compose exec mongo mongo -u root -p --authenticationDatabase admin` (bản 4.4 dùng shell `mongo`; mật khẩu ở dòng `MONGO_ROOT_PASSWORD` trong `.env`) |
 
 ## Những việc KHÔNG được làm trên máy này
 

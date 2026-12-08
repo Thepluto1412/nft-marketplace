@@ -1,0 +1,4 @@
+# Atelier: website đồ án trên mạng thử Sepolia.
+# Dữ liệu JSON của API không cần lập chỉ mục.
+User-agent: *
+Disallow: /api/

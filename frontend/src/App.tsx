@@ -6,6 +6,7 @@ import { useMarketplaceConfig } from './hooks/useMarketplaceConfig'
 import Navbar from './components/Navbar'
 import MarketTicker from './components/MarketTicker'
 import Banner from './components/Banner'
+import ProjectNotice from './components/ProjectNotice'
 import { ACTIVE_NETWORK, addrLink } from './chain/networks'
 import { dataSource } from './data'
 import { shortAddr } from './lib/format'
@@ -14,6 +15,7 @@ const Explore = lazy(() => import('./pages/Explore'))
 const NftDetail = lazy(() => import('./pages/NftDetail'))
 const Mine = lazy(() => import('./pages/Mine'))
 const Activity = lazy(() => import('./pages/Activity'))
+const Guide = lazy(() => import('./pages/Guide'))
 const Admin = lazy(() => import('./pages/Admin'))
 const About = lazy(() => import('./pages/About'))
 const NotFound = lazy(() => import('./pages/NotFound'))
@@ -93,11 +95,39 @@ function ViewTransitionObserver() {
 }
 
 function AppContent() {
+  const NOTICE_KEY = 'atelier.projectNotice.v1'
   const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
   const [syncedToBlock, setSyncedToBlock] = useState<number | null>(null)
   const [blockPulsing, setBlockPulsing] = useState(false)
   const prevSyncedBlockRef = useRef<number | null>(null)
+  const [noticeOpen, setNoticeOpen] = useState(() => {
+    try {
+      const dismissed = window.localStorage.getItem(NOTICE_KEY) === 'dismissed'
+      const acked = window.sessionStorage.getItem(NOTICE_KEY) === 'ack'
+      return !dismissed && !acked
+    } catch {
+      return true
+    }
+  })
+
+  const handleAcknowledgeNotice = () => {
+    try {
+      window.sessionStorage.setItem(NOTICE_KEY, 'ack')
+    } catch {
+      // Bỏ qua lỗi lưu trữ ở chế độ ẩn danh
+    }
+    setNoticeOpen(false)
+  }
+
+  const handleDismissNoticeForever = () => {
+    try {
+      window.localStorage.setItem(NOTICE_KEY, 'dismissed')
+    } catch {
+      // Bỏ qua lỗi lưu trữ ở chế độ ẩn danh
+    }
+    setNoticeOpen(false)
+  }
 
   useEffect(() => {
     let mounted = true
@@ -143,6 +173,12 @@ function AppContent() {
       </a>
 
       <ViewTransitionObserver />
+
+      <ProjectNotice
+        open={noticeOpen}
+        onAcknowledge={handleAcknowledgeNotice}
+        onDismissForever={handleDismissNoticeForever}
+      />
 
       {/* Header 56px */}
       <Navbar />
@@ -193,6 +229,7 @@ function AppContent() {
             <Route path="/portfolio" element={<Mine />} />
             <Route path="/mine" element={<Navigate to="/portfolio" replace />} />
             <Route path="/activity" element={<Activity />} />
+            <Route path="/guide" element={<Guide />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/about" element={<About />} />
             <Route path="*" element={<NotFound />} />
@@ -202,8 +239,8 @@ function AppContent() {
 
       {/* Chân trang */}
       <footer className="border-t border-[var(--hairline)] bg-[var(--panel)] py-4 text-xs text-[var(--muted)]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 flex flex-col md:flex-row items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 flex flex-col lg:flex-row items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
             <span
               title={
                 syncedToBlock !== null
@@ -225,6 +262,14 @@ function AppContent() {
             </span>
             <span className="text-[var(--hairline)]" aria-hidden="true">|</span>
             <span>{ACTIVE_NETWORK.name}</span>
+            <span className="text-[var(--hairline)]" aria-hidden="true">|</span>
+            <button
+              type="button"
+              onClick={() => setNoticeOpen(true)}
+              className="underline hover:text-[var(--text)] cursor-pointer"
+            >
+              Đồ án môn học — không giao dịch thật
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 tabular font-mono">
@@ -250,7 +295,10 @@ function AppContent() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 whitespace-nowrap">
+            <Link to="/guide" className="hover:text-[var(--text)] transition-colors duration-180">
+              Hướng dẫn
+            </Link>
             <Link to="/about" className="hover:text-[var(--text)] transition-colors duration-180">
               Giới thiệu
             </Link>
