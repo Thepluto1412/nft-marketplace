@@ -15,3 +15,7 @@ backend/data/
 .skills/
 skills/
 .agents/
+
+# Triển khai: file bí mật và gói mã nguồn chỉ nằm trên máy
+deploy/.env
+deploy/*.tgz

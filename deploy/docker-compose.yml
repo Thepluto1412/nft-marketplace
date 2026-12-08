@@ -1,0 +1,102 @@
+# Triển khai NFT Marketplace lên VPS dùng chung (192.0.2.10).
+# Cả dự án chạy trong 3 container riêng, mạng riêng, chỉ mở DUY NHẤT cổng WEB_PORT (mặc định 8080).
+# Không đụng tới cổng, cơ sở dữ liệu hay container của người khác trên máy.
+#
+# Chạy trong thư mục deploy/:  docker compose up -d --build
+name: nft-marketplace
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"   # máy dùng chung: giới hạn log để không đầy ổ
+    max-file: "3"
+
+services:
+  mongo:
+    # MongoDB 5.0 trở lên cần CPU có tập lệnh AVX. CPU ảo của VPS này không có AVX
+    # (mongo:8.0 chết ngay với mã 132 = SIGILL), nên dùng 4.4, bản cuối không cần AVX.
+    image: ${MONGO_IMAGE:-mongo:4.4}
+    restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?Thiếu MONGO_ROOT_USER trong .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Thiếu MONGO_ROOT_PASSWORD trong .env}
+      MONGO_INITDB_DATABASE: nft_marketplace
+      MONGO_APP_USER: ${MONGO_APP_USER:?Thiếu MONGO_APP_USER trong .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Thiếu MONGO_APP_PASSWORD trong .env}
+    volumes:
+      - mongo-data:/data/db
+      # Chỉ chạy ở lần khởi động đầu tiên (khi volume còn trống): tạo user riêng cho backend
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    # KHÔNG có "ports": MongoDB chỉ truy cập được từ trong mạng Docker của dự án
+    healthcheck:
+      # mongo:4.4 chỉ có shell "mongo", bản mới chỉ có "mongosh": thử cả hai
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok' 2>/dev/null || mongo --quiet --eval 'db.adminCommand(\"ping\").ok'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 1g
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  backend:
+    build: ../backend
+    image: nft-marketplace-backend:latest
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: "4000"
+      RPC_URL: ${RPC_URL:-https://ethereum-sepolia-rpc.publicnode.com}
+      CHAIN_ID: "11155111"
+      MYNFT_ADDRESS: "0x2062f74F44642FF8C363cCcF502472B9B6a64EB2"
+      MARKET_ADDRESS: "0x9fDCF5BFC84BCbD1EB73F7496B6D3bCC2FA3703e"
+      START_BLOCK: "12162692"
+      MONGO_URL: mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/nft_marketplace?authSource=nft_marketplace
+      MONGO_DB: nft_marketplace
+      MODE: ${MODE:-IDS}
+      ADMIN_KEY: ${ADMIN_KEY:?Thiếu ADMIN_KEY trong .env}
+      # Nginx nằm trong mạng Docker (địa chỉ 172.x/10.x), nên tin proxy ở dải mạng nội bộ
+      # để req.ip là IP thật của người truy cập (Nginx ghi đè X-Forwarded-For, client không giả được).
+      TRUST_PROXY: uniquelocal
+      INDEXER_ENABLED: "true"
+      INDEXER_INTERVAL_MS: "15000"
+      CONFIRMATIONS: "2"
+    # KHÔNG có "ports": backend chỉ nhận request đi qua Nginx
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *logging
+
+  web:
+    build:
+      context: ../frontend
+      args:
+        VITE_PUBLIC_RPC: ${VITE_PUBLIC_RPC:-https://ethereum-sepolia-rpc.publicnode.com}
+        VITE_DATA_SOURCE: chain
+        VITE_CONTRACTS_VERIFIED: ${VITE_CONTRACTS_VERIFIED:-false}
+    image: nft-marketplace-web:latest
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  mongo-data:
