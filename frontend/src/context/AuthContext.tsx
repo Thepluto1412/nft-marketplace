@@ -60,6 +60,7 @@ export interface AuthMethods {
 export interface RegisterInput {
   username: string
   password: string
+  email?: string
   consentTerms: boolean
   consentPrivacy: boolean
 }
@@ -216,9 +217,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ): Promise<AuthUser> => {
       onStage?.('captcha')
       const captcha = await getCaptcha('register')
+      const trimmedEmail = input.email?.trim()
       const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/register', {
         username: input.username,
         password: input.password,
+        ...(trimmedEmail ? { email: trimmedEmail } : {}),
         consentTerms: input.consentTerms,
         consentPrivacy: input.consentPrivacy,
         captcha,

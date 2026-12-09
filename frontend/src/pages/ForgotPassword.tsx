@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, MailCheck } from 'lucide-react'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
 import {
   confirmPasswordReset,
@@ -18,15 +18,29 @@ function countPasswordClasses(pw: string): number {
   return count
 }
 
+function readTokenFromLocation(): string | null {
+  const hash = window.location.hash.replace(/^#/, '')
+  if (hash) {
+    const fromHash = new URLSearchParams(hash).get('token')?.trim()
+    if (fromHash && fromHash.length >= 32) return fromHash
+  }
+  const fromQuery = new URLSearchParams(window.location.search).get('token')?.trim()
+  if (fromQuery && fromQuery.length >= 32) return fromQuery
+  return null
+}
+
+type Step = 'request' | 'sent' | 'reset' | 'done'
+
 export default function ForgotPassword() {
   const { config, status: configStatus } = useRuntimeConfig()
-  const [step, setStep] = useState<'request' | 'reset' | 'done'>('request')
+  const [step, setStep] = useState<Step>('request')
 
   const [email, setEmail] = useState('')
   const [requestResult, setRequestResult] = useState<ForgotPasswordResponse | null>(null)
   const [stageText, setStageText] = useState<string | null>(null)
 
   const [token, setToken] = useState('')
+  const [fromEmailLink, setFromEmailLink] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -37,6 +51,14 @@ export default function ForgotPassword() {
 
   useEffect(() => {
     document.title = 'Quên mật khẩu — Atelier'
+    const urlToken = readTokenFromLocation()
+    if (urlToken) {
+      setToken(urlToken)
+      setFromEmailLink(true)
+      setStep('reset')
+      // Xóa token khỏi thanh địa chỉ trình duyệt ngay sau khi đọc.
+      window.history.replaceState(null, '', '/forgot-password')
+    }
   }, [])
 
   const enabled =
@@ -60,16 +82,21 @@ export default function ForgotPassword() {
         setStageText('Đang xác minh chống máy tự động…')
       })
       setRequestResult(res)
-      if (res.previewToken) {
-        setToken(res.previewToken)
-      }
-      setStep('reset')
+      setStep('sent')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể gửi yêu cầu đặt lại mật khẩu.')
     } finally {
       setBusy(false)
       setStageText(null)
     }
+  }
+
+  const handleOpenPreviewLink = () => {
+    if (!requestResult?.previewToken) return
+    setToken(requestResult.previewToken)
+    setFromEmailLink(true)
+    setError(null)
+    setStep('reset')
   }
 
   const handleReset = async (e: FormEvent) => {
@@ -107,13 +134,19 @@ export default function ForgotPassword() {
 
       <section className="panel-surface p-6 space-y-5">
         <header className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
+            Tài khoản Atelier
+          </p>
           <div className="flex items-center gap-2">
             <KeyRound size={18} className="text-[var(--accent)]" aria-hidden="true" />
-            <h1 className="font-sans font-semibold text-xl text-[var(--text)]">Quên mật khẩu</h1>
+            <h1 className="font-sans font-semibold text-xl text-[var(--text)]">
+              {step === 'reset' ? 'Thiết lập mật khẩu mới' : 'Quên mật khẩu?'}
+            </h1>
           </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Chỉ áp dụng cho tài khoản mật khẩu đã xác minh email (KYC mức 1). Mã đặt lại dùng một
-            lần và hết hạn sau 15 phút.
+            {step === 'reset'
+              ? 'Nhập mật khẩu mới cho tài khoản của bạn. Sau khi đổi xong, mọi phiên đăng nhập cũ sẽ tự động đăng xuất.'
+              : 'Nhập email đã xác minh (KYC mức 1) của tài khoản mật khẩu để nhận liên kết đặt lại mật khẩu dùng một lần.'}
           </p>
         </header>
 
@@ -133,6 +166,47 @@ export default function ForgotPassword() {
               Đăng nhập bằng mật khẩu mới
             </Link>
           </div>
+        ) : step === 'sent' ? (
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] space-y-2">
+              <MailCheck size={22} className="text-[var(--accent)]" aria-hidden="true" />
+              <h2 className="font-semibold text-sm text-[var(--text)]">Hướng dẫn khôi phục</h2>
+              <p className="text-[var(--muted)] leading-relaxed">
+                {requestResult?.message ??
+                  'Nếu email này đã được xác minh cho một tài khoản mật khẩu, liên kết đặt lại mật khẩu đã được gửi.'}{' '}
+                Liên kết có hiệu lực trong 15 phút và chỉ dùng được một lần.
+              </p>
+            </div>
+
+            {requestResult?.simulated && requestResult.previewToken && (
+              <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] space-y-2.5 leading-relaxed">
+                <p>{requestResult.notice}</p>
+                <button
+                  type="button"
+                  onClick={handleOpenPreviewLink}
+                  className="btn-primary w-full"
+                >
+                  Mở liên kết đặt lại mật khẩu (mô phỏng)
+                </button>
+              </div>
+            )}
+
+            <Link to="/login" className="btn-secondary w-full justify-center">
+              Quay lại đăng nhập
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError(null)
+                setFromEmailLink(false)
+                setStep('reset')
+              }}
+              className="w-full text-center text-[var(--muted)] hover:text-[var(--text)] underline"
+            >
+              Hoặc nhập mã đặt lại thủ công
+            </button>
+          </div>
         ) : (
           <>
             {error && (
@@ -148,7 +222,8 @@ export default function ForgotPassword() {
               <form onSubmit={(e) => void handleRequest(e)} className="space-y-4 text-xs">
                 {config?.email?.simulated !== false && (
                   <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] leading-relaxed">
-                    Máy chủ đang ở chế độ gửi email <strong>mô phỏng</strong> (không gửi mail thật).
+                    Máy chủ đang ở chế độ gửi email <strong>mô phỏng</strong> (chưa bật Resend nên
+                    chưa gửi thư tới hộp thư thật).
                   </div>
                 )}
 
@@ -174,51 +249,27 @@ export default function ForgotPassword() {
 
                 <button type="submit" disabled={busy || !email.trim()} className="btn-primary w-full">
                   {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                  <span>Gửi mã đặt lại mật khẩu</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null)
-                    setStep('reset')
-                  }}
-                  className="btn-secondary w-full"
-                >
-                  Tôi đã có mã đặt lại
+                  <span>Gửi hướng dẫn đặt lại</span>
                 </button>
               </form>
             ) : (
               <form onSubmit={(e) => void handleReset(e)} className="space-y-4 text-xs">
-                {requestResult && (
-                  <div
-                    role="status"
-                    className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] text-[var(--text)] leading-relaxed space-y-2"
-                  >
-                    <p>{requestResult.message}</p>
-                    {requestResult.simulated && requestResult.previewToken && (
-                      <div className="p-2.5 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] space-y-1 break-all">
-                        <p>{requestResult.notice}</p>
-                        <p className="font-mono">{requestResult.previewToken}</p>
-                      </div>
-                    )}
+                {!fromEmailLink && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="reset-token" className="block font-medium text-[var(--text)]">
+                      Mã đặt lại mật khẩu
+                    </label>
+                    <input
+                      id="reset-token"
+                      type="text"
+                      required
+                      value={token}
+                      disabled={busy}
+                      onChange={(e) => setToken(e.target.value)}
+                      className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] font-mono text-xs text-[var(--text)]"
+                    />
                   </div>
                 )}
-
-                <div className="space-y-1.5">
-                  <label htmlFor="reset-token" className="block font-medium text-[var(--text)]">
-                    Mã đặt lại mật khẩu
-                  </label>
-                  <input
-                    id="reset-token"
-                    type="text"
-                    required
-                    value={token}
-                    disabled={busy}
-                    onChange={(e) => setToken(e.target.value)}
-                    className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] font-mono text-xs text-[var(--text)]"
-                  />
-                </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -284,15 +335,16 @@ export default function ForgotPassword() {
                     disabled={busy}
                     onClick={() => {
                       setError(null)
+                      setFromEmailLink(false)
                       setStep('request')
                     }}
                     className="btn-secondary"
                   >
-                    Gửi mã mới
+                    Gửi lại liên kết
                   </button>
                   <button type="submit" disabled={!canReset} className="btn-primary flex-1">
                     {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                    <span>Đổi mật khẩu</span>
+                    <span>Đặt lại mật khẩu</span>
                   </button>
                 </div>
               </form>

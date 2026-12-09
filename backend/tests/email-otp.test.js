@@ -263,6 +263,10 @@ describe('Email OTP (KYC mức 1) & Quên mật khẩu', () => {
     const hitBody = await hitRes.json();
     assert.equal(hitBody.message, missBody.message);
     assert.ok(hitBody.previewToken);
+    assert.equal(hitBody.previewUrl, `${ORIGIN}/forgot-password#token=${hitBody.previewToken}`);
+    const lastResetMail = sentEmails[sentEmails.length - 1];
+    assert.ok(lastResetMail.html && lastResetMail.html.includes('Đặt lại mật khẩu'));
+    assert.ok(lastResetMail.html.includes(`#token=${hitBody.previewToken}`));
 
     // Đổi mật khẩu thành công
     const resetRes = await fetch(`${baseUrl}/api/auth/password/reset`, {

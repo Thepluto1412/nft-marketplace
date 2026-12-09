@@ -99,6 +99,8 @@ const COLLECTIONS = Object.freeze({
   oauthPending: 'oauth_pending',
   fiatOrders: 'fiat_orders',
   paymentWebhooks: 'payment_webhooks',
+  vndItems: 'vnd_items',
+  vndOrders: 'vnd_orders',
 });
 
 const LOG_TTL_SECONDS = 30 * 24 * 3600;
@@ -231,6 +233,13 @@ async function ensureIndexes(db) {
     ]),
     c(COLLECTIONS.paymentWebhooks).createIndexes([
       { key: { receivedAt: 1 }, name: 'ttl_received', expireAfterSeconds: ALERT_TTL_SECONDS },
+    ]),
+    c(COLLECTIONS.vndItems).createIndexes([
+      { key: { sortOrder: 1 }, name: 'sort_order' },
+    ]),
+    c(COLLECTIONS.vndOrders).createIndexes([
+      { key: { userId: 1, createdAt: -1 }, name: 'user_created' },
+      { key: { itemId: 1, status: 1 }, name: 'item_status' },
     ]),
   ]);
 }

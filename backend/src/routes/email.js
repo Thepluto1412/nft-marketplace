@@ -30,11 +30,13 @@ const {
   generateOtpCode,
   hashOtp,
   verifyOtpHash,
+  buildPasswordResetEmailHtml,
+  buildOtpEmailHtml,
   createEmailSender,
 } = require('../auth/email');
 
 const GENERIC_FORGOT_MESSAGE =
-  'Nếu email này đã được xác minh cho một tài khoản mật khẩu, mã đặt lại mật khẩu đã được gửi.';
+  'Nếu email này đã được xác minh cho một tài khoản mật khẩu, liên kết đặt lại mật khẩu đã được gửi.';
 
 function rawField(raw) {
   return raw;
@@ -115,8 +117,10 @@ function createMeEmailRouter({ db, config, rateLimits = {}, emailTransport = nul
     try {
       await sender.send({
         to: body.email,
-        subject: 'Atelier — Mã OTP xác minh email (KYC mức 1)',
+        subject: 'Atelier · Mã xác thực email (KYC mức 1)',
         text: `Mã OTP xác minh email của bạn trên Atelier là: ${code}\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã này với bất kỳ ai.`,
+        html: buildOtpEmailHtml({ code, expiresMinutes: Math.floor(OTP_TTL_MS / 60_000) }),
+        idempotencyKey: `verify-email/${docId}`,
       });
     } catch (err) {
       await tokensCol.deleteOne({ _id: docId });
@@ -298,12 +302,16 @@ function createPasswordResetRouter({
       expiresAt: new Date(nowMs + RESET_TTL_MS),
     });
 
-    const resetLink = `${config.publicOrigin}/forgot-password`;
+    // Đặt token trong phần #fragment để không đi qua nhật ký truy cập máy chủ hay header Referer.
+    const resetUrl = `${config.publicOrigin}/forgot-password#token=${rawToken}`;
+    const expiresMinutes = Math.floor(RESET_TTL_MS / 60_000);
     try {
       await sender.send({
         to: user.email,
-        subject: 'Atelier — Mã đặt lại mật khẩu',
-        text: `Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu trên Atelier.\nMã dùng một lần (hết hạn sau 15 phút): ${rawToken}\nMở trang ${resetLink} để nhập mã và đặt mật khẩu mới. Nếu không phải bạn, hãy bỏ qua email này.`,
+        subject: 'Atelier · Đặt lại mật khẩu',
+        text: `Bạn vừa yêu cầu đặt lại mật khẩu tài khoản Atelier.\nMở liên kết dùng một lần (hiệu lực ${expiresMinutes} phút) để chọn mật khẩu mới:\n${resetUrl}\n\nNếu không phải bạn yêu cầu, hãy bỏ qua email này.`,
+        html: buildPasswordResetEmailHtml({ resetUrl, expiresMinutes }),
+        idempotencyKey: `reset-password/${tokenId}`,
       });
     } catch (err) {
       await tokensCol.deleteOne({ _id: tokenId });
@@ -311,10 +319,11 @@ function createPasswordResetRouter({
     }
 
     if (sender.simulated) {
-      // Chỉ hiển thị mã thử khi EMAIL_PROVIDER=mock để phục vụ chấm đồ án không cần máy chủ mail.
+      // Chỉ hiển thị liên kết/mã thử khi EMAIL_PROVIDER=mock để phục vụ chấm đồ án không cần máy chủ mail.
       response.previewToken = rawToken;
+      response.previewUrl = resetUrl;
       response.notice =
-        'Chế độ mô phỏng: mã đặt lại mật khẩu chỉ hiển thị ở đây để thử nghiệm. Khi bật dịch vụ gửi email thật (Resend), máy chủ luôn trả lời giống hệt nhau để không lộ email đã đăng ký.';
+        'Chế độ mô phỏng: liên kết đặt lại mật khẩu chỉ hiển thị ở đây để thử nghiệm. Khi bật dịch vụ gửi email thật (Resend), máy chủ gửi email HTML chứa nút bấm và luôn trả lời giống hệt nhau để không lộ email đã đăng ký.';
     }
 
     res.status(200).json(response);

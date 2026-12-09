@@ -10,6 +10,7 @@ export default function Register() {
   const navigate = useNavigate()
 
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -70,6 +71,7 @@ export default function Register() {
         {
           username,
           password,
+          ...(email.trim() ? { email: email.trim() } : {}),
           consentTerms: termsChecked,
           consentPrivacy: privacyChecked,
         },
@@ -79,14 +81,14 @@ export default function Register() {
           }
         },
       )
-      navigate('/account', { replace: true })
+      navigate(email.trim() ? '/account#email-kyc' : '/account', { replace: true })
     } catch (err) {
       if (err instanceof ApiRequestError) {
         if (err.code === 'VALIDATION_ERROR' && err.details && err.details.length > 0) {
           const grouped: Record<string, string[]> = {}
           const extra: string[] = []
           for (const d of err.details) {
-            if (d.field === 'username' || d.field === 'password') {
+            if (d.field === 'username' || d.field === 'password' || d.field === 'email') {
               if (!grouped[d.field]) grouped[d.field] = []
               grouped[d.field].push(d.message)
             } else {
@@ -112,6 +114,7 @@ export default function Register() {
   }
 
   const usernameErrs = fieldErrors.username ?? []
+  const emailErrs = fieldErrors.email ?? []
   const passwordErrs = fieldErrors.password ?? []
 
   return (
@@ -184,6 +187,46 @@ export default function Register() {
               {usernameErrs.length > 0 && (
                 <div id="reg-username-error" role="alert" className="space-y-1 text-xs text-[var(--down)]">
                   {usernameErrs.map((msg) => (
+                    <p key={msg}>{msg}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="reg-email"
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Email (tùy chọn, khuyến nghị)
+              </label>
+              <input
+                id="reg-email"
+                type="email"
+                maxLength={120}
+                autoComplete="email"
+                placeholder="ban@example.com"
+                value={email}
+                disabled={submitting}
+                aria-invalid={emailErrs.length > 0}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (emailErrs.length > 0) {
+                    setFieldErrors((prev) => ({ ...prev, email: [] }))
+                  }
+                }}
+                className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
+                  emailErrs.length > 0
+                    ? 'border-[var(--down)] focus:border-[var(--down)]'
+                    : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                }`}
+              />
+              <p className="text-xs text-[var(--muted)]">
+                Sau khi tạo tài khoản, xác minh mã OTP để bật KYC mức 1 và nhận liên kết quên mật khẩu qua email này.
+              </p>
+              {emailErrs.length > 0 && (
+                <div role="alert" className="space-y-1 text-xs text-[var(--down)]">
+                  {emailErrs.map((msg) => (
                     <p key={msg}>{msg}</p>
                   ))}
                 </div>

@@ -26,6 +26,7 @@ const {
   toPublicFiatOrder,
   toAdminFiatOrder,
 } = require('../payments/fiat');
+const { SHOP_ORDER_PREFIX, settleVndShopOrder } = require('../payments/catalog');
 
 const ORDER_ID_RE = /^AT[A-Z0-9]{10,32}$/;
 const SANDBOX_HOLD_NOTE =
@@ -79,6 +80,71 @@ async function processPaymentWebhook({
   now = Date.now,
 }) {
   const fallbackMode = config?.mode ?? 'IDS';
+
+  // Hỗ trợ IPN VNPay / MoMo sandbox cho cả đơn vật phẩm số ngoài chuỗi trong Cửa hàng VND (mã ATS...).
+  if (typeof orderId === 'string' && orderId.startsWith(SHOP_ORDER_PREFIX)) {
+    const shopCol = db.collection(COLLECTIONS.vndOrders);
+    const shopOrder = await shopCol.findOne({ _id: orderId });
+    if (!shopOrder || shopOrder.provider !== provider) {
+      return { outcome: 'not_found' };
+    }
+    if (!Number.isSafeInteger(amountVnd) || amountVnd !== shopOrder.amountVnd) {
+      await recordFiatAlert(
+        alerts,
+        modeStore,
+        fallbackMode,
+        req,
+        'FIAT_AMOUNT_MISMATCH',
+        `SHOP-${provider}-amount`,
+        `Số tiền webhook ${provider.toUpperCase()} không khớp đơn vật phẩm VND ${orderId}`,
+        { orderId, expectedVnd: shopOrder.amountVnd, receivedVnd: Number(amountVnd) || 0 },
+      );
+      return { outcome: 'amount_mismatch' };
+    }
+    if (providerTxId) {
+      try {
+        await db.collection(COLLECTIONS.paymentWebhooks).insertOne({
+          _id: `${provider}:${String(providerTxId).slice(0, 64)}`,
+          provider,
+          orderId,
+          rawCode: String(rawCode ?? '').slice(0, 32),
+          receivedAt: new Date(now()),
+        });
+      } catch (err) {
+        if (isDuplicateKey(err)) return { outcome: 'already_processed', order: shopOrder };
+        throw err;
+      }
+    }
+    if (!success) {
+      const failed = await shopCol.findOneAndUpdate(
+        { _id: orderId, status: 'pending' },
+        {
+          $set: {
+            status: 'failed',
+            providerTxId: providerTxId ? String(providerTxId).slice(0, 64) : null,
+            providerCode: String(rawCode ?? '').slice(0, 32),
+            statusNote: 'Thanh toán thử nghiệm không thành công hoặc đã bị hủy.',
+            updatedAt: new Date(now()),
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      return failed ? { outcome: 'ok', order: failed } : { outcome: 'already_processed', order: shopOrder };
+    }
+    return settleVndShopOrder({
+      db,
+      orderId,
+      providerTxId,
+      rawCode,
+      simulated: false,
+      alerts,
+      modeStore,
+      fallbackMode,
+      req,
+      now,
+    });
+  }
+
   const ordersCol = db.collection(COLLECTIONS.fiatOrders);
   const order = await ordersCol.findOne({ _id: orderId });
   if (!order || order.provider !== provider) {
@@ -458,12 +524,15 @@ function createPaymentsRouter({
     const cfg = getFiatProviderConfig(config, 'vnpay');
     const orderId = typeof req.query.vnp_TxnRef === 'string' ? req.query.vnp_TxnRef.trim() : '';
     const validSig = Boolean(cfg && req.query.vnp_TmnCode === cfg.tmnCode && verifyVnpaySignature(req.query, cfg.hashSecret));
-    const order = ORDER_ID_RE.test(orderId)
-      ? await db.collection(COLLECTIONS.fiatOrders).findOne({ _id: orderId }, { projection: { tokenId: 1 } })
-      : null;
-    const targetPath = order ? `/item/${order.tokenId}` : '/account';
+    const isShopOrder = ORDER_ID_RE.test(orderId) && orderId.startsWith(SHOP_ORDER_PREFIX);
+    const order =
+      !isShopOrder && ORDER_ID_RE.test(orderId)
+        ? await db.collection(COLLECTIONS.fiatOrders).findOne({ _id: orderId }, { projection: { tokenId: 1 } })
+        : null;
+    const targetPath = isShopOrder ? '/shop' : order ? `/item/${order.tokenId}` : '/account';
     const url = new URL(targetPath, publicOrigin);
-    if (order) url.searchParams.set('fiatOrder', order._id);
+    if (isShopOrder) url.searchParams.set('vndOrder', orderId);
+    else if (order) url.searchParams.set('fiatOrder', order._id);
     const ok = validSig && req.query.vnp_ResponseCode === '00' && req.query.vnp_TransactionStatus === '00';
     url.searchParams.set('fiatResult', validSig ? (ok ? 'ok' : 'failed') : 'invalid');
     res.redirect(302, url.toString());
@@ -478,12 +547,15 @@ function createPaymentsRouter({
         req.query.partnerCode === cfg.partnerCode &&
         verifyMomoSignature(req.query, cfg.accessKey, cfg.secretKey),
     );
-    const order = ORDER_ID_RE.test(orderId)
-      ? await db.collection(COLLECTIONS.fiatOrders).findOne({ _id: orderId }, { projection: { tokenId: 1 } })
-      : null;
-    const targetPath = order ? `/item/${order.tokenId}` : '/account';
+    const isShopOrder = ORDER_ID_RE.test(orderId) && orderId.startsWith(SHOP_ORDER_PREFIX);
+    const order =
+      !isShopOrder && ORDER_ID_RE.test(orderId)
+        ? await db.collection(COLLECTIONS.fiatOrders).findOne({ _id: orderId }, { projection: { tokenId: 1 } })
+        : null;
+    const targetPath = isShopOrder ? '/shop' : order ? `/item/${order.tokenId}` : '/account';
     const url = new URL(targetPath, publicOrigin);
-    if (order) url.searchParams.set('fiatOrder', order._id);
+    if (isShopOrder) url.searchParams.set('vndOrder', orderId);
+    else if (order) url.searchParams.set('fiatOrder', order._id);
     const ok = validSig && String(req.query.resultCode) === '0';
     url.searchParams.set('fiatResult', validSig ? (ok ? 'ok' : 'failed') : 'invalid');
     res.redirect(302, url.toString());

@@ -17,6 +17,7 @@ export interface ForgotPasswordResponse {
   expiresInSec: number
   message: string
   previewToken?: string
+  previewUrl?: string
   notice?: string
 }
 

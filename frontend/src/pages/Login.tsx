@@ -493,6 +493,15 @@ export default function Login() {
                   </>
                 )}
               </button>
+
+              {methods.password && (
+                <p className="text-xs text-[var(--muted)] text-center">
+                  Dùng tài khoản mật khẩu?{' '}
+                  <Link to="/forgot-password" className="text-[var(--accent)] hover:underline">
+                    Quên mật khẩu?
+                  </Link>
+                </p>
+              )}
             </div>
           )}
 

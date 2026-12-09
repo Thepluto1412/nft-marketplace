@@ -146,6 +146,7 @@ export default function Navbar() {
 
   const navLinks = [
     { to: '/', label: 'Phòng tranh', end: true },
+    { to: '/shop', label: 'Cửa hàng VND', end: false },
     { to: '/portfolio', label: 'NFT của tôi', end: false },
     { to: '/activity', label: 'Hoạt động', end: false },
     { to: '/guide', label: 'Hướng dẫn', end: false },

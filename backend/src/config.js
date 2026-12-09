@@ -35,7 +35,7 @@ const DEFAULTS = {
   CAPTCHA_DIFFICULTY: '18',
   TWOFA_ENC_KEY: '',
   EMAIL_PROVIDER: 'mock',
-  EMAIL_FROM: 'Atelier <no-reply@atalier.click>',
+  EMAIL_FROM: 'Atelier <lienhecskh@atalier.click>',
   RESEND_API_KEY: '',
   GOOGLE_CLIENT_ID: '',
   GOOGLE_CLIENT_SECRET: '',

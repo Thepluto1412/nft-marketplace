@@ -32,6 +32,7 @@ const {
   createPaymentsRouter,
   createAdminFiatOrdersRouter,
 } = require('./routes/payments');
+const createShopRouter = require('./routes/shop');
 const createNftsRouter = require('./routes/nfts');
 const createOwnersRouter = require('./routes/owners');
 const createActivityRouter = require('./routes/activity');
@@ -175,6 +176,18 @@ function createApp({
       modeStore,
       fiatFetcher,
       fulfillOrder: fiatFulfillOrder,
+      now,
+    }),
+  );
+  app.use(
+    '/api/shop',
+    createShopRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      fiatFetcher,
       now,
     }),
   );

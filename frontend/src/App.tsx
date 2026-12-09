@@ -38,6 +38,7 @@ const AdminUsers = lazy(() => import('./pages/AdminUsers'))
 const AdminKyc = lazy(() => import('./pages/AdminKyc'))
 const AdminFiatOrders = lazy(() => import('./pages/AdminFiatOrders'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const VndShop = lazy(() => import('./pages/VndShop'))
 const SecurityPolicy = lazy(() => import('./pages/SecurityPolicy'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -268,6 +269,7 @@ function AppContent() {
             <Route path="/" element={<Explore />} />
             <Route path="/item/:id" element={<NftDetail />} />
             <Route path="/nft/:id" element={<LegacyNftRedirect />} />
+            <Route path="/shop" element={<VndShop />} />
             <Route path="/portfolio" element={<Mine />} />
             <Route path="/mine" element={<Navigate to="/portfolio" replace />} />
             <Route path="/activity" element={<Activity />} />

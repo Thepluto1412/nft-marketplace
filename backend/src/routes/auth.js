@@ -52,6 +52,7 @@ const {
   emitAlert,
   recordTwoFaFailure,
 } = require('../auth/twoFactorCrypto');
+const { optionalEmailField } = require('../auth/email');
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
 const RESERVED_USERNAMES = new Set([
@@ -213,6 +214,7 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
     const body = parseJsonBody(req.body, {
       username: registerUsername,
       password: registerPassword,
+      email: optionalEmailField,
       consentTerms: optionalBool,
       consentPrivacy: optionalBool,
       captcha: rawField,
@@ -238,12 +240,22 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
       throw new ApiError(409, 'USERNAME_TAKEN', 'Tên đăng nhập này đã có người dùng');
     }
 
+    if (body.email) {
+      const emailTaken = await db
+        .collection(COLLECTIONS.users)
+        .findOne({ email: body.email, emailVerified: true }, { projection: { _id: 1 } });
+      if (emailTaken) {
+        throw new ApiError(409, 'EMAIL_IN_USE', 'Email này đã được xác minh bởi một tài khoản khác.');
+      }
+    }
+
     const passwordHash = await withHashSlot(() => hashPassword(body.password));
     const now = new Date();
     const userDoc = {
       kind: 'password',
       username: body.username,
       passwordHash,
+      ...(body.email ? { email: body.email, emailVerified: false } : {}),
       createdAt: now,
       lastLoginAt: now,
       consent: { terms: 1, privacy: 1, at: now },

@@ -1,0 +1,301 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const { COLLECTIONS } = require('../db');
+
+const CLAIM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SHOP_ORDER_PREFIX = 'ATS';
+const SHOP_ORDER_TTL_MS = 15 * 60_000;
+
+/**
+ * 6 vật phẩm số thanh toán trực tiếp bằng VND (ấn bản số ngoài chuỗi, không cần ví hay SepoliaETH).
+ * Dùng bộ sinh tranh / mẫu SVG sẵn có trên giao diện (không tải ảnh từ máy chủ ngoài).
+ */
+const DEFAULT_VND_ITEMS = Object.freeze([
+  Object.freeze({
+    _id: 'vnd-vinh-da-voi',
+    sortOrder: 1,
+    name: 'Vịnh đá vôi — Ấn bản số',
+    subtitle: 'Quảng Ninh · Bộ sưu tập Địa hình',
+    category: 'nghe-thuat-sinh',
+    description:
+      'Ấn bản sưu tầm số vẽ bằng thuật toán (SVG), cảm hứng tháp đá vôi vươn giữa sương sớm và mặt nước kẻ nét lam. Thanh toán trực tiếp bằng VND, không cần ví blockchain.',
+    priceVnd: 25_000,
+    stock: 20,
+    sold: 0,
+    active: true,
+    art: { kind: 'motif', motifId: 'vinh', seed: 1201 },
+  }),
+  Object.freeze({
+    _id: 'vnd-pho-co-dem',
+    sortOrder: 2,
+    name: 'Phố cổ đêm đèn — Ấn bản số',
+    subtitle: 'Hà Nội · Bộ sưu tập Địa hình',
+    category: 'nghe-thuat-sinh',
+    description:
+      'Dãy mặt tiền nhà ống cao thấp nối nhau trong sắc đêm, duy nhất một ô cửa còn sáng đèn. Nhận ngay mã sở hữu trong tài khoản sau khi thanh toán.',
+    priceVnd: 49_000,
+    stock: 15,
+    sold: 0,
+    active: true,
+    art: { kind: 'motif', motifId: 'pho', seed: 8608 },
+  }),
+  Object.freeze({
+    _id: 'vnd-dia-mua-pho',
+    sortOrder: 3,
+    name: 'Mưa phùn phố cổ (Đĩa đơn số)',
+    subtitle: 'Lo-fi · 03:42',
+    category: 'am-nhac',
+    description:
+      'Ấn bản bìa đĩa nhạc số phong cách Lo-fi tối giản kèm mã nhận bản phát hành trong đơn hàng. Thanh toán hoàn toàn bằng VND.',
+    priceVnd: 59_000,
+    stock: 25,
+    sold: 0,
+    active: true,
+    art: {
+      kind: 'music',
+      title: 'Mưa phùn phố cổ',
+      artist: 'Atelier Studio',
+      genre: 'Lo-fi',
+      duration: '3:42',
+      seed: 3104,
+    },
+  }),
+  Object.freeze({
+    _id: 'vnd-kiem-lam-ngoc',
+    sortOrder: 4,
+    name: 'Kiếm Lam Ngọc #01',
+    subtitle: 'Vũ khí · Sử thi · Sức mạnh 88',
+    category: 'game',
+    description:
+      'Thẻ vật phẩm trò chơi điện tử độ hiếm Sử thi, chỉ số sức mạnh 88. Giao mã đổi vật phẩm ngay sau khi hoàn tất thanh toán VND.',
+    priceVnd: 79_000,
+    stock: 8,
+    sold: 0,
+    active: true,
+    art: {
+      kind: 'game',
+      name: 'Kiếm Lam Ngọc',
+      game: 'Biên niên Địa hình',
+      type: 'Vũ khí',
+      rarity: 'Sử thi',
+      power: 88,
+      seed: 4411,
+    },
+  }),
+  Object.freeze({
+    _id: 'vnd-ve-trien-lam',
+    sortOrder: 5,
+    name: 'Vé triển lãm Địa hình 2026',
+    subtitle: 'Hạng VIP · Hà Nội · 20/12/2026',
+    category: 've-su-kien',
+    description:
+      'Vé tham quan sự kiện giới thiệu đồ án và triển lãm tranh sinh thuật toán Địa hình. Kèm mã check-in duy nhất cấp riêng cho từng đơn.',
+    priceVnd: 99_000,
+    stock: 30,
+    sold: 0,
+    active: true,
+    art: {
+      kind: 'ticket',
+      eventName: 'Triển lãm Địa hình 2026',
+      date: '2026-12-20',
+      venue: 'Không gian trưng bày Hà Nội',
+      tier: 'VIP',
+      ticketCode: 'AT-DH26-VIP1',
+    },
+  }),
+  Object.freeze({
+    _id: 'vnd-mat-trong-dong',
+    sortOrder: 6,
+    name: 'Mặt trống đồng — Ấn bản sưu tầm',
+    subtitle: 'Đông Sơn · Giới hạn 10 bản',
+    category: 'suu-tam',
+    description:
+      'Ấn bản giới hạn mô phỏng họa tiết mặt trống đồng Đông Sơn với ngôi sao nhiều cánh và vành chim lạc đồng tâm.',
+    priceVnd: 199_000,
+    stock: 10,
+    sold: 0,
+    active: true,
+    art: { kind: 'motif', motifId: 'trongdong', seed: 2626 },
+  }),
+]);
+
+/**
+ * Tự khởi tạo 6 vật phẩm VND mặc định một cách lũy đẳng (không ghi đè tồn kho nếu đã tồn tại).
+ */
+async function ensureVndCatalogSeeded(db) {
+  const now = new Date();
+  const ops = DEFAULT_VND_ITEMS.map((item) => ({
+    updateOne: {
+      filter: { _id: item._id },
+      update: { $setOnInsert: { ...item, createdAt: now } },
+      upsert: true,
+    },
+  }));
+  await db.collection(COLLECTIONS.vndItems).bulkWrite(ops, { ordered: false });
+}
+
+function generateShopOrderId(nowMs = Date.now()) {
+  const dt = new Date(nowMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp =
+    `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}` +
+    `${pad(dt.getUTCHours())}${pad(dt.getUTCMinutes())}${pad(dt.getUTCSeconds())}`;
+  const rand = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `${SHOP_ORDER_PREFIX}${stamp}${rand}`;
+}
+
+function generateClaimCode() {
+  const seg = () => {
+    let out = '';
+    for (let i = 0; i < 4; i += 1) {
+      out += CLAIM_CHARS[crypto.randomInt(CLAIM_CHARS.length)];
+    }
+    return out;
+  };
+  return `AT-VND-${seg()}-${seg()}`;
+}
+
+/**
+ * Hoàn tất đơn mua vật phẩm VND: chuyển trạng thái nguyên tử, trừ tồn kho và cấp mã sở hữu.
+ * Nếu vừa hết hàng thì tự chuyển sang refund_required (Cần hoàn tiền).
+ */
+async function settleVndShopOrder({
+  db,
+  orderId,
+  providerTxId = null,
+  rawCode = null,
+  simulated = false,
+  alerts = null,
+  modeStore = null,
+  fallbackMode = 'IDS',
+  req = null,
+  now = Date.now,
+}) {
+  const ordersCol = db.collection(COLLECTIONS.vndOrders);
+  const itemsCol = db.collection(COLLECTIONS.vndItems);
+  const nowDate = new Date(now());
+
+  const locked = await ordersCol.findOneAndUpdate(
+    { _id: orderId, status: 'pending' },
+    {
+      $set: {
+        status: 'paid_processing',
+        providerTxId: providerTxId ? String(providerTxId).slice(0, 64) : null,
+        providerCode: rawCode !== null && rawCode !== undefined ? String(rawCode).slice(0, 32) : null,
+        paidAt: nowDate,
+        updatedAt: nowDate,
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!locked) {
+    const existing = await ordersCol.findOne({ _id: orderId });
+    return { outcome: existing ? 'already_processed' : 'not_found', order: existing };
+  }
+
+  const decremented = await itemsCol.findOneAndUpdate(
+    { _id: locked.itemId, active: true, stock: { $gt: 0 } },
+    { $inc: { stock: -1, sold: 1 } },
+    { returnDocument: 'after' },
+  );
+
+  if (!decremented) {
+    const reason = 'Vật phẩm vừa hết hàng tại thời điểm xác nhận thanh toán.';
+    const refunded = await ordersCol.findOneAndUpdate(
+      { _id: orderId },
+      {
+        $set: {
+          status: 'refund_required',
+          refundReason: reason,
+          statusNote: `Không thể giao vật phẩm: ${reason}`,
+          updatedAt: new Date(now()),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (alerts) {
+      await alerts.record({
+        ip: req?.ip ?? null,
+        type: 'FIAT_REFUND_REQUIRED',
+        sid: `SHOP-${locked.provider}-out-of-stock`,
+        message: `Đơn vật phẩm VND ${orderId} cần hoàn tiền vì hết hàng`,
+        evidence: { orderId, itemId: locked.itemId, amountVnd: locked.amountVnd },
+        action: 'logged',
+        mode: modeStore ? modeStore.get() : fallbackMode,
+      });
+    }
+    return { outcome: 'ok', order: refunded };
+  }
+
+  const claimCode = generateClaimCode();
+  const note = simulated
+    ? 'Thanh toán thử nghiệm (mô phỏng — 0 ₫ thật). Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+    : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
+
+  const completed = await ordersCol.findOneAndUpdate(
+    { _id: orderId },
+    {
+      $set: {
+        status: 'completed',
+        claimCode,
+        statusNote: note,
+        updatedAt: new Date(now()),
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  return { outcome: 'ok', order: completed };
+}
+
+function toIso(d) {
+  if (!d) return null;
+  return d instanceof Date ? d.toISOString() : String(d);
+}
+
+function toPublicVndItem(doc) {
+  return {
+    id: doc._id,
+    name: doc.name,
+    subtitle: doc.subtitle ?? '',
+    category: doc.category,
+    description: doc.description ?? '',
+    priceVnd: doc.priceVnd,
+    stock: doc.stock ?? 0,
+    sold: doc.sold ?? 0,
+    offChain: true,
+    art: doc.art,
+  };
+}
+
+function toPublicVndOrder(doc) {
+  return {
+    id: doc._id,
+    itemId: doc.itemId,
+    itemName: doc.itemName,
+    art: doc.art,
+    provider: doc.provider,
+    simulated: doc.provider === 'demo',
+    offChain: true,
+    amountVnd: doc.amountVnd,
+    status: doc.status,
+    claimCode: doc.claimCode ?? null,
+    statusNote: doc.statusNote ?? null,
+    refundReason: doc.refundReason ?? null,
+    createdAt: toIso(doc.createdAt),
+    paidAt: toIso(doc.paidAt),
+    expiresAt: toIso(doc.expiresAt),
+  };
+}
+
+module.exports = {
+  DEFAULT_VND_ITEMS,
+  SHOP_ORDER_PREFIX,
+  SHOP_ORDER_TTL_MS,
+  ensureVndCatalogSeeded,
+  generateShopOrderId,
+  generateClaimCode,
+  settleVndShopOrder,
+  toPublicVndItem,
+  toPublicVndOrder,
+};
