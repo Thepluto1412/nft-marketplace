@@ -1,0 +1,27 @@
+# Chế độ HTTPS qua Cloudflare (docs/HTTPS.md). File này chỉ bổ sung cho docker-compose.yml, không chạy riêng.
+# Bật bằng một dòng trong deploy/.env, để mọi lệnh "docker compose ..." tự đọc cả hai file:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+# Khi bật, PUBLIC_ORIGIN trong .env phải là https://<tên-miền> (ví dụ https://atalier.click).
+services:
+  backend:
+    environment:
+      # Bắt buộc có dòng PUBLIC_ORIGIN trong .env. Thiếu thì Compose dừng với thông báo lỗi, thay vì lặng lẽ
+      # dùng địa chỉ IP mặc định (đăng nhập hỏng, cổng 8080 chuyển hướng về chính nó mãi không dừng).
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?chế độ HTTPS cần dòng PUBLIC_ORIGIN=https://<tên-miền> trong deploy/.env}"
+      # Chỉ đúng khi web chạy HTTPS
+      COOKIE_SECURE: "true"
+      HSTS: "true"
+
+  web:
+    build:
+      args:
+        PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?chế độ HTTPS cần dòng PUBLIC_ORIGIN=https://<tên-miền> trong deploy/.env}"
+    ports:
+      # Cloudflare gọi vào cổng này (Origin Rule). Chỉ dải IP của Cloudflare được nhận (nginx/cloudflare.conf).
+      - "${HTTPS_PORT:-8443}:8443"
+    volumes:
+      # Thay default.conf: cổng 80 chỉ còn chuyển hướng sang tên miền, web phục vụ ở cổng 8443
+      - ./nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/cloudflare.conf:/etc/nginx/conf.d/cloudflare.conf:ro
+      # Chứng chỉ origin.pem và khóa origin.key, nằm ngoài thư mục mã nguồn
+      - ${TLS_DIR:-/etc/nft-marketplace/tls}:/etc/nginx/tls:ro

@@ -1,5 +1,6 @@
 # Triển khai NFT Marketplace lên VPS dùng chung (192.0.2.10).
-# Cả dự án chạy trong 3 container riêng, mạng riêng, chỉ mở DUY NHẤT cổng WEB_PORT (mặc định 8080).
+# Cả dự án chạy trong 3 container riêng, mạng riêng, ở chế độ HTTP chỉ mở DUY NHẤT cổng WEB_PORT (mặc định 8080).
+# Chế độ HTTPS qua Cloudflare dùng thêm docker-compose.https.yml (docs/HTTPS.md) và mở thêm cổng 8443, cổng này chỉ nhận Cloudflare.
 # Không đụng tới cổng, cơ sở dữ liệu hay container của người khác trên máy.
 #
 # Chạy trong thư mục deploy/:  docker compose up -d --build
@@ -70,9 +71,9 @@ services:
       CONTRACTS_VERIFIED: ${VITE_CONTRACTS_VERIFIED:-false}
       # Tắt tính năng khi đang chạy, không cần build lại (ví dụ: support,passwordLogin)
       DISABLED_FEATURES: ${DISABLED_FEATURES:-}
-      # Chỉ bật khi web đã chạy HTTPS
+      # Chỉ bật khi web đã chạy HTTPS; chế độ HTTPS (docker-compose.https.yml) tự đặt thành true
       HSTS: ${HSTS:-false}
-      # Cookie phiên đăng nhập chỉ gửi qua HTTPS. Bật cùng lúc với HSTS khi có tên miền và HTTPS.
+      # Cookie phiên đăng nhập chỉ gửi qua HTTPS; chế độ HTTPS (docker-compose.https.yml) tự đặt thành true
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       # Khóa ký bài toán chống máy. Trống thì backend tự sinh mỗi lần khởi động (init-env.sh tạo sẵn).
       CAPTCHA_SECRET: ${CAPTCHA_SECRET:-}
@@ -100,6 +101,8 @@ services:
         # api: đọc REST API của backend, cập nhật trực tiếp qua SSE. chain: dự phòng, trình duyệt tự đọc RPC.
         VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-api}
         VITE_CONTRACTS_VERIFIED: ${VITE_CONTRACTS_VERIFIED:-false}
+        # Nginx cần địa chỉ công khai để chuyển hướng ở chế độ HTTPS (frontend/Dockerfile, nginx/https.conf)
+        PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://192.0.2.10:8080}
     image: nft-marketplace-web:latest
     restart: unless-stopped
     depends_on:
@@ -108,7 +111,9 @@ services:
     ports:
       - "${WEB_PORT:-8080}:80"
     volumes:
+      - ./nginx/common.conf:/etc/nginx/conf.d/common.conf:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/site.conf:/etc/nginx/snippets/site.conf:ro
       - ./nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
