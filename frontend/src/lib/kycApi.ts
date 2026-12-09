@@ -38,6 +38,7 @@ export const UNVERIFIED_SELF_NOTE =
 
 const VN_OFFSET_MS = 7 * 3600 * 1000
 const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+export const MAX_KYC_AGE = 120
 
 function vnTodayParts(nowMs = Date.now()): { y: number; m: number; d: number } {
   const dt = new Date(nowMs + VN_OFFSET_MS)
@@ -51,6 +52,19 @@ function vnTodayParts(nowMs = Date.now()): { y: number; m: number; d: number } {
 export function vnTodayString(nowMs = Date.now()): string {
   const { y, m, d } = vnTodayParts(nowMs)
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+export function vnMinBirthDateString(nowMs = Date.now()): string {
+  const { y, m, d } = vnTodayParts(nowMs)
+  const targetYear = y - MAX_KYC_AGE - 1
+  const candidate = new Date(Date.UTC(targetYear, m - 1, d))
+  if (candidate.getUTCMonth() + 1 === m && candidate.getUTCDate() === d) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1)
+  }
+  const minY = String(candidate.getUTCFullYear()).padStart(4, '0')
+  const minM = String(candidate.getUTCMonth() + 1).padStart(2, '0')
+  const minD = String(candidate.getUTCDate()).padStart(2, '0')
+  return `${minY}-${minM}-${minD}`
 }
 
 export function ageInVietnam(birthDate: string, nowMs = Date.now()): number | null {

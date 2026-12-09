@@ -34,8 +34,8 @@ cleanup_on_exit() {
 }
 trap cleanup_on_exit EXIT
 
-# Chạy mongodump bên trong container mongo; mật khẩu chỉ được mở rộng trong shell của container.
-docker compose exec -T mongo sh -c 'exec mongodump --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --gzip --db nft_marketplace' </dev/null > "$PART_PATH"
+# Chạy mongodump bên trong container mongo; bỏ bảng kyc_documents để ảnh giấy tờ chờ duyệt không nằm trong bản sao lưu.
+docker compose exec -T mongo sh -c 'exec mongodump --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --gzip --db nft_marketplace --excludeCollection=kyc_documents' </dev/null > "$PART_PATH"
 
 if [ ! -s "$PART_PATH" ]; then
   echo "Lỗi: file sao lưu tạm rỗng sau khi chạy mongodump." >&2

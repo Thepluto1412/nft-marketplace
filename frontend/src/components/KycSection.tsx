@@ -4,10 +4,12 @@ import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
 import { shortAddr } from '../lib/format'
 import {
+  MAX_KYC_AGE,
   ageInVietnam,
   getMyKyc,
   submitKyc,
   uploadKycDocument,
+  vnMinBirthDateString,
   vnTodayString,
   withdrawKyc,
   type KycStatus,
@@ -104,9 +106,13 @@ export default function KycSection() {
   if (!kycRequired || !user) return null
 
   const todayMax = vnTodayString()
+  const birthDateMin = vnMinBirthDateString()
   const age = birthDate ? ageInVietnam(birthDate) : null
-  const isUnderage = Boolean(birthDate) && age !== null && age < 18
-  const isAdultDate = age !== null && age >= 18
+  const isFutureDate = Boolean(birthDate) && birthDate > todayMax
+  const isTooOld = Boolean(birthDate) && age !== null && age > MAX_KYC_AGE
+  const isInvalidDate = Boolean(birthDate) && age === null
+  const isUnderage = Boolean(birthDate) && !isFutureDate && age !== null && age < 18
+  const isAdultDate = !isFutureDate && age !== null && age >= 18 && age <= MAX_KYC_AGE
 
   const submitting = submitStage !== null
   const canSubmit =
@@ -338,12 +344,28 @@ export default function KycSection() {
                   <input
                     id="kyc-birth-date"
                     type="date"
+                    min={birthDateMin}
                     max={todayMax}
                     value={birthDate}
                     disabled={submitting}
                     onChange={(e) => setBirthDate(e.target.value)}
                     className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs font-mono text-[var(--text)] focus:border-[var(--accent)] transition-colors duration-180"
                   />
+                  {isInvalidDate && (
+                    <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
+                      Ngày sinh không hợp lệ. Hãy kiểm tra lại.
+                    </p>
+                  )}
+                  {isFutureDate && (
+                    <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
+                      Ngày sinh không được sau hôm nay.
+                    </p>
+                  )}
+                  {isTooOld && (
+                    <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
+                      Ngày sinh không hợp lệ (không được cách hiện tại quá {MAX_KYC_AGE} năm).
+                    </p>
+                  )}
                   {isUnderage && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
                       Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atelier.

@@ -42,6 +42,7 @@ export default function AdminKyc() {
   const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const [tab, setTab] = useState<KycTab>('pending')
+  const [loadedTab, setLoadedTab] = useState<KycTab | null>(null)
   const [items, setItems] = useState<AdminKycItem[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -71,6 +72,7 @@ export default function AdminKyc() {
       const next = await listKycRequests(tab)
       if (reqId !== reqRef.current) return
       setItems(next)
+      setLoadedTab(tab)
     } catch (err) {
       if (reqId !== reqRef.current) return
       setLoadError(err instanceof Error ? err.message : 'Lỗi không xác định')
@@ -84,6 +86,16 @@ export default function AdminKyc() {
     setOpenImageIds(new Set())
     void loadList()
   }, [canAdmin, kycRequired, loadList])
+
+  const handleSelectTab = (nextTab: KycTab) => {
+    if (nextTab === tab) return
+    setTab(nextTab)
+    setLoadedTab(null)
+    setItems([])
+    setLoading(true)
+    setLoadError(null)
+    setOpenImageIds(new Set())
+  }
 
   const handleLogout = async () => {
     setLogoutError(null)
@@ -275,7 +287,7 @@ export default function AdminKyc() {
                   id={`kyc-tab-${t.id}`}
                   aria-selected={tab === t.id}
                   aria-controls={`kyc-panel-${t.id}`}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => handleSelectTab(t.id)}
                   className={`h-9 px-3 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
                     tab === t.id
                       ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
@@ -315,7 +327,7 @@ export default function AdminKyc() {
               >
                 {loadError}
               </div>
-            ) : loading ? (
+            ) : loading || loadedTab !== tab ? (
               <div className="space-y-3" aria-busy="true">
                 <div className="h-24 w-full skeleton-shimmer rounded-[6px]" />
                 <div className="h-24 w-full skeleton-shimmer rounded-[6px]" />
