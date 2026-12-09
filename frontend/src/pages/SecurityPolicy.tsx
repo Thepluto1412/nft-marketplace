@@ -23,7 +23,7 @@ export default function SecurityPolicy() {
             1. Mục tiêu
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atelier là sàn NFT chạy trên mạng thử nghiệm Sepolia, phục vụ học tập. Chính sách này mô tả cách nhóm bảo vệ tài khoản, dữ liệu và giao dịch của người dùng, cách phát hiện và xử lý sự cố, và những điều người dùng nên làm để tự bảo vệ.
+            Atalier là sàn NFT chạy trên mạng thử nghiệm Sepolia, phục vụ học tập. Chính sách này mô tả cách nhóm bảo vệ tài khoản, dữ liệu và giao dịch của người dùng, cách phát hiện và xử lý sự cố, và những điều người dùng nên làm để tự bảo vệ.
           </p>
         </section>
 
@@ -54,10 +54,10 @@ export default function SecurityPolicy() {
               Phiên đăng nhập: mã phiên ngẫu nhiên, máy chủ chỉ lưu giá trị băm SHA-256; cookie HttpOnly, Secure, SameSite=Strict.
             </li>
             <li>
-              Chống giả mạo yêu cầu (CSRF): mọi yêu cầu thay đổi dữ liệu phải đến từ chính trang Atelier.
+              Chống giả mạo yêu cầu (CSRF): mọi yêu cầu thay đổi dữ liệu phải đến từ chính trang Atalier.
             </li>
             <li>
-              Trình duyệt: chính sách nội dung (CSP) chỉ cho chạy script của Atelier, cấm nhúng trang vào khung của trang khác, bắt buộc HTTPS (HSTS).
+              Trình duyệt: chính sách nội dung (CSP) chỉ cho chạy script của Atalier, cấm nhúng trang vào khung của trang khác, bắt buộc HTTPS (HSTS).
             </li>
             <li>
               Hợp đồng thông minh: chỉ chủ sàn được tạm dừng sàn, đổi phí và rút phí; chống tấn công gọi lại (reentrancy) khi mua và rút tiền; người bán tự rút tiền bán, sàn không giữ hộ.
@@ -161,10 +161,10 @@ export default function SecurityPolicy() {
           </h2>
           <ul className="space-y-1.5 text-xs text-[var(--muted)] leading-relaxed list-disc pl-5">
             <li>
-              Không bao giờ chia sẻ cụm từ khôi phục hay khóa riêng của ví. Atelier không bao giờ hỏi những thông tin này.
+              Không bao giờ chia sẻ cụm từ khôi phục hay khóa riêng của ví. Atalier không bao giờ hỏi những thông tin này.
             </li>
             <li>
-              Chỉ dùng Atelier tại tên miền atalier.click có biểu tượng ổ khóa HTTPS. Cẩn thận với trang giả mạo có tên gần giống.
+              Chỉ dùng Atalier tại tên miền atalier.click có biểu tượng ổ khóa HTTPS. Cẩn thận với trang giả mạo có tên gần giống.
             </li>
             <li>
               Dùng một ví MetaMask riêng cho mạng thử nghiệm, không dùng ví chứa tài sản thật.
@@ -173,7 +173,7 @@ export default function SecurityPolicy() {
               Đọc kỹ nội dung MetaMask yêu cầu ký trước khi xác nhận.
             </li>
             <li>
-              Đặt mật khẩu riêng cho Atelier, không dùng lại mật khẩu ở nơi khác, và bật xác thực hai lớp.
+              Đặt mật khẩu riêng cho Atalier, không dùng lại mật khẩu ở nơi khác, và bật xác thực hai lớp.
             </li>
             <li>
               Thấy NFT lừa đảo hay vi phạm, hãy dùng nút Báo cáo trên trang NFT.

@@ -53,6 +53,7 @@ function createApp({
   oauthFetcher = null,
   fiatFetcher = null,
   fiatFulfillOrder = null,
+  ethTxVerifier = null,
   now = Date.now,
 }) {
   const app = express();
@@ -188,6 +189,7 @@ function createApp({
       alerts,
       modeStore,
       fiatFetcher,
+      ethTxVerifier,
       now,
     }),
   );

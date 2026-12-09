@@ -56,7 +56,7 @@ export default function AdminUsers() {
   const canAdmin = authStatus === 'authenticated' && Boolean(user?.isAdmin)
 
   useEffect(() => {
-    document.title = 'Quản lý người dùng — Atelier'
+    document.title = 'Quản lý người dùng — Atalier'
   }, [])
 
   useEffect(() => {

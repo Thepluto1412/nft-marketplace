@@ -8,7 +8,7 @@ const { createEmailSender } = require('../src/auth/email');
 const CONFIG = {
   email: {
     provider: 'resend',
-    from: 'Atelier <lienhecskh@atalier.click>',
+    from: 'Atalier <lienhecskh@atalier.click>',
     resendApiKey: 're_test_dummy_key',
   },
 };
@@ -41,7 +41,7 @@ function makeSender(responses) {
 
 const MESSAGE = {
   to: 'nguoidung@example.com',
-  subject: 'Atelier · Đặt lại mật khẩu',
+  subject: 'Atalier · Đặt lại mật khẩu',
   text: 'nội dung',
   html: '<p>nội dung</p>',
   idempotencyKey: 'reset-password/abc123',
@@ -57,7 +57,7 @@ describe('Bộ gửi email Resend: khóa chống gửi trùng và tự thử l�
     assert.equal(calls[0].url, 'https://api.resend.com/emails');
     assert.equal(calls[0].init.headers['Idempotency-Key'], 'reset-password/abc123');
     const body = JSON.parse(calls[0].init.body);
-    assert.equal(body.from, 'Atelier <lienhecskh@atalier.click>');
+    assert.equal(body.from, 'Atalier <lienhecskh@atalier.click>');
     assert.deepEqual(body.to, ['nguoidung@example.com']);
     assert.equal(sleeps.length, 0);
   });

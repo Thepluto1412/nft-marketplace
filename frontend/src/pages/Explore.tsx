@@ -278,7 +278,7 @@ export default function Explore() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Atelier — Phòng tranh NFT'
+    document.title = 'Atalier — Phòng tranh NFT'
     const unsubProgress = dataSource.onSyncProgress((p) => setSyncProgress(p))
     void loadData(false)
     const unsubData = dataSource.subscribe(() => {

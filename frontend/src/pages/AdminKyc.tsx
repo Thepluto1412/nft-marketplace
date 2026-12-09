@@ -60,7 +60,7 @@ export default function AdminKyc() {
   const canAdmin = authStatus === 'authenticated' && Boolean(user?.isAdmin)
 
   useEffect(() => {
-    document.title = 'Xác minh KYC — Atelier'
+    document.title = 'Xác minh KYC — Atalier'
   }, [])
 
   const loadList = useCallback(async () => {

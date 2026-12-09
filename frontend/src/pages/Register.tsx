@@ -23,7 +23,7 @@ export default function Register() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
-    document.title = 'Tạo tài khoản — Atelier'
+    document.title = 'Tạo tài khoản — Atalier'
   }, [])
 
   if (status === 'authenticated') {

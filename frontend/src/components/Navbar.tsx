@@ -60,11 +60,11 @@ export default function Navbar() {
       : ''
   const authTitle =
     authUser?.kind === 'password'
-      ? `Tài khoản Atelier: ${authUser.username ?? ''}. Tài khoản mật khẩu không gắn với ví nào.`
+      ? `Tài khoản Atalier: ${authUser.username ?? ''}. Tài khoản mật khẩu không gắn với ví nào.`
       : authUser?.kind === 'oauth'
-      ? `Tài khoản liên kết Atelier: ${authUser.displayName || authUser.username || ''}. Không gắn với ví nào.`
+      ? `Tài khoản liên kết Atalier: ${authUser.displayName || authUser.username || ''}. Không gắn với ví nào.`
       : authUser?.kind === 'wallet'
-      ? `Tài khoản Atelier đăng nhập bằng ví ${authUser.address ?? ''}`
+      ? `Tài khoản Atalier đăng nhập bằng ví ${authUser.address ?? ''}`
       : ''
 
   const isDeskRoute = location.pathname === '/'
@@ -161,7 +161,7 @@ export default function Navbar() {
           <Link
             to="/"
             className="flex items-center gap-2 shrink-0 group rounded px-1 py-1"
-            aria-label="Atelier: Trang chủ Phòng tranh"
+            aria-label="Atalier: Trang chủ Phòng tranh"
           >
             <svg
               width="16"
@@ -174,7 +174,7 @@ export default function Navbar() {
               <polygon points="8,1 15,8 8,15 1,8" fill="var(--accent)" />
             </svg>
             <span className="font-sans font-semibold text-base tracking-[-0.01em] text-[var(--text)] group-hover:text-[var(--accent)] transition-colors duration-180">
-              Atelier
+              Atalier
             </span>
           </Link>
 

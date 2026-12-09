@@ -60,7 +60,7 @@ export default function Moderation() {
   const [tab, setTab] = useState<ModerationTab>('hidden')
 
   useEffect(() => {
-    document.title = 'Kiểm duyệt — Atelier'
+    document.title = 'Kiểm duyệt — Atalier'
   }, [])
 
   useEffect(() => {
@@ -278,7 +278,7 @@ export default function Moderation() {
           Kiểm duyệt
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Xử lý báo cáo NFT vi phạm, trả lời yêu cầu hỗ trợ và quản lý NFT đã ẩn. Ẩn NFT chỉ ảnh hưởng giao diện Atelier; dữ liệu trên blockchain không đổi.
+          Xử lý báo cáo NFT vi phạm, trả lời yêu cầu hỗ trợ và quản lý NFT đã ẩn. Ẩn NFT chỉ ảnh hưởng giao diện Atalier; dữ liệu trên blockchain không đổi.
         </p>
       </header>
 

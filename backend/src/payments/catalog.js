@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { COLLECTIONS } = require('../db');
+const { vndToWei } = require('./fiat');
 
 const CLAIM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SHOP_ORDER_PREFIX = 'ATS';
@@ -55,7 +56,7 @@ const DEFAULT_VND_ITEMS = Object.freeze([
     art: {
       kind: 'music',
       title: 'Mưa phùn phố cổ',
-      artist: 'Atelier Studio',
+      artist: 'Atalier Studio',
       genre: 'Lo-fi',
       duration: '3:42',
       seed: 3104,
@@ -165,6 +166,7 @@ async function settleVndShopOrder({
   orderId,
   providerTxId = null,
   rawCode = null,
+  txHash = null,
   simulated = false,
   alerts = null,
   modeStore = null,
@@ -231,7 +233,9 @@ async function settleVndShopOrder({
   const claimCode = generateClaimCode();
   const note = simulated
     ? 'Thanh toán thử nghiệm (mô phỏng — 0 ₫ thật). Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-    : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
+    : txHash
+      ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+      : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
 
   const completed = await ordersCol.findOneAndUpdate(
     { _id: orderId },
@@ -239,6 +243,7 @@ async function settleVndShopOrder({
       $set: {
         status: 'completed',
         claimCode,
+        ...(txHash ? { txHash } : {}),
         statusNote: note,
         updatedAt: new Date(now()),
       },
@@ -253,7 +258,7 @@ function toIso(d) {
   return d instanceof Date ? d.toISOString() : String(d);
 }
 
-function toPublicVndItem(doc) {
+function toPublicVndItem(doc, vndPerEth = 80_000_000) {
   return {
     id: doc._id,
     name: doc.name,
@@ -261,6 +266,7 @@ function toPublicVndItem(doc) {
     category: doc.category,
     description: doc.description ?? '',
     priceVnd: doc.priceVnd,
+    priceWei: vndToWei(doc.priceVnd, vndPerEth),
     stock: doc.stock ?? 0,
     sold: doc.sold ?? 0,
     offChain: true,
@@ -275,9 +281,12 @@ function toPublicVndOrder(doc) {
     itemName: doc.itemName,
     art: doc.art,
     provider: doc.provider,
-    simulated: doc.provider === 'demo',
+    simulated: doc.provider === 'demo' || String(doc.provider).startsWith('demo_'),
     offChain: true,
     amountVnd: doc.amountVnd,
+    payToAddress: doc.payToAddress ?? null,
+    expectedWei: doc.expectedWei ?? null,
+    txHash: doc.txHash ?? null,
     status: doc.status,
     claimCode: doc.claimCode ?? null,
     statusNote: doc.statusNote ?? null,

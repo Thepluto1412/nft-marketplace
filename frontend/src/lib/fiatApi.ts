@@ -1,7 +1,7 @@
 import { apiGet, apiSend } from './http'
 import type { UserRef } from './supportApi'
 
-export type FiatProvider = 'vnpay' | 'momo'
+export type FiatProvider = 'vnpay' | 'momo' | 'demo' | 'demo_vietqr'
 
 export type FiatOrderStatus =
   | 'pending'
@@ -17,6 +17,7 @@ export interface FiatOrder {
   id: string
   provider: FiatProvider
   sandbox: true
+  simulated?: boolean
   fulfillmentMode: string
   tokenId: number
   lot: string
@@ -42,8 +43,10 @@ export interface AdminFiatOrder extends FiatOrder {
 }
 
 export const FIAT_PROVIDER_LABELS: Record<FiatProvider, string> = {
-  vnpay: 'VNPay (thử nghiệm)',
-  momo: 'MoMo (thử nghiệm)',
+  vnpay: 'VNPay (sandbox)',
+  momo: 'MoMo (sandbox)',
+  demo: 'Thanh toán thử VND (mô phỏng)',
+  demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
 }
 
 export const FIAT_STATUS_BADGE: Record<FiatOrderStatus, { label: string; className: string }> = {
@@ -74,12 +77,24 @@ export function createFiatOrder(input: {
   tokenId: number
   provider: FiatProvider
   recipientAddress?: string
-}): Promise<{ order: FiatOrder; payUrl: string }> {
-  return apiSend<{ order: FiatOrder; payUrl: string }>('POST', '/api/payments/fiat/orders', {
+}): Promise<{ order: FiatOrder; payUrl?: string | null }> {
+  return apiSend<{ order: FiatOrder; payUrl?: string | null }>('POST', '/api/payments/fiat/orders', {
     tokenId: input.tokenId,
     provider: input.provider,
     ...(input.recipientAddress ? { recipientAddress: input.recipientAddress } : {}),
   })
+}
+
+export async function simulateMyFiatOrder(
+  orderId: string,
+  outcome: 'paid' | 'failed',
+): Promise<FiatOrder> {
+  const res = await apiSend<{ order: FiatOrder }>(
+    'POST',
+    `/api/payments/fiat/orders/${encodeURIComponent(orderId)}/simulate`,
+    { outcome },
+  )
+  return res.order
 }
 
 export async function listMyFiatOrders(): Promise<FiatOrder[]> {

@@ -19,7 +19,7 @@ function createOriginCheck(config, { alerts = null, modeStore = null } = {}) {
       const err = new ApiError(
         403,
         'CSRF_REJECTED',
-        'Yêu cầu bị từ chối vì không đến từ trang Atelier',
+        'Yêu cầu bị từ chối vì không đến từ trang Atalier',
       );
       if (alerts) {
         const hasOrigin = typeof rawOrigin === 'string' && rawOrigin.length > 0;

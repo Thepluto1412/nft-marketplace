@@ -293,7 +293,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (token.hidden && !isSeller) {
         return (
           <button type="button" disabled className="btn-secondary w-full py-2.5">
-            NFT đã bị ẩn: không mua được trên Atelier
+            NFT đã bị ẩn: không mua được trên Atalier
           </button>
         )
       }
@@ -417,7 +417,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (token.hidden) {
         return (
           <button type="button" disabled className="btn-secondary w-full py-2.5">
-            NFT đã bị ẩn: không niêm yết được trên Atelier
+            NFT đã bị ẩn: không niêm yết được trên Atalier
           </button>
         )
       }

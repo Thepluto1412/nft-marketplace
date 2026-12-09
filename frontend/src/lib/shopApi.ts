@@ -15,13 +15,21 @@ export interface VndShopItem {
   category: string
   description: string
   priceVnd: number
+  priceWei: string
   stock: number
   sold: number
   offChain: true
   art: VndItemArt
 }
 
-export type VndShopProvider = 'demo' | 'vnpay' | 'momo'
+export type VndShopProvider =
+  | 'demo'
+  | 'demo_vietqr'
+  | 'demo_vnpay'
+  | 'demo_momo'
+  | 'vnpay'
+  | 'momo'
+  | 'sepolia_eth'
 
 export type VndShopOrderStatus =
   | 'pending'
@@ -40,6 +48,9 @@ export interface VndShopOrder {
   simulated: boolean
   offChain: true
   amountVnd: number
+  payToAddress: string | null
+  expectedWei: string | null
+  txHash: string | null
   status: VndShopOrderStatus
   claimCode: string | null
   statusNote: string | null
@@ -51,14 +62,20 @@ export interface VndShopOrder {
 
 export interface VndShopMethods {
   demo: boolean
+  vietqrDemo?: boolean
   vnpay: boolean
   momo: boolean
+  sepoliaEth: boolean
 }
 
 export const SHOP_PROVIDER_LABELS: Record<VndShopProvider, string> = {
-  demo: 'Thanh toán thử (mô phỏng)',
-  vnpay: 'VNPay (thử nghiệm)',
-  momo: 'MoMo (thử nghiệm)',
+  demo: 'Thanh toán thử nhanh (mô phỏng)',
+  demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
+  demo_vnpay: 'VNPay ATM / QR (mô phỏng)',
+  demo_momo: 'Ví MoMo (mô phỏng)',
+  vnpay: 'VNPay (cổng sandbox)',
+  momo: 'MoMo (cổng sandbox)',
+  sepolia_eth: 'Ví ETH Sepolia (MetaMask)',
 }
 
 export const SHOP_ORDER_BADGE: Record<VndShopOrderStatus, { label: string; className: string }> = {
@@ -72,7 +89,7 @@ export const SHOP_ORDER_BADGE: Record<VndShopOrderStatus, { label: string; class
 
 export function fetchVndShopItems(
   category?: string,
-): Promise<{ items: VndShopItem[]; methods: VndShopMethods }> {
+): Promise<{ items: VndShopItem[]; vndPerEth?: number; methods: VndShopMethods }> {
   const qs = category ? `?category=${encodeURIComponent(category)}` : ''
   return apiGet(`/api/shop/items${qs}`)
 }
@@ -97,6 +114,18 @@ export async function simulateVndShopOrder(
     'POST',
     `/api/shop/orders/${encodeURIComponent(orderId)}/simulate`,
     { outcome },
+  )
+  return res.order
+}
+
+export async function verifyVndShopEthOrder(
+  orderId: string,
+  txHash: string,
+): Promise<VndShopOrder> {
+  const res = await apiSend<{ order: VndShopOrder }>(
+    'POST',
+    `/api/shop/orders/${encodeURIComponent(orderId)}/verify-eth`,
+    { txHash },
   )
   return res.order
 }

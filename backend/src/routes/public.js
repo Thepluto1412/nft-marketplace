@@ -15,7 +15,7 @@ const ITEM_QUERY_RE = /^[0-9]{1,20}$/;
 
 function buildRobotsTxt(origin) {
   return [
-    '# Atelier: website đồ án trên mạng thử Sepolia.',
+    '# Atalier: website đồ án trên mạng thử Sepolia.',
     'User-agent: *',
     'Disallow: /api/',
     'Disallow: /account',

@@ -66,7 +66,7 @@ export default function OnChainContentModal({
         <div className="flex items-start gap-2.5 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] leading-relaxed">
           <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Nội dung do người mint tự đặt và có thể gây khó chịu. Ảnh chỉ hiện khi được nhúng thẳng trong metadata (data:image/…); Atelier không tải ảnh từ máy chủ ngoài để không lộ địa chỉ IP của bạn.
+            Nội dung do người mint tự đặt và có thể gây khó chịu. Ảnh chỉ hiện khi được nhúng thẳng trong metadata (data:image/…); Atalier không tải ảnh từ máy chủ ngoài để không lộ địa chỉ IP của bạn.
           </span>
         </div>
 

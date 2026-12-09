@@ -124,7 +124,7 @@ function verifyTotp(secret, code, { now = Date.now(), window = 1, lastUsedStep =
  */
 function otpauthUrl({ account, secretB32 }) {
   const encodedAccount = encodeURIComponent(String(account ?? ''));
-  return `otpauth://totp/Atelier:${encodedAccount}?secret=${secretB32}&issuer=Atelier&algorithm=SHA1&digits=6&period=30`;
+  return `otpauth://totp/Atalier:${encodedAccount}?secret=${secretB32}&issuer=Atalier&algorithm=SHA1&digits=6&period=30`;
 }
 
 /**

@@ -117,8 +117,8 @@ function createMeEmailRouter({ db, config, rateLimits = {}, emailTransport = nul
     try {
       await sender.send({
         to: body.email,
-        subject: 'Atelier · Mã xác thực email (KYC mức 1)',
-        text: `Mã OTP xác minh email của bạn trên Atelier là: ${code}\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã này với bất kỳ ai.`,
+        subject: 'Atalier · Mã xác thực email (KYC mức 1)',
+        text: `Mã OTP xác minh email của bạn trên Atalier là: ${code}\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã này với bất kỳ ai.`,
         html: buildOtpEmailHtml({ code, expiresMinutes: Math.floor(OTP_TTL_MS / 60_000) }),
         idempotencyKey: `verify-email/${docId}`,
       });
@@ -308,8 +308,8 @@ function createPasswordResetRouter({
     try {
       await sender.send({
         to: user.email,
-        subject: 'Atelier · Đặt lại mật khẩu',
-        text: `Bạn vừa yêu cầu đặt lại mật khẩu tài khoản Atelier.\nMở liên kết dùng một lần (hiệu lực ${expiresMinutes} phút) để chọn mật khẩu mới:\n${resetUrl}\n\nNếu không phải bạn yêu cầu, hãy bỏ qua email này.`,
+        subject: 'Atalier · Đặt lại mật khẩu',
+        text: `Bạn vừa yêu cầu đặt lại mật khẩu tài khoản Atalier.\nMở liên kết dùng một lần (hiệu lực ${expiresMinutes} phút) để chọn mật khẩu mới:\n${resetUrl}\n\nNếu không phải bạn yêu cầu, hãy bỏ qua email này.`,
         html: buildPasswordResetEmailHtml({ resetUrl, expiresMinutes }),
         idempotencyKey: `reset-password/${tokenId}`,
       });

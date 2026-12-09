@@ -34,7 +34,7 @@ export default function Guide() {
   const walletExplorerHref = address ? addrLink(address) : null
 
   useEffect(() => {
-    document.title = 'Hướng dẫn mua lần đầu — Atelier'
+    document.title = 'Hướng dẫn mua lần đầu — Atalier'
   }, [])
 
   return (
@@ -176,7 +176,7 @@ export default function Guide() {
               Xác minh KYC (đủ 18 tuổi)
             </h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Atelier có nội dung dành cho người từ 18 tuổi trở lên. Đăng nhập bằng ví, mở trang Tài khoản và gửi hồ sơ xác minh gồm họ tên, ngày sinh và ảnh giấy tờ giả (đây là bản mô phỏng). Quản trị viên duyệt xong thì ví mới đúc, niêm yết hay mua NFT được trên website.
+              Atalier có nội dung dành cho người từ 18 tuổi trở lên. Đăng nhập bằng ví, mở trang Tài khoản và gửi hồ sơ xác minh gồm họ tên, ngày sinh và ảnh giấy tờ giả (đây là bản mô phỏng). Quản trị viên duyệt xong thì ví mới đúc, niêm yết hay mua NFT được trên website.
             </p>
             <div className="mt-auto pt-2">
               <Link to="/account" className="btn-primary">
@@ -286,7 +286,7 @@ export default function Guide() {
               aria-hidden="true"
             />
             <span>
-              Không bao giờ nhập cụm từ khôi phục (12 từ) vào bất kỳ trang web nào. Atelier không bao giờ hỏi thông tin này.
+              Không bao giờ nhập cụm từ khôi phục (12 từ) vào bất kỳ trang web nào. Atalier không bao giờ hỏi thông tin này.
             </span>
           </li>
         </ul>

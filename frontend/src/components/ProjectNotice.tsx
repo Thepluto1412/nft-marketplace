@@ -23,7 +23,7 @@ export default function ProjectNotice({
     >
       <div className="space-y-4">
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Atelier là sản phẩm đồ án môn học, chạy trên mạng thử nghiệm Ethereum Sepolia. Mọi giao dịch trên trang dùng ETH Sepolia — loại ETH chỉ để thử nghiệm, không có giá trị tiền tệ.
+          Atalier là sản phẩm đồ án môn học, chạy trên mạng thử nghiệm Ethereum Sepolia. Mọi giao dịch trên trang dùng ETH Sepolia — loại ETH chỉ để thử nghiệm, không có giá trị tiền tệ.
         </p>
 
         <div className="flex items-start gap-3 bg-[var(--warn-soft)] border border-[var(--warn-border)] rounded-[6px] p-3.5">

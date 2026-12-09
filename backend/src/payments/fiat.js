@@ -5,15 +5,21 @@ const { ApiError } = require('../api/errors');
 const { formatLot } = require('../api/format');
 const { toUserRef } = require('../api/supportFormat');
 
-const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo']);
+const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo', 'demo', 'demo_vietqr']);
+const FIAT_SIMULATED_PROVIDERS = Object.freeze(['demo', 'demo_vietqr']);
 const ORDER_TTL_MS = 15 * 60_000;
 const MIN_AMOUNT_VND = 10_000;
 const MAX_AMOUNT_VND = 500_000_000;
 const WEI_PER_ETH = 10n ** 18n;
+const WEI_STEP = 10n ** 12n; // 0.000001 ETH giúp số ETH hiển thị và ký ví gọn, không quá nhiều số lẻ
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 
 function isValidFiatProvider(provider) {
   return FIAT_PROVIDERS.includes(provider);
+}
+
+function isSimulatedFiatProvider(provider) {
+  return FIAT_SIMULATED_PROVIDERS.includes(provider);
 }
 
 function getFiatProviderConfig(config, provider) {
@@ -66,6 +72,20 @@ function weiToVnd(priceWei, vndPerEth = 80_000_000) {
     );
   }
   return Number(clamped);
+}
+
+/**
+ * Quy đổi VND sang wei (làm tròn lên theo bội 0.000001 ETH = 1e12 wei) để khớp ví MetaMask trên Sepolia.
+ */
+function vndToWei(amountVnd, vndPerEth = 80_000_000) {
+  const vnd = BigInt(Math.floor(Number(amountVnd)));
+  const rate = BigInt(Math.floor(Number(vndPerEth)));
+  if (vnd <= 0n || rate <= 0n) {
+    throw new ApiError(400, 'INVALID_AMOUNT', 'Giá trị quy đổi ETH không hợp lệ.');
+  }
+  const rawWei = (vnd * WEI_PER_ETH + rate - 1n) / rate;
+  const roundedWei = ((rawWei + WEI_STEP - 1n) / WEI_STEP) * WEI_STEP;
+  return roundedWei.toString();
 }
 
 /**
@@ -148,7 +168,7 @@ function buildVnpayPaymentUrl({ config, order, ipAddr, nowMs }) {
     vnp_Locale: 'vn',
     vnp_CurrCode: 'VND',
     vnp_TxnRef: order._id,
-    vnp_OrderInfo: order.orderInfo || `Thanh toan thu nghiem Atelier ${formatLot(order.tokenId)}`,
+    vnp_OrderInfo: order.orderInfo || `Thanh toan thu nghiem Atalier ${formatLot(order.tokenId)}`,
     vnp_OrderType: 'other',
     vnp_Amount: String(order.amountVnd * 100),
     vnp_ReturnUrl: `${origin}/api/payments/vnpay/return`,
@@ -218,7 +238,7 @@ async function createMomoSandboxPayment({ config, order, fetcher = null }) {
     requestId,
     amount: String(order.amountVnd),
     orderId: order._id,
-    orderInfo: order.orderInfo || `Thanh toan thu nghiem Atelier ${formatLot(order.tokenId)}`,
+    orderInfo: order.orderInfo || `Thanh toan thu nghiem Atalier ${formatLot(order.tokenId)}`,
     redirectUrl: `${origin}/api/payments/momo/return`,
     ipnUrl: `${origin}/api/payments/momo/ipn`,
     extraData: '',
@@ -274,6 +294,7 @@ function toPublicFiatOrder(doc) {
     id: doc._id,
     provider: doc.provider,
     sandbox: true,
+    simulated: isSimulatedFiatProvider(doc.provider),
     fulfillmentMode: doc.fulfillmentMode || 'sandbox_hold',
     tokenId: doc.tokenId,
     lot: formatLot(doc.tokenId),
@@ -304,13 +325,16 @@ function toAdminFiatOrder(doc, user) {
 
 module.exports = {
   FIAT_PROVIDERS,
+  FIAT_SIMULATED_PROVIDERS,
   ORDER_TTL_MS,
   MIN_AMOUNT_VND,
   MAX_AMOUNT_VND,
   isValidFiatProvider,
+  isSimulatedFiatProvider,
   getFiatProviderConfig,
   isFiatProviderConfigured,
   weiToVnd,
+  vndToWei,
   generateOrderId,
   formatVnpayDate,
   signVnpayParams,

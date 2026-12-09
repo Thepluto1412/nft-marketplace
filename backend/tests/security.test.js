@@ -230,7 +230,7 @@ describe('Endpoint GET /api/config', () => {
         mongoUrl: SECRET_MONGO,
         rpcUrl: SECRET_RPC,
         adminKey: SECRET_ADMIN,
-        email: { provider: 'resend', from: 'Atelier <no-reply@example.com>', resendApiKey: 're_secret_123456' },
+        email: { provider: 'resend', from: 'Atalier <no-reply@example.com>', resendApiKey: 're_secret_123456' },
         oauth: {
           google: { clientId: 'gid', clientSecret: 'gsecret_123' },
           github: { clientId: 'ghid', clientSecret: 'ghsecret_456' },

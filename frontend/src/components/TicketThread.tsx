@@ -32,7 +32,7 @@ export default function TicketThread({
 
   const senderLabel = (from: 'user' | 'staff') => {
     if (viewer === 'user') {
-      return from === 'user' ? 'Bạn' : 'Hỗ trợ Atelier'
+      return from === 'user' ? 'Bạn' : 'Hỗ trợ Atalier'
     }
     return from === 'user' ? (requesterLabel || 'Người dùng') : 'Quản trị viên'
   }

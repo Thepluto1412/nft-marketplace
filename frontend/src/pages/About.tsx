@@ -104,7 +104,7 @@ export default function About() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Giới thiệu — Atelier'
+    document.title = 'Giới thiệu — Atalier'
     void loadSyncBlock()
     const unsub = dataSource.subscribe(() => {
       void loadSyncBlock()
@@ -173,7 +173,7 @@ export default function About() {
           Giới thiệu kiến trúc &amp; giới hạn hệ thống
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Atelier là giao diện giao dịch NFT phi tập trung vận hành trên hợp đồng thông minh{' '}
+          Atalier là giao diện giao dịch NFT phi tập trung vận hành trên hợp đồng thông minh{' '}
           <span className="font-mono text-[var(--text)]">MyNFT</span> và{' '}
           <span className="font-mono text-[var(--text)]">Marketplace</span>.
         </p>

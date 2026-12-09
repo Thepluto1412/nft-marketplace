@@ -50,7 +50,7 @@ export default function ForgotPassword() {
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = 'Quên mật khẩu — Atelier'
+    document.title = 'Quên mật khẩu — Atalier'
     const urlToken = readTokenFromLocation()
     if (urlToken) {
       setToken(urlToken)
@@ -135,7 +135,7 @@ export default function ForgotPassword() {
       <section className="panel-surface p-6 space-y-5">
         <header className="space-y-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-            Tài khoản Atelier
+            Tài khoản Atalier
           </p>
           <div className="flex items-center gap-2">
             <KeyRound size={18} className="text-[var(--accent)]" aria-hidden="true" />

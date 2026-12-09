@@ -262,7 +262,7 @@ export default function TwoFactorSection() {
               <QrCode
                 size={setupData.qr.size}
                 modules={setupData.qr.modules}
-                label="Mã QR để thêm Atelier vào ứng dụng xác thực"
+                label="Mã QR để thêm Atalier vào ứng dụng xác thực"
               />
             </div>
             <p className="text-xs text-[var(--muted)]">

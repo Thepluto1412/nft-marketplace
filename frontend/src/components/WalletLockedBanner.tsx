@@ -1,4 +1,4 @@
-// Cảnh báo khi ví MetaMask đang kết nối bị quản trị viên Atelier khóa.
+// Cảnh báo khi ví MetaMask đang kết nối bị quản trị viên Atalier khóa.
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
@@ -33,7 +33,7 @@ export default function WalletLockedBanner() {
       }
     >
       Ví <span className="tabular font-mono">{shortAddr(address)}</span> đang bị quản trị viên
-      Atelier khóa. Trên website, ví này không đúc, niêm yết hay mua NFT được, và tác phẩm ví này
+      Atalier khóa. Trên website, ví này không đúc, niêm yết hay mua NFT được, và tác phẩm ví này
       đang bán chuyển sang Tạm ngừng bán. Bạn vẫn hủy niêm yết và rút tiền đã bán được.
     </Banner>
   )

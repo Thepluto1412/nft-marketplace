@@ -34,7 +34,7 @@ export default function KycRequiredBanner() {
       }
     >
       Ví <span className="tabular font-mono">{shortAddr(address)}</span> chưa được xác minh KYC.
-      Atelier có nội dung dành cho người từ 18 tuổi trở lên, nên trên website ví chưa xác minh không
+      Atalier có nội dung dành cho người từ 18 tuổi trở lên, nên trên website ví chưa xác minh không
       đúc, niêm yết hay mua NFT được. Nếu đã gửi hồ sơ, hãy chờ quản trị viên duyệt.
     </Banner>
   )

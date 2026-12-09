@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 export default function Terms() {
   useEffect(() => {
-    document.title = 'Điều khoản sử dụng — Atelier'
+    document.title = 'Điều khoản sử dụng — Atalier'
   }, [])
 
   return (
@@ -19,10 +19,10 @@ export default function Terms() {
       <div className="panel-surface p-5 space-y-5">
         <section className="space-y-1.5">
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-            1. Atelier là gì
+            1. Atalier là gì
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atelier là đồ án môn học của một nhóm sinh viên, chạy trên mạng thử nghiệm Ethereum Sepolia. Đây không phải dịch vụ thương mại. ETH trên Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật.
+            Atalier là đồ án môn học của một nhóm sinh viên, chạy trên mạng thử nghiệm Ethereum Sepolia. Đây không phải dịch vụ thương mại. ETH trên Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật.
           </p>
         </section>
 
@@ -31,7 +31,7 @@ export default function Terms() {
             2. Ví và khóa riêng
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Bạn tự giữ ví và khóa riêng của mình. Atelier không bao giờ hỏi cụm từ khôi phục hay khóa riêng. Hãy dùng một ví riêng chỉ cho thử nghiệm.
+            Bạn tự giữ ví và khóa riêng của mình. Atalier không bao giờ hỏi cụm từ khôi phục hay khóa riêng. Hãy dùng một ví riêng chỉ cho thử nghiệm.
           </p>
         </section>
 
@@ -49,7 +49,7 @@ export default function Terms() {
             4. Nội dung
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Không đưa lên Atelier nội dung vi phạm pháp luật Việt Nam, xâm phạm quyền tác giả, xúc phạm người khác hoặc nhằm lừa đảo. Nhóm phát triển có thể ẩn NFT vi phạm khỏi giao diện Atelier; dữ liệu trên blockchain thì không ai xóa được.
+            Không đưa lên Atalier nội dung vi phạm pháp luật Việt Nam, xâm phạm quyền tác giả, xúc phạm người khác hoặc nhằm lừa đảo. Nhóm phát triển có thể ẩn NFT vi phạm khỏi giao diện Atalier; dữ liệu trên blockchain thì không ai xóa được.
           </p>
         </section>
 
@@ -58,7 +58,7 @@ export default function Terms() {
             5. Bảo vệ hệ thống
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atelier có cơ chế phát hiện và chặn tấn công phục vụ môn học. Gửi quá nhiều yêu cầu, dò mật khẩu hay gửi mã độc có thể bị ghi nhận và bị chặn tạm thời.
+            Atalier có cơ chế phát hiện và chặn tấn công phục vụ môn học. Gửi quá nhiều yêu cầu, dò mật khẩu hay gửi mã độc có thể bị ghi nhận và bị chặn tạm thời.
           </p>
         </section>
 
@@ -67,7 +67,7 @@ export default function Terms() {
             6. Trách nhiệm
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atelier được cung cấp nguyên trạng để học tập, có thể thay đổi hoặc dừng bất cứ lúc nào, và không bảo đảm chạy liên tục.
+            Atalier được cung cấp nguyên trạng để học tập, có thể thay đổi hoặc dừng bất cứ lúc nào, và không bảo đảm chạy liên tục.
           </p>
         </section>
       </div>

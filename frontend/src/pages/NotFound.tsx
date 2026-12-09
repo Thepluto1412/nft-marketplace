@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 
 export default function NotFound() {
   useEffect(() => {
-    document.title = 'Không tìm thấy trang — Atelier'
+    document.title = 'Không tìm thấy trang — Atalier'
   }, [])
 
   return (

@@ -297,7 +297,7 @@ export default function ListingModal({
         {token.hidden ? (
           <>
             <p className="text-[var(--muted)] leading-relaxed">
-              Atelier đã ẩn NFT này vì vi phạm quy định nội dung nên không cho niêm yết hay đổi giá trên giao diện. Bạn vẫn hủy được niêm yết hiện có.
+              Atalier đã ẩn NFT này vì vi phạm quy định nội dung nên không cho niêm yết hay đổi giá trên giao diện. Bạn vẫn hủy được niêm yết hiện có.
             </p>
             <div className="flex justify-end pt-1">
               <button type="button" onClick={handleClose} className="btn-secondary">

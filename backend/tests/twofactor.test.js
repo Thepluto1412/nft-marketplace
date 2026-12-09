@@ -160,7 +160,7 @@ describe('Xác thực hai lớp (2FA / TOTP)', () => {
     assert.equal(setupRes.status, 200);
     const setupBody = await setupRes.json();
     assert.ok(typeof setupBody.secret === 'string' && setupBody.secret.length >= 16);
-    assert.ok(setupBody.otpauthUrl.startsWith('otpauth://totp/Atelier:alice_01?'));
+    assert.ok(setupBody.otpauthUrl.startsWith('otpauth://totp/Atalier:alice_01?'));
     assert.ok(Number.isInteger(setupBody.qr.size) && setupBody.qr.size > 0);
     assert.equal(setupBody.qr.modules.length, setupBody.qr.size);
     aliceSecretB32 = setupBody.secret;
@@ -425,7 +425,7 @@ describe('Xác thực hai lớp (2FA / TOTP)', () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     const addr = wallet.address.toLowerCase();
-    assert.ok(body.otpauthUrl.startsWith('otpauth://totp/Atelier:'));
+    assert.ok(body.otpauthUrl.startsWith('otpauth://totp/Atalier:'));
     assert.ok(body.otpauthUrl.includes(`${addr.slice(0, 6)}...${addr.slice(-4)}`));
   });
 

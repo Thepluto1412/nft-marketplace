@@ -161,7 +161,7 @@ export default function Activity() {
   )
 
   useEffect(() => {
-    document.title = 'Hoạt động — Atelier'
+    document.title = 'Hoạt động — Atalier'
   }, [])
 
   useEffect(() => {

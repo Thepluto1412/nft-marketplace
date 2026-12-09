@@ -136,7 +136,7 @@ function wrapDarkEmail({ preheader, eyebrow, heading, bodyHtml, footerNote }) {
           <tr>
             <td style="padding:24px 28px 18px;border-bottom:1px solid #272e36;">
               <span style="display:inline-block;width:10px;height:10px;background-color:#6e8bff;transform:rotate(45deg);margin-right:10px;vertical-align:middle;"></span>
-              <span style="font-size:15px;font-weight:700;letter-spacing:0.06em;color:#edeae2;vertical-align:middle;">ATELIER</span>
+              <span style="font-size:15px;font-weight:700;letter-spacing:0.06em;color:#edeae2;vertical-align:middle;">ATALIER</span>
             </td>
           </tr>
           <tr>
@@ -148,7 +148,7 @@ function wrapDarkEmail({ preheader, eyebrow, heading, bodyHtml, footerNote }) {
           </tr>
           <tr>
             <td style="padding:18px 28px;border-top:1px solid #272e36;font-size:12px;line-height:1.55;color:#7e8794;">
-              <p style="margin:0 0 4px;"><strong style="color:#a4abb6;">ATELIER</strong> · Sàn giao dịch NFT thử nghiệm (Sepolia)</p>
+              <p style="margin:0 0 4px;"><strong style="color:#a4abb6;">ATALIER</strong> · Sàn giao dịch NFT thử nghiệm (Sepolia)</p>
               <p style="margin:0;">${escapeHtml(footerNote)}</p>
             </td>
           </tr>
@@ -167,7 +167,7 @@ function buildPasswordResetEmailHtml({ resetUrl, expiresMinutes = 15 }) {
   const safeUrl = escapeHtml(resetUrl);
   const bodyHtml = `
     <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#a4abb6;">
-      Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Nhấn nút bên dưới để chọn mật khẩu mới trên Atelier.
+      Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Nhấn nút bên dưới để chọn mật khẩu mới trên Atalier.
     </p>
     <p style="margin:0 0 22px;">
       <a href="${safeUrl}" style="display:inline-block;padding:12px 24px;background-color:#6e8bff;color:#0b1022;font-size:14px;font-weight:700;text-decoration:none;border-radius:8px;">
@@ -179,14 +179,14 @@ function buildPasswordResetEmailHtml({ resetUrl, expiresMinutes = 15 }) {
     </p>
     <p style="margin:0 0 18px;font-size:13px;line-height:1.6;color:#a4abb6;">
       Nếu nút không hoạt động, mở trực tiếp liên kết này trong trình duyệt:<br>
-      <a href="${safeUrl}" style="color:#8aa2ff;text-decoration:underline;word-break:break-all;">Mở trang đặt lại mật khẩu trên Atelier</a>
+      <a href="${safeUrl}" style="color:#8aa2ff;text-decoration:underline;word-break:break-all;">Mở trang đặt lại mật khẩu trên Atalier</a>
     </p>
     <div style="border-top:1px solid #272e36;padding-top:16px;font-size:12px;line-height:1.6;color:#7e8794;">
       Nếu bạn không yêu cầu đổi mật khẩu, hãy bỏ qua email này. Mật khẩu hiện tại chưa thay đổi cho đến khi bạn hoàn tất thao tác trên trang.
     </div>
   `;
   return wrapDarkEmail({
-    preheader: `Liên kết đặt lại mật khẩu Atelier (hiệu lực ${expiresMinutes} phút, dùng một lần).`,
+    preheader: `Liên kết đặt lại mật khẩu Atalier (hiệu lực ${expiresMinutes} phút, dùng một lần).`,
     eyebrow: 'BẢO MẬT TÀI KHOẢN',
     heading: 'Thiết lập mật khẩu mới',
     bodyHtml,
@@ -201,7 +201,7 @@ function buildOtpEmailHtml({ code, expiresMinutes = 10 }) {
   const safeCode = escapeHtml(code);
   const bodyHtml = `
     <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#a4abb6;">
-      Nhập mã xác thực 6 chữ số dưới đây trên trang Tài khoản Atelier để xác minh địa chỉ email và bật huy hiệu <strong style="color:#edeae2;">KYC mức 1</strong>.
+      Nhập mã xác thực 6 chữ số dưới đây trên trang Tài khoản Atalier để xác minh địa chỉ email và bật huy hiệu <strong style="color:#edeae2;">KYC mức 1</strong>.
     </p>
     <div style="margin:0 0 20px;padding:18px 20px;background-color:#101318;border:1px solid #272e36;border-radius:8px;text-align:center;">
       <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:0.32em;color:#6e8bff;">${safeCode}</span>
@@ -210,11 +210,11 @@ function buildOtpEmailHtml({ code, expiresMinutes = 10 }) {
       Mã có hiệu lực trong <strong style="color:#edeae2;">${Number(expiresMinutes)} phút</strong>, chỉ dùng một lần và tự hủy sau 5 lần nhập sai.
     </p>
     <div style="border-top:1px solid #272e36;padding-top:16px;font-size:12px;line-height:1.6;color:#7e8794;">
-      Nếu bạn không yêu cầu mã này, hãy bỏ qua email. Atelier không bao giờ hỏi mã OTP hay cụm 12 từ khôi phục ví.
+      Nếu bạn không yêu cầu mã này, hãy bỏ qua email. Atalier không bao giờ hỏi mã OTP hay cụm 12 từ khôi phục ví.
     </div>
   `;
   return wrapDarkEmail({
-    preheader: `Mã OTP xác minh email Atelier của bạn là ${code} (hiệu lực ${expiresMinutes} phút).`,
+    preheader: `Mã OTP xác minh email Atalier của bạn là ${code} (hiệu lực ${expiresMinutes} phút).`,
     eyebrow: 'XÁC MINH EMAIL · KYC MỨC 1',
     heading: 'Mã xác thực của bạn',
     bodyHtml,
@@ -246,7 +246,7 @@ function parseRetryAfterMs(value, fallbackMs) {
  */
 function createEmailSender({ config, transport = null, fetchImpl = null, sleep = defaultSleep }) {
   const provider = config?.email?.provider === 'resend' ? 'resend' : 'mock';
-  const from = config?.email?.from || 'Atelier <lienhecskh@atalier.click>';
+  const from = config?.email?.from || 'Atalier <lienhecskh@atalier.click>';
   const apiKey = config?.email?.resendApiKey || '';
   const doFetch = fetchImpl || ((...args) => fetch(...args));
 

@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { getAddress } = require('ethers');
 
 const NONCE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-const SIWE_STATEMENT = 'Sign in to Atelier. I accept the Atelier Terms v1 and Data Policy v1.';
+const SIWE_STATEMENT = 'Sign in to Atalier. I accept the Atalier Terms v1 and Data Policy v1.';
 const SIWE_NONCE_RE = /^[A-Za-z0-9]{16}$/;
 const SIWE_SIG_RE = /^0x[0-9a-fA-F]{130}$/;
 
@@ -67,7 +67,7 @@ function buildDisableTwoFactorMessage({ domain, address, nonce, issuedAt, expira
     expirationTime instanceof Date ? expirationTime.toISOString() : String(expirationTime);
 
   return [
-    `${domain} cần bạn xác nhận tắt xác thực hai lớp cho tài khoản Atelier của ví:`,
+    `${domain} cần bạn xác nhận tắt xác thực hai lớp cho tài khoản Atalier của ví:`,
     checksumAddress,
     '',
     'Ký tin nhắn này không tốn phí gas và không gửi giao dịch nào.',

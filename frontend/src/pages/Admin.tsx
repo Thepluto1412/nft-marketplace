@@ -167,7 +167,7 @@ export default function Admin() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Quản trị — Atelier'
+    document.title = 'Quản trị — Atalier'
     void loadAdminEvents()
     const unsub = dataSource.subscribe(() => {
       void loadAdminEvents()

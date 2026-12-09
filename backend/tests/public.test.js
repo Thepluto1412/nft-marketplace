@@ -156,7 +156,7 @@ describe('Đường dẫn công khai SEO/OG và báo cáo CSP', () => {
     assert.equal(res.headers.get('cross-origin-resource-policy'), 'same-origin');
 
     const expected = [
-      '# Atelier: website đồ án trên mạng thử Sepolia.',
+      '# Atalier: website đồ án trên mạng thử Sepolia.',
       'User-agent: *',
       'Disallow: /api/',
       'Disallow: /account',
@@ -251,14 +251,14 @@ describe('Đường dẫn công khai SEO/OG và báo cáo CSP', () => {
     if (t.unavailable) return ctx.skip(t.unavailable);
 
     const expectedDefault = [
-      '<meta property="og:site_name" content="Atelier">',
+      '<meta property="og:site_name" content="Atalier">',
       '<meta property="og:type" content="website">',
-      '<meta property="og:title" content="Atelier — Phòng tranh NFT">',
+      '<meta property="og:title" content="Atalier — Phòng tranh NFT">',
       '<meta property="og:description" content="Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học, không dùng tiền thật.">',
       `<meta property="og:image" content="${ORIGIN}/og/default.png">`,
       '<meta property="og:image:width" content="1200">',
       '<meta property="og:image:height" content="630">',
-      '<meta property="og:image:alt" content="Atelier">',
+      '<meta property="og:image:alt" content="Atalier">',
       '<meta name="twitter:card" content="summary_large_image">',
       '',
     ].join('\n');
@@ -275,9 +275,9 @@ describe('Đường dẫn công khai SEO/OG và báo cáo CSP', () => {
     const cleanedNameEsc = 'Tác phẩm &quot;&lt;&gt;&amp;&#39; xấu';
     const expectedDesc = `${'A'.repeat(199)}…`;
     const expected3 = [
-      '<meta property="og:site_name" content="Atelier">',
+      '<meta property="og:site_name" content="Atalier">',
       '<meta property="og:type" content="website">',
-      `<meta property="og:title" content="${cleanedNameEsc} · Lot 004 — Atelier">`,
+      `<meta property="og:title" content="${cleanedNameEsc} · Lot 004 — Atalier">`,
       `<meta property="og:description" content="${expectedDesc}">`,
       `<meta property="og:image" content="${ORIGIN}/og/item/3.png">`,
       '<meta property="og:image:width" content="1200">',
@@ -293,7 +293,7 @@ describe('Đường dẫn công khai SEO/OG và báo cáo CSP', () => {
     const res1 = await fetch(`${baseUrl}/internal/og-meta?item=1`);
     assert.equal(res1.status, 200);
     const body1 = await res1.text();
-    assert.ok(body1.includes('<meta property="og:description" content="Nội dung NFT này đang bị ẩn trên Atelier.">'));
+    assert.ok(body1.includes('<meta property="og:description" content="Nội dung NFT này đang bị ẩn trên Atalier.">'));
     assert.ok(body1.includes(`<meta property="og:image" content="${ORIGIN}/og/default.png">`));
     assert.ok(body1.includes(`<meta property="og:url" content="${ORIGIN}/item/1">`));
 

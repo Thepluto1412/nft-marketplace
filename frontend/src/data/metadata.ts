@@ -9,7 +9,7 @@ const MAX_ONCHAIN_CACHE = 500
 const onChainCache = new Map<string, MetadataResult>()
 
 const EXTERNAL_METADATA_ERROR =
-  'Metadata nằm ngoài chuỗi nên không được tải. Atelier chỉ hiển thị metadata lưu trực tiếp trên chuỗi, để không gửi thông tin người xem tới máy chủ lạ.'
+  'Metadata nằm ngoài chuỗi nên không được tải. Atalier chỉ hiển thị metadata lưu trực tiếp trên chuỗi, để không gửi thông tin người xem tới máy chủ lạ.'
 
 export function decodeBase64Utf8(b64: string): string {
   const binary = atob(b64)

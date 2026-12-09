@@ -58,7 +58,7 @@ export default function WalletMismatchBanner() {
     >
       Bạn đăng nhập bằng ví <span className="tabular font-mono">{loginAddr}</span> nhưng MetaMask
       đang chọn ví <span className="tabular font-mono">{walletAddr}</span>. Giao dịch sẽ được ký
-      bằng ví <span className="tabular font-mono">{walletAddr}</span>, còn quyền trên Atelier (hỗ
+      bằng ví <span className="tabular font-mono">{walletAddr}</span>, còn quyền trên Atalier (hỗ
       trợ, kiểm duyệt) vẫn theo ví <span className="tabular font-mono">{loginAddr}</span>.
       {failed ? ' Không đăng xuất được, hãy thử lại.' : null}
     </Banner>

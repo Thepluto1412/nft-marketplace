@@ -170,7 +170,7 @@ export function drawGameItemSvg(input: GameItemInput): string {
   const accent = GAME_ACCENTS[Math.floor(rand() * GAME_ACCENTS.length)]
   const power = clampPower(input.power)
   const itemName = escapeXml(clipText(clampText(input.name, 40) || 'Vật phẩm', 24))
-  const gameName = clampText(input.game || '', 30) || 'Atelier Quest'
+  const gameName = clampText(input.game || '', 30) || 'Atalier Quest'
   const subtitle = escapeXml(clipText(`${input.type} · ${gameName}`, 40))
   const rarityLabel = escapeXml(input.rarity)
   const emblem = buildGameEmblem(input.type, seed, accent, border)
@@ -197,7 +197,7 @@ export function drawGameItemSvg(input: GameItemInput): string {
 export function buildGameItemMetadata(input: GameItemInput): TemplateMetadata {
   const seed = sanitizeSeed(input.seed)
   const name = clampText(input.name, 40)
-  const game = clampText(input.game || '', 30) || 'Atelier Quest'
+  const game = clampText(input.game || '', 30) || 'Atalier Quest'
   const power = clampPower(input.power)
   const svg = drawGameItemSvg({ ...input, name, game, power, seed })
   const description =

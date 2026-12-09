@@ -211,11 +211,11 @@ export default function NftDetail() {
       if (!item) {
         setIsNonExistent(true)
         setToken(null)
-        document.title = 'Lot chưa được mint — Atelier'
+        document.title = 'Lot chưa được mint — Atalier'
       } else {
         setIsNonExistent(false)
         setToken(item)
-        document.title = `${item.meta?.name || lotText} — Atelier`
+        document.title = `${item.meta?.name || lotText} — Atalier`
       }
 
       if (historyResult.status === 'fulfilled') {
@@ -428,7 +428,7 @@ export default function NftDetail() {
               <EyeOff size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1 min-w-0">
                 <p className="text-[var(--text)]">
-                  Atelier đã ẩn nội dung NFT này vì vi phạm quy định nội dung (mục 4 của{' '}
+                  Atalier đã ẩn nội dung NFT này vì vi phạm quy định nội dung (mục 4 của{' '}
                   <Link to="/terms" className="text-[var(--accent)] hover:underline">
                     Điều khoản sử dụng
                   </Link>

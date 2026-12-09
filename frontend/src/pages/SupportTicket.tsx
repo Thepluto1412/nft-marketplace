@@ -46,7 +46,7 @@ export default function SupportTicket() {
       .then((res) => {
         if (cancelled) return
         setTicket(res.ticket)
-        document.title = `${res.ticket.subject} — Atelier`
+        document.title = `${res.ticket.subject} — Atalier`
       })
       .catch((err) => {
         if (cancelled) return

@@ -83,7 +83,7 @@ services:
       CAPTCHA_DIFFICULTY: ${CAPTCHA_DIFFICULTY:-18}
       # Email, quên mật khẩu & KYC mức 1 (OTP qua email)
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
-      EMAIL_FROM: ${EMAIL_FROM:-Atelier <lienhecskh@atalier.click>}
+      EMAIL_FROM: ${EMAIL_FROM:-Atalier <lienhecskh@atalier.click>}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       # Đăng nhập liên kết OAuth 2.0 (để trống để ẩn nút)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

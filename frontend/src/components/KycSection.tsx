@@ -227,7 +227,7 @@ export default function KycSection() {
       ) : kyc ? (
         <div className="space-y-4">
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atelier có nội dung dành cho người từ 18 tuổi trở lên. Trên website, ví chưa được xác minh không đúc, niêm yết hay mua NFT được.
+            Atalier có nội dung dành cho người từ 18 tuổi trở lên. Trên website, ví chưa được xác minh không đúc, niêm yết hay mua NFT được.
           </p>
 
           {submitError && (
@@ -368,7 +368,7 @@ export default function KycSection() {
                   )}
                   {isUnderage && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
-                      Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atelier.
+                      Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atalier.
                     </p>
                   )}
                 </div>
@@ -435,7 +435,7 @@ export default function KycSection() {
                       className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
                     />
                     <span>
-                      Tôi đồng ý cho Atelier dùng họ tên, ngày sinh và ảnh giấy tờ này chỉ để xác minh độ tuổi. Chỉ quản trị viên xem ảnh khi duyệt; ảnh, họ tên và ngày sinh bị xóa ngay sau khi duyệt hoặc từ chối.
+                      Tôi đồng ý cho Atalier dùng họ tên, ngày sinh và ảnh giấy tờ này chỉ để xác minh độ tuổi. Chỉ quản trị viên xem ảnh khi duyệt; ảnh, họ tên và ngày sinh bị xóa ngay sau khi duyệt hoặc từ chối.
                     </span>
                   </label>
                 </div>

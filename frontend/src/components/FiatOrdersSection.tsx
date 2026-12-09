@@ -22,7 +22,6 @@ export default function FiatOrdersSection() {
   const [cancelBusyId, setCancelBusyId] = useState<string | null>(null)
 
   const enabled = Boolean(user && config?.features.fiatSandbox !== false)
-  const hasGateway = Boolean(config?.fiatSandbox?.vnpay || config?.fiatSandbox?.momo)
 
   const load = useCallback(async () => {
     if (!enabled) return
@@ -41,7 +40,7 @@ export default function FiatOrdersSection() {
     void load()
   }, [load])
 
-  if (!enabled || (!hasGateway && orders.length === 0 && !loading && !error)) return null
+  if (!enabled) return null
 
   const handleCancel = async (orderId: string) => {
     if (cancelBusyId) return

@@ -71,7 +71,7 @@ export default function Login() {
   const twoFactorInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    document.title = 'Đăng nhập — Atelier'
+    document.title = 'Đăng nhập — Atalier'
   }, [])
 
   useEffect(() => {
@@ -519,8 +519,8 @@ export default function Login() {
                 </h2>
                 <p className="text-xs text-[var(--muted)] leading-relaxed">
                   {twoFactorMethod === 'wallet'
-                    ? 'Ví đã ký xong. Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atelier.'
-                    : 'Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atelier.'}
+                    ? 'Ví đã ký xong. Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atalier.'
+                    : 'Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atalier.'}
                 </p>
               </div>
 

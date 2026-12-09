@@ -23,7 +23,7 @@ export default function Account() {
   const [modalError, setModalError] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = 'Tài khoản — Atelier'
+    document.title = 'Tài khoản — Atalier'
   }, [])
 
   if (status === 'anonymous') {
@@ -76,7 +76,7 @@ export default function Account() {
           )}
         </div>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Thông tin tài khoản và dữ liệu cá nhân lưu trên máy chủ Atelier.
+          Thông tin tài khoản và dữ liệu cá nhân lưu trên máy chủ Atalier.
         </p>
       </header>
 
@@ -161,7 +161,7 @@ export default function Account() {
                 </p>
               ) : (
                 <p className="leading-relaxed text-[var(--warn)]">
-                  Khác ví bạn dùng để đăng nhập. Giao dịch sẽ được ký bằng ví đang chọn, còn quyền trên Atelier vẫn theo ví đăng nhập. Muốn dùng ví đang chọn thì đăng xuất rồi đăng nhập lại.
+                  Khác ví bạn dùng để đăng nhập. Giao dịch sẽ được ký bằng ví đang chọn, còn quyền trên Atalier vẫn theo ví đăng nhập. Muốn dùng ví đang chọn thì đăng xuất rồi đăng nhập lại.
                 </p>
               )
             ) : null}
@@ -234,7 +234,7 @@ export default function Account() {
       >
         <div className="space-y-4 text-xs">
           <p className="text-[var(--muted)] leading-relaxed">
-            Thao tác này xóa tài khoản, mọi phiên đăng nhập, bộ đếm đăng nhập sai, yêu cầu hỗ trợ và báo cáo NFT của bạn khỏi máy chủ Atelier, và không hoàn tác được. Giao dịch trên blockchain là công khai và vĩnh viễn nên không thể xóa. Cảnh báo bảo mật có ghi tên đăng nhập hoặc IP của bạn vẫn được giữ tối đa 90 ngày để bảo vệ hệ thống.
+            Thao tác này xóa tài khoản, mọi phiên đăng nhập, bộ đếm đăng nhập sai, yêu cầu hỗ trợ và báo cáo NFT của bạn khỏi máy chủ Atalier, và không hoàn tác được. Giao dịch trên blockchain là công khai và vĩnh viễn nên không thể xóa. Cảnh báo bảo mật có ghi tên đăng nhập hoặc IP của bạn vẫn được giữ tối đa 90 ngày để bảo vệ hệ thống.
           </p>
 
           {modalError && (

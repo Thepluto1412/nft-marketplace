@@ -26,8 +26,8 @@ const TICKET_CATEGORIES = Object.keys(TICKET_CATEGORY_LABELS) as TicketCategory[
 
 const BASE_FAQS: { q: string; a: string }[] = [
   {
-    q: 'Atelier có dùng tiền thật không?',
-    a: 'Không. Atelier chạy trên mạng thử nghiệm Ethereum Sepolia. ETH Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật. Bạn xin ETH Sepolia miễn phí từ các faucet liệt kê trong trang Hướng dẫn.',
+    q: 'Atalier có dùng tiền thật không?',
+    a: 'Không. Atalier chạy trên mạng thử nghiệm Ethereum Sepolia. ETH Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật. Bạn xin ETH Sepolia miễn phí từ các faucet liệt kê trong trang Hướng dẫn.',
   },
   {
     q: 'Tiền bán NFT của tôi nằm ở đâu?',
@@ -46,7 +46,7 @@ const BASE_FAQS: { q: string; a: string }[] = [
     a: 'Khi sàn tạm dừng, không ai niêm yết hay mua được. Bạn vẫn hủy niêm yết và rút tiền bán như bình thường.',
   },
   {
-    q: 'Atelier có bao giờ hỏi cụm từ khôi phục không?',
+    q: 'Atalier có bao giờ hỏi cụm từ khôi phục không?',
     a: 'Không bao giờ. Bất kỳ ai hỏi cụm từ khôi phục hay khóa riêng của bạn, kể cả trong yêu cầu hỗ trợ, đều là lừa đảo. Đăng nhập bằng ví chỉ ký một tin nhắn, không gửi giao dịch và không tốn gas.',
   },
 ]
@@ -54,7 +54,7 @@ const BASE_FAQS: { q: string; a: string }[] = [
 const API_FAQS: { q: string; a: string }[] = [
   {
     q: 'NFT bị ẩn nghĩa là gì?',
-    a: 'Quản trị viên có thể ẩn NFT vi phạm mục 4 của Điều khoản sử dụng. Atelier khi đó không hiển thị nội dung, không đưa NFT vào Phòng tranh và tìm kiếm, và tắt nút mua, niêm yết. NFT vẫn nằm trên blockchain và vẫn thuộc chủ sở hữu; Atelier không xóa được dữ liệu trên chuỗi.',
+    a: 'Quản trị viên có thể ẩn NFT vi phạm mục 4 của Điều khoản sử dụng. Atalier khi đó không hiển thị nội dung, không đưa NFT vào Phòng tranh và tìm kiếm, và tắt nút mua, niêm yết. NFT vẫn nằm trên blockchain và vẫn thuộc chủ sở hữu; Atalier không xóa được dữ liệu trên chuỗi.',
   },
   {
     q: 'Làm sao báo cáo một NFT vi phạm?',
@@ -84,7 +84,7 @@ export default function Support() {
   const [reportsError, setReportsError] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = 'Trung tâm hỗ trợ — Atelier'
+    document.title = 'Trung tâm hỗ trợ — Atalier'
   }, [])
 
   const supportEnabled = Boolean(runtimeConfig?.features.support)
@@ -351,7 +351,7 @@ export default function Support() {
             <div className="flex items-start gap-2.5 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] leading-relaxed">
               <ShieldAlert size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Không gửi cụm từ khôi phục, khóa riêng hay mật khẩu. Atelier không bao giờ hỏi những thông tin này. Hạn chế ghi thông tin cá nhân như số điện thoại, địa chỉ nhà.
+                Không gửi cụm từ khôi phục, khóa riêng hay mật khẩu. Atalier không bao giờ hỏi những thông tin này. Hạn chế ghi thông tin cá nhân như số điện thoại, địa chỉ nhà.
               </span>
             </div>
 

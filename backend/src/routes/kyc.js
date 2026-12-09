@@ -159,7 +159,7 @@ function createMeKycRouter({ db, config, rateLimits = {} }) {
       throw new ApiError(
         400,
         'KYC_UNDERAGE',
-        'Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atelier.',
+        'Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atalier.',
       );
     }
 

@@ -1,15 +1,15 @@
 import { apiGet } from './http'
 
 export const WALLET_LOCKED_TX_MESSAGE =
-  'Ví này đang bị quản trị viên Atelier khóa nên không đúc, niêm yết hay mua NFT được trên website.'
+  'Ví này đang bị quản trị viên Atalier khóa nên không đúc, niêm yết hay mua NFT được trên website.'
 
 export const WALLET_LOCKED_ACTION_NOTE =
-  'Ví của bạn đang bị quản trị viên Atelier khóa nên không thực hiện được thao tác này trên website.'
+  'Ví của bạn đang bị quản trị viên Atalier khóa nên không thực hiện được thao tác này trên website.'
 
 export const SUSPENDED_LABEL = 'Tạm ngừng bán'
 
 export const SUSPENDED_NOTE =
-  'Người bán đang bị quản trị viên Atelier khóa nên tác phẩm này tạm ngừng bán trên website.'
+  'Người bán đang bị quản trị viên Atalier khóa nên tác phẩm này tạm ngừng bán trên website.'
 
 export interface WalletStatus {
   locked: boolean

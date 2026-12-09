@@ -53,7 +53,7 @@ export default function ConsentCheckboxes({
           className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
         />
         <span>
-          Tôi đồng ý để Atelier xử lý dữ liệu cá nhân của tôi theo{' '}
+          Tôi đồng ý để Atalier xử lý dữ liệu cá nhân của tôi theo{' '}
           <Link to="/privacy" className="text-[var(--accent)] hover:underline">
             Chính sách dữ liệu
           </Link>{' '}

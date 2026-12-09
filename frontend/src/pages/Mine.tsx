@@ -229,7 +229,7 @@ export default function Mine() {
   // State mẫu Vật phẩm game
   const [gameName, setGameName] = useState('')
   const [gameNameError, setGameNameError] = useState<string | null>(null)
-  const [gameTitle, setGameTitle] = useState('Atelier Quest')
+  const [gameTitle, setGameTitle] = useState('Atalier Quest')
   const [gameType, setGameType] = useState<GameItemType>('Vũ khí')
   const [gameRarity, setGameRarity] = useState<GameRarity>('Hiếm')
   const [gamePower, setGamePower] = useState<string>('50')
@@ -293,7 +293,7 @@ export default function Mine() {
   }, [address])
 
   useEffect(() => {
-    document.title = 'NFT của tôi — Atelier'
+    document.title = 'NFT của tôi — Atalier'
     if (address) {
       void load()
     }
@@ -2109,7 +2109,7 @@ export default function Mine() {
                           maxLength={30}
                           value={gameTitle}
                           onChange={(e) => setGameTitle(e.target.value)}
-                          placeholder="Atelier Quest"
+                          placeholder="Atalier Quest"
                           className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
                         />
                       </div>
@@ -2234,7 +2234,7 @@ export default function Mine() {
                         onBlur={() => {
                           if (!eventName.trim()) setEventNameError('Vui lòng nhập tên sự kiện.')
                         }}
-                        placeholder="Ví dụ: Đêm nhạc Atelier"
+                        placeholder="Ví dụ: Đêm nhạc Atalier"
                         className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
                           eventNameError
                             ? 'border-[var(--down)] focus:border-[var(--down)]'

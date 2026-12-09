@@ -41,29 +41,29 @@ function buildOgMeta({ origin, nft, hidden }) {
   let alt;
 
   if (!nft) {
-    title = 'Atelier — Phòng tranh NFT';
+    title = 'Atalier — Phòng tranh NFT';
     description =
       'Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học, không dùng tiền thật.';
     image = 'default';
-    alt = 'Atelier';
+    alt = 'Atalier';
   } else {
     const lot = formatLot(nft.tokenId);
     if (hidden) {
-      title = `${lot} — Atelier`;
-      description = 'Nội dung NFT này đang bị ẩn trên Atelier.';
+      title = `${lot} — Atalier`;
+      description = 'Nội dung NFT này đang bị ẩn trên Atalier.';
       image = 'default';
-      alt = 'Atelier';
+      alt = 'Atalier';
     } else {
       const name = cleanDisplayText(nft.name, 100);
       const desc = cleanDisplayText(nft.description, 200);
-      const fallbackDesc = `${lot} trên Atelier, phòng tranh NFT thử nghiệm trên mạng Ethereum Sepolia.`;
+      const fallbackDesc = `${lot} trên Atalier, phòng tranh NFT thử nghiệm trên mạng Ethereum Sepolia.`;
       image = `item/${nft.tokenId}`;
       if (name !== null) {
-        title = `${name} · ${lot} — Atelier`;
+        title = `${name} · ${lot} — Atalier`;
         description = desc ?? fallbackDesc;
         alt = `${name} (${lot})`;
       } else {
-        title = `${lot} — Atelier`;
+        title = `${lot} — Atalier`;
         description = fallbackDesc;
         alt = lot;
       }
@@ -72,7 +72,7 @@ function buildOgMeta({ origin, nft, hidden }) {
 
   const safeOrigin = escapeHtml(origin);
   const lines = [
-    '<meta property="og:site_name" content="Atelier">',
+    '<meta property="og:site_name" content="Atalier">',
     '<meta property="og:type" content="website">',
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     `<meta property="og:description" content="${escapeHtml(description)}">`,

@@ -72,7 +72,7 @@ export default function ModerationNoteModal({
 
         {isHide && (
           <p className="text-[var(--muted)] leading-relaxed">
-            Atelier sẽ ngừng hiển thị nội dung NFT này, gỡ khỏi Phòng tranh và tìm kiếm, tắt nút mua và niêm yết. Mọi báo cáo đang chờ của NFT này được đánh dấu đã xử lý. Dữ liệu trên blockchain không đổi, và bạn bỏ ẩn được bất cứ lúc nào.
+            Atalier sẽ ngừng hiển thị nội dung NFT này, gỡ khỏi Phòng tranh và tìm kiếm, tắt nút mua và niêm yết. Mọi báo cáo đang chờ của NFT này được đánh dấu đã xử lý. Dữ liệu trên blockchain không đổi, và bạn bỏ ẩn được bất cứ lúc nào.
           </p>
         )}
 

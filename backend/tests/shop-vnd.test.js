@@ -11,6 +11,7 @@ const { openTestDb } = require('./helpers/mongo');
 
 const ORIGIN = 'http://localhost:5173';
 const VNP_SECRET = 'VNPAY_SHOP_TEST_SECRET_123456';
+const TREASURY_ADDR = '0x1111111111111111111111111111111111111111';
 
 function extractCookie(res) {
   const list = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
@@ -43,10 +44,17 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
   let baseUrl;
   let aliceCookie;
   let bobCookie;
+  let ethVerifierHook = null;
 
   before(async () => {
     t = await openTestDb();
     if (t.unavailable) return;
+    await t.db.collection(COLLECTIONS.chainState).insertOne({
+      _id: 'market',
+      owner: TREASURY_ADDR,
+      paused: false,
+      feeBps: 1000,
+    });
     const app = createApp({
       db: t.db,
       config: {
@@ -71,6 +79,10 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
         write: { limit: 100, windowMs: 60_000 },
         auth: { limit: 100, windowMs: 60_000 },
       },
+      ethTxVerifier: async (args) => {
+        if (ethVerifierHook) return ethVerifierHook(args);
+        return { tx: null, receipt: null };
+      },
     });
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', resolve);
@@ -92,7 +104,14 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     if (t.unavailable) return ctx.skip(t.unavailable);
     const all = await (await fetch(`${baseUrl}/api/shop/items`)).json();
     assert.equal(all.items.length, 6);
-    assert.deepEqual(all.methods, { demo: true, vnpay: true, momo: false });
+    assert.ok(typeof all.items[0].priceWei === 'string' && BigInt(all.items[0].priceWei) > 0n);
+    assert.deepEqual(all.methods, {
+      demo: true,
+      vietqrDemo: true,
+      vnpay: true,
+      momo: false,
+      sepoliaEth: true,
+    });
 
     const game = await (await fetch(`${baseUrl}/api/shop/items?category=game`)).json();
     assert.equal(game.items.length, 1);
@@ -214,5 +233,109 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     ).json();
     const bobOrder = bobOrders.items.find((o) => o.id === r2.order.id);
     assert.equal(bobOrder.status, 'refund_required');
+  });
+
+  it('4. Thanh toán đa kênh (VietQR mô phỏng & ETH Sepolia không sửa hợp đồng, chống dùng lại txHash)', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+
+    // Kênh mô phỏng VietQR
+    const qrCreate = await fetch(`${baseUrl}/api/shop/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+      body: JSON.stringify({ itemId: 'vnd-pho-co-dem', provider: 'demo_vietqr' }),
+    });
+    assert.equal(qrCreate.status, 201);
+    const { order: qrOrder } = await qrCreate.json();
+    assert.equal(qrOrder.simulated, true);
+
+    const qrPaid = await fetch(`${baseUrl}/api/shop/orders/${qrOrder.id}/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+      body: JSON.stringify({ outcome: 'paid' }),
+    });
+    assert.equal(qrPaid.status, 200);
+    assert.match((await qrPaid.json()).order.claimCode, /^AT-VND-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+
+    // Kênh ETH Sepolia
+    const ethCreate = await fetch(`${baseUrl}/api/shop/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
+      body: JSON.stringify({ itemId: 'vnd-dia-mua-pho', provider: 'sepolia_eth' }),
+    });
+    assert.equal(ethCreate.status, 201);
+    const { order: ethOrder } = await ethCreate.json();
+    assert.equal(ethOrder.payToAddress, TREASURY_ADDR);
+    assert.ok(BigInt(ethOrder.expectedWei) > 0n);
+
+    const txHash = `0x${'a'.repeat(64)}`;
+
+    // Chưa xác nhận trên chuỗi -> 409
+    ethVerifierHook = async () => ({ tx: null, receipt: null });
+    const unconfirmed = await fetch(`${baseUrl}/api/shop/orders/${ethOrder.id}/verify-eth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(unconfirmed.status, 409);
+
+    // Sai ví nhận -> 400
+    ethVerifierHook = async () => ({
+      tx: { to: '0x2222222222222222222222222222222222222222', value: ethOrder.expectedWei },
+      receipt: { status: 1 },
+    });
+    const wrongTo = await fetch(`${baseUrl}/api/shop/orders/${ethOrder.id}/verify-eth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(wrongTo.status, 400);
+    assert.equal((await wrongTo.json()).error.code, 'TX_WRONG_RECIPIENT');
+
+    // Gửi thiếu ETH -> 400
+    ethVerifierHook = async () => ({
+      tx: { to: TREASURY_ADDR, value: (BigInt(ethOrder.expectedWei) - 1n).toString() },
+      receipt: { status: 1 },
+    });
+    const tooLow = await fetch(`${baseUrl}/api/shop/orders/${ethOrder.id}/verify-eth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(tooLow.status, 400);
+    assert.equal((await tooLow.json()).error.code, 'TX_AMOUNT_TOO_LOW');
+
+    // Giao dịch hợp lệ -> 200 completed + claimCode
+    ethVerifierHook = async () => ({
+      tx: { to: TREASURY_ADDR, value: ethOrder.expectedWei },
+      receipt: { status: 1 },
+    });
+    const okEth = await fetch(`${baseUrl}/api/shop/orders/${ethOrder.id}/verify-eth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(okEth.status, 200);
+    const completedEth = (await okEth.json()).order;
+    assert.equal(completedEth.status, 'completed');
+    assert.equal(completedEth.txHash, txHash);
+    assert.match(completedEth.claimCode, /^AT-VND-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+
+    // Chống dùng lại cùng txHash cho một đơn hàng khác -> 409 TX_ALREADY_USED
+    const secondOrder = (
+      await (
+        await fetch(`${baseUrl}/api/shop/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+          body: JSON.stringify({ itemId: 'vnd-dia-mua-pho', provider: 'sepolia_eth' }),
+        })
+      ).json()
+    ).order;
+    const replay = await fetch(`${baseUrl}/api/shop/orders/${secondOrder.id}/verify-eth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(replay.status, 409);
+    assert.equal((await replay.json()).error.code, 'TX_ALREADY_USED');
   });
 });

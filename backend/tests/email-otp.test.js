@@ -31,7 +31,7 @@ async function startServer({ db, config = {}, emailTransport = null, getNow }) {
       publicOrigin: ORIGIN,
       captchaSecret: CAPTCHA_SECRET,
       captchaDifficulty: 10,
-      email: { provider: 'mock', from: 'Atelier <no-reply@example.com>', resendApiKey: '' },
+      email: { provider: 'mock', from: 'Atalier <no-reply@example.com>', resendApiKey: '' },
       ...config,
     },
     rateLimits: {
@@ -306,7 +306,7 @@ describe('Email OTP (KYC mức 1) & Quên mật khẩu', () => {
       config: {
         email: {
           provider: 'resend',
-          from: 'Atelier <no-reply@example.com>',
+          from: 'Atalier <no-reply@example.com>',
           resendApiKey: 're_test_key_123456',
         },
       },

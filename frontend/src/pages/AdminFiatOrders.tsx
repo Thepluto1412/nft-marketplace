@@ -40,7 +40,7 @@ export default function AdminFiatOrders() {
   const canAdmin = authStatus === 'authenticated' && Boolean(user?.isAdmin)
 
   useEffect(() => {
-    document.title = 'Đơn thanh toán VND (thử nghiệm) — Atelier'
+    document.title = 'Đơn thanh toán VND (thử nghiệm) — Atalier'
   }, [])
 
   const load = useCallback(async () => {

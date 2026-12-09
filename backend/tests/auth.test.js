@@ -654,7 +654,7 @@ describe('Xác thực tài khoản và chống dò mật khẩu', () => {
         'localhost:5173 wants you to sign in with your Ethereum account:',
         getAddress(sampleAddr),
         '',
-        'Sign in to Atelier. I accept the Atelier Terms v1 and Data Policy v1.',
+        'Sign in to Atalier. I accept the Atalier Terms v1 and Data Policy v1.',
         '',
         'URI: http://localhost:5173',
         'Version: 1',

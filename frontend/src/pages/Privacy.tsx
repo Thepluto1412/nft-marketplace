@@ -12,7 +12,7 @@ function getRpcHost(): string {
 
 export default function Privacy() {
   useEffect(() => {
-    document.title = 'Chính sách dữ liệu — Atelier'
+    document.title = 'Chính sách dữ liệu — Atalier'
   }, [])
 
   const rpcHost = getRpcHost()
@@ -34,7 +34,7 @@ export default function Privacy() {
             1. Ai xử lý dữ liệu
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Nhóm sinh viên thực hiện đồ án Atelier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án.
+            Nhóm sinh viên thực hiện đồ án Atalier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án.
           </p>
         </section>
 
@@ -81,7 +81,7 @@ export default function Privacy() {
             3. Chúng tôi không thu thập
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Số điện thoại. Email chỉ được lưu nếu bạn chủ động thêm và xác minh bằng mã OTP (KYC mức 1 / khôi phục mật khẩu) hoặc đăng nhập bằng tài khoản Google/GitHub có chia sẻ email; bạn có thể gỡ email bất cứ lúc nào trong trang Tài khoản. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC 18+ (mục 2). Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
+            Số điện thoại. Email chỉ được lưu nếu bạn chủ động thêm và xác minh bằng mã OTP (KYC mức 1 / khôi phục mật khẩu) hoặc đăng nhập bằng tài khoản Google/GitHub có chia sẻ email; bạn có thể gỡ email bất cứ lúc nào trong trang Tài khoản. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC 18+ (mục 2). Atalier không dùng công cụ quảng cáo hay theo dõi hành vi.
           </p>
         </section>
 
@@ -90,7 +90,7 @@ export default function Privacy() {
             4. Dữ liệu trên blockchain
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Giao dịch trên Sepolia và địa chỉ ví thực hiện chúng là công khai và vĩnh viễn. Atelier không kiểm soát và không xóa được dữ liệu này.
+            Giao dịch trên Sepolia và địa chỉ ví thực hiện chúng là công khai và vĩnh viễn. Atalier không kiểm soát và không xóa được dữ liệu này.
           </p>
         </section>
 
@@ -103,7 +103,7 @@ export default function Privacy() {
               Nút RPC {rpcHost}: trình duyệt gọi trực tiếp để đọc dữ liệu Sepolia, nên bên vận hành nút này thấy địa chỉ IP của bạn.
             </li>
             <li>
-              Atelier tự phục vụ phông chữ và không tải ảnh hay metadata NFT từ máy chủ ngoài (IPFS hay website khác). Chính sách bảo mật nội dung (CSP) của trang chặn mọi kết nối khác, trừ nút RPC ở trên.
+              Atalier tự phục vụ phông chữ và không tải ảnh hay metadata NFT từ máy chủ ngoài (IPFS hay website khác). Chính sách bảo mật nội dung (CSP) của trang chặn mọi kết nối khác, trừ nút RPC ở trên.
             </li>
             <li>
               MetaMask và các trang Etherscan, faucet chỉ khi bạn chủ động dùng; các bên này có chính sách riêng.
