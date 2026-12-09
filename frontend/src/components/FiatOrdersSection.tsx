@@ -22,6 +22,9 @@ export default function FiatOrdersSection() {
   const [cancelBusyId, setCancelBusyId] = useState<string | null>(null)
 
   const enabled = Boolean(user && config?.features.fiatSandbox !== false)
+  const hasGateway = Boolean(
+    config?.fiatSandbox?.bankTransfer || config?.fiatSandbox?.vnpay || config?.fiatSandbox?.momo,
+  )
 
   const load = useCallback(async () => {
     if (!enabled) return
@@ -30,7 +33,7 @@ export default function FiatOrdersSection() {
     try {
       setOrders(await listMyFiatOrders())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải danh sách đơn thanh toán thử nghiệm.')
+      setError(err instanceof Error ? err.message : 'Không thể tải danh sách đơn thanh toán VND.')
     } finally {
       setLoading(false)
     }
@@ -40,7 +43,7 @@ export default function FiatOrdersSection() {
     void load()
   }, [load])
 
-  if (!enabled) return null
+  if (!enabled || (!hasGateway && orders.length === 0 && !loading && !error)) return null
 
   const handleCancel = async (orderId: string) => {
     if (cancelBusyId) return

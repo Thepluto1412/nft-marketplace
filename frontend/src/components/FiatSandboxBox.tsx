@@ -13,13 +13,11 @@ import {
   estimateVnd,
   formatVnd,
   getMyFiatOrder,
-  simulateMyFiatOrder,
   type FiatOrder,
   type FiatProvider,
 } from '../lib/fiatApi'
 import ModalDialog from './ModalDialog'
 import RealBankQrCard from './RealBankQrCard'
-import SimulatedQrCard from './SimulatedQrCard'
 
 interface Props {
   tokenId: number
@@ -40,7 +38,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
   const [error, setError] = useState<string | null>(null)
   const [modalError, setModalError] = useState<string | null>(null)
   const [returnedOrder, setReturnedOrder] = useState<FiatOrder | null>(null)
-  const [simOrder, setSimOrder] = useState<FiatOrder | null>(null)
+  const [bankOrder, setBankOrder] = useState<FiatOrder | null>(null)
 
   const returnOrderId = searchParams.get('fiatOrder')
   const returnResult = searchParams.get('fiatResult')
@@ -57,34 +55,23 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       .then((order) => {
         if (active) setReturnedOrder(order)
       })
-      .catch(() => {
-        // Không làm ồn nếu đơn thuộc tài khoản khác hoặc đã xóa.
-      })
+      .catch(() => {})
     return () => {
       active = false
     }
   }, [returnOrderId, authStatus])
 
-  if (DATA_SOURCE_MODE !== 'api' || config?.features.fiatSandbox === false) return null
-
-  const vnpayEnabled = Boolean(config?.fiatSandbox?.vnpay)
-  const momoEnabled = Boolean(config?.fiatSandbox?.momo)
-  const bankTransferEnabled = Boolean(config?.fiatSandbox?.bankTransfer)
-  const vndPerEth = config?.fiatSandbox?.vndPerEth ?? 80_000_000
-
   useEffect(() => {
-    if (!simOrder || simOrder.provider !== 'bank_transfer' || simOrder.status !== 'pending') {
+    if (!bankOrder || bankOrder.provider !== 'bank_transfer' || bankOrder.status !== 'pending') {
       return
     }
     let cancelled = false
     const id = window.setInterval(() => {
-      void getMyFiatOrder(simOrder.id)
+      void getMyFiatOrder(bankOrder.id)
         .then((latest) => {
           if (cancelled) return
-          setSimOrder(latest)
-          if (latest.status !== 'pending') {
-            setReturnedOrder(latest)
-          }
+          setBankOrder(latest)
+          if (latest.status !== 'pending') setReturnedOrder(latest)
         })
         .catch(() => {})
     }, 5000)
@@ -92,7 +79,17 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       cancelled = true
       window.clearInterval(id)
     }
-  }, [simOrder?.id, simOrder?.provider, simOrder?.status])
+  }, [bankOrder?.id, bankOrder?.provider, bankOrder?.status])
+
+  if (DATA_SOURCE_MODE !== 'api' || config?.features.fiatSandbox === false) return null
+
+  const vnpayEnabled = Boolean(config?.fiatSandbox?.vnpay)
+  const momoEnabled = Boolean(config?.fiatSandbox?.momo)
+  const bankTransferEnabled = Boolean(config?.fiatSandbox?.bankTransfer)
+  const hasAnyProvider = bankTransferEnabled || vnpayEnabled || momoEnabled
+  if (!hasAnyProvider && !returnedOrder && !returnResult) return null
+
+  const vndPerEth = config?.fiatSandbox?.vndPerEth ?? 80_000_000
   const estimatedVnd = estimateVnd(priceWei, vndPerEth)
   const isSelfSeller = Boolean(
     user?.kind === 'wallet' && user.address?.toLowerCase() === seller.toLowerCase(),
@@ -113,54 +110,39 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
         window.location.assign(res.payUrl)
         return
       }
-      setSimOrder(res.order)
+      setBankOrder(res.order)
       setBusyProvider(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tạo đơn thanh toán thử nghiệm.')
+      setError(err instanceof Error ? err.message : 'Không thể tạo đơn thanh toán VND.')
       setBusyProvider(null)
-    }
-  }
-
-  const handleSimulateOutcome = async (outcome: 'paid' | 'failed') => {
-    if (!simOrder || modalBusy) return
-    setModalError(null)
-    setModalBusy(true)
-    try {
-      const updated = await simulateMyFiatOrder(simOrder.id, outcome)
-      setSimOrder(updated)
-      setReturnedOrder(updated)
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể xử lý đơn thử nghiệm.')
-    } finally {
-      setModalBusy(false)
-    }
-  }
-
-  const handleCancelSim = async () => {
-    if (!simOrder || modalBusy) return
-    setModalError(null)
-    setModalBusy(true)
-    try {
-      const updated = await cancelMyFiatOrder(simOrder.id)
-      setSimOrder(updated)
-      setReturnedOrder(updated)
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
-    } finally {
-      setModalBusy(false)
     }
   }
 
   const handleRefreshBankOrder = async () => {
-    if (!simOrder || modalBusy) return
+    if (!bankOrder || modalBusy) return
     setModalBusy(true)
     setModalError(null)
     try {
-      const latest = await getMyFiatOrder(simOrder.id)
-      setSimOrder(latest)
+      const latest = await getMyFiatOrder(bankOrder.id)
+      setBankOrder(latest)
       if (latest.status !== 'pending') setReturnedOrder(latest)
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái đơn.')
+    } finally {
+      setModalBusy(false)
+    }
+  }
+
+  const handleCancelOrder = async () => {
+    if (!bankOrder || modalBusy) return
+    setModalError(null)
+    setModalBusy(true)
+    try {
+      const updated = await cancelMyFiatOrder(bankOrder.id)
+      setBankOrder(updated)
+      setReturnedOrder(updated)
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
     } finally {
       setModalBusy(false)
     }
@@ -173,7 +155,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-medium text-[var(--text)]">
           <CreditCard size={15} className="text-[var(--accent)]" aria-hidden="true" />
-          <span>Thanh toán VND (đa phương thức thử nghiệm)</span>
+          <span>Thanh toán VND</span>
         </div>
         <span className="tabular font-mono font-semibold text-[var(--text)]">
           ≈ {formatVnd(estimatedVnd)}
@@ -181,9 +163,9 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       </div>
 
       <p className="text-[var(--muted)] leading-relaxed">
-        Tỷ giá tham khảo: {vndPerEth.toLocaleString('vi-VN')} ₫ / ETH (tối thiểu 10.000 ₫). Không
-        trừ tiền thật; hệ thống hiện chưa tự ký giao dịch mua bằng ví nóng trên Sepolia. Muốn mua
-        vật phẩm VND không cần ví/KYC, hãy xem{' '}
+        Tỷ giá quy đổi: {vndPerEth.toLocaleString('vi-VN')} ₫ / ETH (tối thiểu 10.000 ₫). Hệ thống
+        hiện chưa tự ký giao dịch chuyển NFT bằng ví nóng trên Sepolia. Xem thêm vật phẩm giao ngay
+        tại{' '}
         <Link to="/shop" className="text-[var(--accent)] hover:underline">
           Cửa hàng VND
         </Link>
@@ -222,120 +204,102 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
         </div>
       )}
 
-      {authStatus !== 'authenticated' ? (
-        <Link to={`/login?next=/item/${tokenId}`} className="btn-secondary w-full justify-center">
-          Đăng nhập để thử thanh toán VND
-        </Link>
-      ) : isSelfSeller ? (
-        <p className="text-[var(--muted)]">Bạn là người bán tác phẩm này.</p>
-      ) : (
-        <div className="space-y-2.5">
-          {user?.kind !== 'wallet' && (
-            <div className="space-y-1">
-              <label htmlFor="fiat-recipient" className="block font-medium text-[var(--text)]">
-                Địa chỉ ví Sepolia nhận NFT (đã xác minh KYC 18+ nếu bật)
-              </label>
-              <input
-                id="fiat-recipient"
-                type="text"
-                placeholder="0x..."
-                value={recipientInput}
-                disabled={busyProvider !== null || disabled}
-                onChange={(e) => setRecipientInput(e.target.value)}
-                className="w-full h-9 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] font-mono text-xs text-[var(--text)]"
-              />
+      {hasAnyProvider && (
+        <>
+          {authStatus !== 'authenticated' ? (
+            <Link
+              to={`/login?next=/item/${tokenId}`}
+              className="btn-secondary w-full justify-center"
+            >
+              Đăng nhập để thanh toán VND
+            </Link>
+          ) : isSelfSeller ? (
+            <p className="text-[var(--muted)]">Bạn là người bán tác phẩm này.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {user?.kind !== 'wallet' && (
+                <div className="space-y-1">
+                  <label htmlFor="fiat-recipient" className="block font-medium text-[var(--text)]">
+                    Địa chỉ ví Sepolia nhận NFT (đã xác minh KYC 18+ nếu bật)
+                  </label>
+                  <input
+                    id="fiat-recipient"
+                    type="text"
+                    placeholder="0x..."
+                    value={recipientInput}
+                    disabled={busyProvider !== null || disabled}
+                    onChange={(e) => setRecipientInput(e.target.value)}
+                    className="w-full h-9 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] font-mono text-xs text-[var(--text)]"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                {bankTransferEnabled && (
+                  <button
+                    type="button"
+                    disabled={disabled || busyProvider !== null || missingRecipient}
+                    onClick={() => void handlePay('bank_transfer')}
+                    className="btn-primary flex-1"
+                  >
+                    {busyProvider === 'bank_transfer' ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <QrCode size={14} aria-hidden="true" />
+                    )}
+                    <span>Chuyển khoản VietQR</span>
+                  </button>
+                )}
+                {vnpayEnabled && (
+                  <button
+                    type="button"
+                    disabled={disabled || busyProvider !== null || missingRecipient}
+                    onClick={() => void handlePay('vnpay')}
+                    className="btn-secondary flex-1"
+                  >
+                    {busyProvider === 'vnpay' ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CreditCard size={14} aria-hidden="true" />
+                    )}
+                    <span>{FIAT_PROVIDER_LABELS.vnpay}</span>
+                  </button>
+                )}
+                {momoEnabled && (
+                  <button
+                    type="button"
+                    disabled={disabled || busyProvider !== null || missingRecipient}
+                    onClick={() => void handlePay('momo')}
+                    className="btn-secondary flex-1"
+                  >
+                    {busyProvider === 'momo' ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Wallet size={14} aria-hidden="true" />
+                    )}
+                    <span>{FIAT_PROVIDER_LABELS.momo}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {bankTransferEnabled && (
-              <button
-                type="button"
-                disabled={disabled || busyProvider !== null || missingRecipient}
-                onClick={() => void handlePay('bank_transfer')}
-                className="btn-primary w-full sm:col-span-2"
-              >
-                {busyProvider === 'bank_transfer' ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <QrCode size={14} aria-hidden="true" />
-                )}
-                <span>Chuyển khoản ngân hàng (VietQR thật)</span>
-              </button>
-            )}
-            {vnpayEnabled && (
-              <button
-                type="button"
-                disabled={disabled || busyProvider !== null || missingRecipient}
-                onClick={() => void handlePay('vnpay')}
-                className="btn-secondary w-full"
-              >
-                {busyProvider === 'vnpay' ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <CreditCard size={14} aria-hidden="true" />
-                )}
-                <span>{FIAT_PROVIDER_LABELS.vnpay}</span>
-              </button>
-            )}
-            {momoEnabled && (
-              <button
-                type="button"
-                disabled={disabled || busyProvider !== null || missingRecipient}
-                onClick={() => void handlePay('momo')}
-                className="btn-secondary w-full"
-              >
-                {busyProvider === 'momo' ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Wallet size={14} aria-hidden="true" />
-                )}
-                <span>{FIAT_PROVIDER_LABELS.momo}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={disabled || busyProvider !== null || missingRecipient}
-              onClick={() => void handlePay('demo_vietqr')}
-              className="btn-secondary w-full"
-            >
-              {busyProvider === 'demo_vietqr' ? (
-                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <QrCode size={14} aria-hidden="true" />
-              )}
-              <span>VietQR (mô phỏng 0 ₫)</span>
-            </button>
-            <button
-              type="button"
-              disabled={disabled || busyProvider !== null || missingRecipient}
-              onClick={() => void handlePay('demo')}
-              className="btn-secondary w-full"
-            >
-              {busyProvider === 'demo' ? (
-                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <CreditCard size={14} aria-hidden="true" />
-              )}
-              <span>Thử nhanh (mô phỏng 0 ₫)</span>
-            </button>
-          </div>
-        </div>
+        </>
       )}
 
       <ModalDialog
-        open={Boolean(simOrder)}
+        open={Boolean(bankOrder)}
         onClose={() => {
           if (!modalBusy) {
-            setSimOrder(null)
+            setBankOrder(null)
             setModalError(null)
           }
         }}
         disableClose={modalBusy}
-        title={simOrder ? `Đơn quy đổi VND ${simOrder.id}` : 'Thanh toán VND thử nghiệm'}
+        maxWidthClass="max-w-2xl max-h-[92vh] overflow-y-auto"
+        title="Chuyển khoản ngân hàng"
       >
-        {simOrder && (
-          <div className="space-y-3 text-xs">
+        {bankOrder && (
+          <div className="space-y-4 text-xs">
             {modalError && (
               <div
                 role="alert"
@@ -345,81 +309,37 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
               </div>
             )}
 
-            <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[var(--text)]">
-                  {simOrder.lot} · {FIAT_PROVIDER_LABELS[simOrder.provider]}
-                </span>
-                <span className={FIAT_STATUS_BADGE[simOrder.status].className}>
-                  {FIAT_STATUS_BADGE[simOrder.status].label}
-                </span>
-              </div>
-              <p className="text-[var(--muted)]">
-                Số tiền:{' '}
-                <strong className="tabular font-mono text-[var(--text)]">
-                  {formatVnd(simOrder.amountVnd)}
-                </strong>
-              </p>
-              {simOrder.statusNote && (
-                <p className="text-[var(--muted)] leading-relaxed">{simOrder.statusNote}</p>
-              )}
-            </div>
-
-            {simOrder.status === 'pending' &&
-              simOrder.provider === 'bank_transfer' &&
-              simOrder.bankTransfer && (
-                <>
-                  <RealBankQrCard
-                    amountVnd={simOrder.amountVnd}
-                    bankTransfer={simOrder.bankTransfer}
-                    expiresAt={simOrder.expiresAt}
-                    checking={modalBusy}
-                    onRefresh={() => void handleRefreshBankOrder()}
-                  />
-                  <button
-                    type="button"
-                    disabled={modalBusy}
-                    onClick={() => void handleCancelSim()}
-                    className="btn-secondary w-full"
-                  >
-                    Hủy đơn
-                  </button>
-                </>
-              )}
-
-            {simOrder.status === 'pending' && simOrder.provider === 'demo_vietqr' && (
-              <SimulatedQrCard orderId={simOrder.id} amountVnd={simOrder.amountVnd} />
-            )}
-
-            {simOrder.status === 'pending' && simOrder.provider !== 'bank_transfer' && (
-              <div className="space-y-2">
+            {bankOrder.status === 'pending' && bankOrder.bankTransfer ? (
+              <>
+                <RealBankQrCard
+                  amountVnd={bankOrder.amountVnd}
+                  bankTransfer={bankOrder.bankTransfer}
+                  expiresAt={bankOrder.expiresAt}
+                  checking={modalBusy}
+                  onRefresh={() => void handleRefreshBankOrder()}
+                />
                 <button
                   type="button"
                   disabled={modalBusy}
-                  onClick={() => void handleSimulateOutcome('paid')}
-                  className="btn-primary w-full"
+                  onClick={() => void handleCancelOrder()}
+                  className="btn-secondary w-full"
                 >
-                  {modalBusy ? <Loader2 size={14} className="animate-spin" /> : null}
-                  <span>Giả lập đã thanh toán thành công</span>
+                  Hủy đơn
                 </button>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={modalBusy}
-                    onClick={() => void handleSimulateOutcome('failed')}
-                    className="btn-danger flex-1"
-                  >
-                    Giả lập thất bại
-                  </button>
-                  <button
-                    type="button"
-                    disabled={modalBusy}
-                    onClick={() => void handleCancelSim()}
-                    className="btn-secondary flex-1"
-                  >
-                    Hủy đơn
-                  </button>
+              </>
+            ) : (
+              <div className="p-3.5 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--text)]">
+                    {bankOrder.lot} · {bankOrder.id}
+                  </span>
+                  <span className={FIAT_STATUS_BADGE[bankOrder.status].className}>
+                    {FIAT_STATUS_BADGE[bankOrder.status].label}
+                  </span>
                 </div>
+                {bankOrder.statusNote && (
+                  <p className="text-[var(--muted)] leading-relaxed">{bankOrder.statusNote}</p>
+                )}
               </div>
             )}
           </div>

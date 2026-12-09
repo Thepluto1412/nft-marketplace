@@ -30,17 +30,7 @@ const {
 const ITEM_ID_RE = /^[a-z0-9-]{3,60}$/;
 const SHOP_ORDER_ID_RE = /^ATS[A-Z0-9]{10,32}$/;
 const TX_HASH_RE = /^0x[0-9a-f]{64}$/i;
-const SHOP_PROVIDERS = Object.freeze([
-  'demo',
-  'demo_vietqr',
-  'demo_vnpay',
-  'demo_momo',
-  'bank_transfer',
-  'vnpay',
-  'momo',
-  'sepolia_eth',
-]);
-const SIMULATED_PROVIDERS = new Set(['demo', 'demo_vietqr', 'demo_vnpay', 'demo_momo']);
+const SHOP_PROVIDERS = Object.freeze(['bank_transfer', 'vnpay', 'momo', 'sepolia_eth']);
 
 function txHashField(raw) {
   if (typeof raw !== 'string' || !TX_HASH_RE.test(raw.trim())) {
@@ -127,8 +117,6 @@ function createShopRouter({
       items: docs.map((d) => toPublicVndItem(d, vndPerEth)),
       vndPerEth,
       methods: {
-        demo: true,
-        vietqrDemo: true,
         bankTransfer: isFiatProviderConfigured(config, 'bank_transfer'),
         vnpay: isFiatProviderConfigured(config, 'vnpay'),
         momo: isFiatProviderConfigured(config, 'momo'),
@@ -168,12 +156,11 @@ function createShopRouter({
     });
     await ready();
 
-    const isSimulated = SIMULATED_PROVIDERS.has(body.provider);
-    if (!isSimulated && body.provider !== 'sepolia_eth' && !isFiatProviderConfigured(config, body.provider)) {
+    if (body.provider !== 'sepolia_eth' && !isFiatProviderConfigured(config, body.provider)) {
       throw new ApiError(
         404,
         'PROVIDER_NOT_CONFIGURED',
-        `Cổng thanh toán ${body.provider.toUpperCase()} thử nghiệm chưa được cấu hình khóa trên máy chủ.`,
+        `Phương thức thanh toán ${body.provider.toUpperCase()} chưa được cấu hình khóa trên máy chủ.`,
       );
     }
 
@@ -211,9 +198,7 @@ function createShopRouter({
         ? 'Hãy chuyển đúng số ETH Sepolia qua MetaMask rồi bấm xác nhận giao dịch.'
         : body.provider === 'bank_transfer'
           ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
-          : isSimulated
-            ? 'Đang chờ xác nhận thanh toán thử (mô phỏng — 0 ₫ thật).'
-            : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
+          : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
 
     const order = {
       _id: orderId,
@@ -263,71 +248,6 @@ function createShopRouter({
       ...(payUrl ? { payUrl } : {}),
     });
   });
-
-  router.post(
-    '/orders/:orderId/simulate',
-    attachUser({ db }),
-    requireUser,
-    writeLimiter,
-    async (req, res) => {
-      const orderId = parseShopOrderId(req.params.orderId);
-      const body = parseJsonBody(req.body, {
-        outcome: jsonOneOf(['paid', 'failed']),
-      });
-
-      const ordersCol = db.collection(COLLECTIONS.vndOrders);
-      const existing = await ordersCol.findOne({ _id: orderId, userId: req.user._id });
-      if (!existing) {
-        throw new ApiError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
-      }
-      if (!SIMULATED_PROVIDERS.has(existing.provider)) {
-        throw new ApiError(
-          400,
-          'SIMULATION_NOT_ALLOWED',
-          'Chỉ đơn ở chế độ thanh toán thử mô phỏng mới xác nhận được tại đây.',
-        );
-      }
-      if (existing.status !== 'pending') {
-        throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
-      }
-
-      if (body.outcome === 'failed') {
-        const failed = await ordersCol.findOneAndUpdate(
-          { _id: orderId, userId: req.user._id, status: 'pending' },
-          {
-            $set: {
-              status: 'failed',
-              statusNote: 'Đã giả lập thanh toán thất bại (không trừ tiền thật).',
-              updatedAt: new Date(now()),
-            },
-          },
-          { returnDocument: 'after' },
-        );
-        if (!failed) {
-          throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
-        }
-        res.status(200).json({ order: toPublicVndOrder(failed) });
-        return;
-      }
-
-      const settled = await settleVndShopOrder({
-        db,
-        orderId,
-        providerTxId: `DEMO-${orderId}`,
-        rawCode: '00',
-        simulated: true,
-        alerts,
-        modeStore,
-        fallbackMode: mode,
-        req,
-        now,
-      });
-      if (settled.outcome === 'already_processed') {
-        throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
-      }
-      res.status(200).json({ order: toPublicVndOrder(settled.order) });
-    },
-  );
 
   router.post(
     '/orders/:orderId/verify-eth',

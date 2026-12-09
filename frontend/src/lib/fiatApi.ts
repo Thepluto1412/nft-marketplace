@@ -1,7 +1,7 @@
 import { apiGet, apiSend } from './http'
 import type { UserRef } from './supportApi'
 
-export type FiatProvider = 'vnpay' | 'momo' | 'bank_transfer' | 'demo' | 'demo_vietqr'
+export type FiatProvider = 'vnpay' | 'momo' | 'bank_transfer'
 
 export interface BankTransferDetails {
   bankBin: string
@@ -57,8 +57,6 @@ export const FIAT_PROVIDER_LABELS: Record<FiatProvider, string> = {
   vnpay: 'VNPay (sandbox)',
   momo: 'MoMo (sandbox)',
   bank_transfer: 'Chuyển khoản ngân hàng (VietQR)',
-  demo: 'Thanh toán thử VND (mô phỏng)',
-  demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
 }
 
 export const FIAT_STATUS_BADGE: Record<FiatOrderStatus, { label: string; className: string }> = {
@@ -95,18 +93,6 @@ export function createFiatOrder(input: {
     provider: input.provider,
     ...(input.recipientAddress ? { recipientAddress: input.recipientAddress } : {}),
   })
-}
-
-export async function simulateMyFiatOrder(
-  orderId: string,
-  outcome: 'paid' | 'failed',
-): Promise<FiatOrder> {
-  const res = await apiSend<{ order: FiatOrder }>(
-    'POST',
-    `/api/payments/fiat/orders/${encodeURIComponent(orderId)}/simulate`,
-    { outcome },
-  )
-  return res.order
 }
 
 export async function listMyFiatOrders(): Promise<FiatOrder[]> {

@@ -16,7 +16,6 @@ const { kycRequired, isWalletKycVerified } = require('../auth/kyc');
 const {
   FIAT_PROVIDERS,
   ORDER_TTL_MS,
-  isSimulatedFiatProvider,
   getFiatProviderConfig,
   weiToVnd,
   generateOrderId,
@@ -677,12 +676,11 @@ function createPaymentsRouter({
       recipientAddress: optionalAddressField,
     });
 
-    const isSimulated = isSimulatedFiatProvider(body.provider);
-    if (!isSimulated && !getFiatProviderConfig(config, body.provider)) {
+    if (!getFiatProviderConfig(config, body.provider)) {
       throw new ApiError(
         404,
         'PROVIDER_NOT_CONFIGURED',
-        `Cổng thanh toán ${body.provider.toUpperCase()} thử nghiệm chưa được cấu hình khóa trên máy chủ.`,
+        `Cổng thanh toán ${body.provider.toUpperCase()} chưa được cấu hình khóa trên máy chủ.`,
       );
     }
 
@@ -773,9 +771,8 @@ function createPaymentsRouter({
       recipientAddress,
       ...(bankCfg ? { bankTransfer: buildBankTransferDetails({ cfg: bankCfg, order: { _id: orderId, amountVnd } }) } : {}),
       status: 'pending',
-      statusNote: isSimulated
-        ? 'Đang chờ xác nhận thanh toán thử mô phỏng (0 ₫ thật).'
-        : body.provider === 'bank_transfer'
+      statusNote:
+        body.provider === 'bank_transfer'
           ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
           : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).',
       createdAt: new Date(nowMs),
@@ -787,7 +784,7 @@ function createPaymentsRouter({
     await ordersCol.insertOne(order);
 
     let payUrl = null;
-    if (!isSimulated && body.provider !== 'bank_transfer') {
+    if (body.provider !== 'bank_transfer') {
       try {
         if (body.provider === 'vnpay') {
           payUrl = buildVnpayPaymentUrl({ config, order, ipAddr: req.ip, nowMs });
@@ -814,57 +811,6 @@ function createPaymentsRouter({
       ...(payUrl ? { payUrl } : {}),
     });
   });
-
-  router.post(
-    '/fiat/orders/:orderId/simulate',
-    attachUser({ db }),
-    requireUser,
-    writeLimiter,
-    async (req, res) => {
-      const orderId = parseOrderIdParam(req.params.orderId);
-      const body = parseJsonBody(req.body, {
-        outcome: jsonOneOf(['paid', 'failed']),
-      });
-
-      const order = await db.collection(COLLECTIONS.fiatOrders).findOne({
-        _id: orderId,
-        userId: req.user._id,
-      });
-      if (!order) {
-        throw new ApiError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
-      }
-      if (!isSimulatedFiatProvider(order.provider)) {
-        throw new ApiError(
-          400,
-          'SIMULATION_NOT_ALLOWED',
-          'Chỉ đơn ở chế độ mô phỏng mới xác nhận được trực tiếp.',
-        );
-      }
-      if (order.status !== 'pending') {
-        throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
-      }
-
-      const out = await processPaymentWebhook({
-        db,
-        config,
-        alerts,
-        modeStore,
-        req,
-        provider: order.provider,
-        orderId,
-        providerTxId: `DEMO-${orderId}`,
-        amountVnd: order.amountVnd,
-        success: body.outcome === 'paid',
-        rawCode: body.outcome === 'paid' ? '00' : '99',
-        fulfillOrder,
-        now,
-      });
-      if (out.outcome === 'already_processed') {
-        throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
-      }
-      res.status(200).json({ order: toPublicFiatOrder(out.order) });
-    },
-  );
 
   router.get('/fiat/orders', attachUser({ db }), requireUser, async (req, res) => {
     parseQuery(req.query, {});

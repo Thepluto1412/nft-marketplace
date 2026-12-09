@@ -106,8 +106,6 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     assert.equal(all.items.length, 6);
     assert.ok(typeof all.items[0].priceWei === 'string' && BigInt(all.items[0].priceWei) > 0n);
     assert.deepEqual(all.methods, {
-      demo: true,
-      vietqrDemo: true,
       bankTransfer: false,
       vnpay: true,
       momo: false,
@@ -120,53 +118,47 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     assert.equal(game.items[0].priceVnd, 79_000);
   });
 
-  it('2. Tài khoản mật khẩu (không ví, không KYC) mua thành công bằng chế độ mô phỏng, trừ tồn kho và cấp mã sở hữu', async (ctx) => {
+  it('2. Từ chối các phương thức mô phỏng đã gỡ, kiểm tra chống IDOR và hủy đơn chờ thanh toán', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
-    const beforeItem = (await (await fetch(`${baseUrl}/api/shop/items`)).json()).items.find(
-      (i) => i.id === 'vnd-vinh-da-voi',
-    );
+
+    for (const badProvider of ['demo', 'demo_vietqr', 'demo_vnpay', 'demo_momo']) {
+      const rej = await fetch(`${baseUrl}/api/shop/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+        body: JSON.stringify({ itemId: 'vnd-vinh-da-voi', provider: badProvider }),
+      });
+      assert.equal(rej.status, 400);
+      assert.equal((await rej.json()).error.code, 'VALIDATION_ERROR');
+    }
+
     const createRes = await fetch(`${baseUrl}/api/shop/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
-      body: JSON.stringify({ itemId: 'vnd-vinh-da-voi', provider: 'demo' }),
+      body: JSON.stringify({ itemId: 'vnd-vinh-da-voi', provider: 'vnpay' }),
     });
     assert.equal(createRes.status, 201);
     const { order } = await createRes.json();
     assert.equal(order.status, 'pending');
     assert.ok(order.id.startsWith('ATS'));
 
-    // Chống IDOR: Bob không thể xác nhận đơn của Alice
-    const bobTry = await fetch(`${baseUrl}/api/shop/orders/${order.id}/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: bobCookie },
-      body: JSON.stringify({ outcome: 'paid' }),
+    // Chống IDOR: Bob không thể xem hoặc hủy đơn của Alice
+    const bobGet = await fetch(`${baseUrl}/api/shop/orders/${order.id}`, {
+      headers: { Cookie: bobCookie },
     });
-    assert.equal(bobTry.status, 404);
+    assert.equal(bobGet.status, 404);
 
-    // Alice giả lập thanh toán thành công
-    const paidRes = await fetch(`${baseUrl}/api/shop/orders/${order.id}/simulate`, {
+    const bobCancel = await fetch(`${baseUrl}/api/shop/orders/${order.id}/cancel`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
-      body: JSON.stringify({ outcome: 'paid' }),
+      headers: { Origin: ORIGIN, Cookie: bobCookie },
     });
-    assert.equal(paidRes.status, 200);
-    const paidBody = await paidRes.json();
-    assert.equal(paidBody.order.status, 'completed');
-    assert.match(paidBody.order.claimCode, /^AT-VND-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    assert.equal(bobCancel.status, 404);
 
-    // Không thể giả lập lại đơn đã hoàn tất
-    const replay = await fetch(`${baseUrl}/api/shop/orders/${order.id}/simulate`, {
+    const cancelOk = await fetch(`${baseUrl}/api/shop/orders/${order.id}/cancel`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
-      body: JSON.stringify({ outcome: 'paid' }),
+      headers: { Origin: ORIGIN, Cookie: aliceCookie },
     });
-    assert.equal(replay.status, 409);
-
-    const afterItem = (await (await fetch(`${baseUrl}/api/shop/items`)).json()).items.find(
-      (i) => i.id === 'vnd-vinh-da-voi',
-    );
-    assert.equal(afterItem.stock, beforeItem.stock - 1);
-    assert.equal(afterItem.sold, beforeItem.sold + 1);
+    assert.equal(cancelOk.status, 200);
+    assert.equal((await cancelOk.json()).order.status, 'cancelled');
   });
 
   it('3. IPN VNPay sandbox xử lý đúng đơn vật phẩm ATS..., chặn trùng IPN và chuyển refund_required nếu hết hàng', async (ctx) => {
@@ -192,13 +184,13 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     ).json();
     assert.ok(r1.payUrl.startsWith('https://sandbox.vnpayment.vn/'));
 
-    // Không cho dùng /simulate với đơn vnpay
+    // Không còn route /simulate
     const simVnp = await fetch(`${baseUrl}/api/shop/orders/${r1.order.id}/simulate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
       body: JSON.stringify({ outcome: 'paid' }),
     });
-    assert.equal(simVnp.status, 400);
+    assert.equal(simVnp.status, 404);
 
     const p1 = {
       vnp_TmnCode: 'SHOPTMN',
@@ -236,26 +228,8 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     assert.equal(bobOrder.status, 'refund_required');
   });
 
-  it('4. Thanh toán đa kênh (VietQR mô phỏng & ETH Sepolia không sửa hợp đồng, chống dùng lại txHash)', async (ctx) => {
+  it('4. Thanh toán bằng ETH Sepolia không sửa hợp đồng và chống dùng lại txHash', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
-
-    // Kênh mô phỏng VietQR
-    const qrCreate = await fetch(`${baseUrl}/api/shop/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
-      body: JSON.stringify({ itemId: 'vnd-pho-co-dem', provider: 'demo_vietqr' }),
-    });
-    assert.equal(qrCreate.status, 201);
-    const { order: qrOrder } = await qrCreate.json();
-    assert.equal(qrOrder.simulated, true);
-
-    const qrPaid = await fetch(`${baseUrl}/api/shop/orders/${qrOrder.id}/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
-      body: JSON.stringify({ outcome: 'paid' }),
-    });
-    assert.equal(qrPaid.status, 200);
-    assert.match((await qrPaid.json()).order.claimCode, /^AT-VND-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
     // Kênh ETH Sepolia
     const ethCreate = await fetch(`${baseUrl}/api/shop/orders`, {

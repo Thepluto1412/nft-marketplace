@@ -23,15 +23,7 @@ export interface VndShopItem {
   art: VndItemArt
 }
 
-export type VndShopProvider =
-  | 'demo'
-  | 'demo_vietqr'
-  | 'demo_vnpay'
-  | 'demo_momo'
-  | 'bank_transfer'
-  | 'vnpay'
-  | 'momo'
-  | 'sepolia_eth'
+export type VndShopProvider = 'bank_transfer' | 'vnpay' | 'momo' | 'sepolia_eth'
 
 export type VndShopOrderStatus =
   | 'pending'
@@ -64,8 +56,6 @@ export interface VndShopOrder {
 }
 
 export interface VndShopMethods {
-  demo: boolean
-  vietqrDemo?: boolean
   bankTransfer?: boolean
   vnpay: boolean
   momo: boolean
@@ -73,11 +63,7 @@ export interface VndShopMethods {
 }
 
 export const SHOP_PROVIDER_LABELS: Record<VndShopProvider, string> = {
-  demo: 'Thanh toán thử nhanh (mô phỏng)',
-  demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
-  demo_vnpay: 'VNPay ATM / QR (mô phỏng)',
-  demo_momo: 'Ví MoMo (mô phỏng)',
-  bank_transfer: 'Chuyển khoản ngân hàng (VietQR thật)',
+  bank_transfer: 'Chuyển khoản ngân hàng (VietQR)',
   vnpay: 'VNPay (cổng sandbox)',
   momo: 'MoMo (cổng sandbox)',
   sepolia_eth: 'Ví ETH Sepolia (MetaMask)',
@@ -116,18 +102,6 @@ export function createVndShopOrder(
   provider: VndShopProvider,
 ): Promise<{ order: VndShopOrder; payUrl?: string }> {
   return apiSend('POST', '/api/shop/orders', { itemId, provider })
-}
-
-export async function simulateVndShopOrder(
-  orderId: string,
-  outcome: 'paid' | 'failed',
-): Promise<VndShopOrder> {
-  const res = await apiSend<{ order: VndShopOrder }>(
-    'POST',
-    `/api/shop/orders/${encodeURIComponent(orderId)}/simulate`,
-    { outcome },
-  )
-  return res.order
 }
 
 export async function verifyVndShopEthOrder(

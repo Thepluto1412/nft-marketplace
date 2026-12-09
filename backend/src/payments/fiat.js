@@ -6,8 +6,7 @@ const { formatLot } = require('../api/format');
 const { toUserRef } = require('../api/supportFormat');
 const { buildVietQrPayload, renderQrSvgDataUri } = require('./vietqr');
 
-const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo', 'bank_transfer', 'demo', 'demo_vietqr']);
-const FIAT_SIMULATED_PROVIDERS = Object.freeze(['demo', 'demo_vietqr']);
+const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo', 'bank_transfer']);
 const ORDER_TTL_MS = 15 * 60_000;
 const MIN_AMOUNT_VND = 10_000;
 const MAX_AMOUNT_VND = 500_000_000;
@@ -17,10 +16,6 @@ const VN_OFFSET_MS = 7 * 3600 * 1000;
 
 function isValidFiatProvider(provider) {
   return FIAT_PROVIDERS.includes(provider);
-}
-
-function isSimulatedFiatProvider(provider) {
-  return FIAT_SIMULATED_PROVIDERS.includes(provider);
 }
 
 function getFiatProviderConfig(config, provider) {
@@ -337,7 +332,6 @@ function toPublicFiatOrder(doc) {
     id: doc._id,
     provider: doc.provider,
     sandbox: true,
-    simulated: isSimulatedFiatProvider(doc.provider),
     fulfillmentMode: doc.fulfillmentMode || 'sandbox_hold',
     tokenId: doc.tokenId,
     lot: formatLot(doc.tokenId),
@@ -369,12 +363,10 @@ function toAdminFiatOrder(doc, user) {
 
 module.exports = {
   FIAT_PROVIDERS,
-  FIAT_SIMULATED_PROVIDERS,
   ORDER_TTL_MS,
   MIN_AMOUNT_VND,
   MAX_AMOUNT_VND,
   isValidFiatProvider,
-  isSimulatedFiatProvider,
   getFiatProviderConfig,
   isFiatProviderConfigured,
   weiToVnd,

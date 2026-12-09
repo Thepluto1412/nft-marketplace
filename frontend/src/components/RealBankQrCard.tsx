@@ -22,7 +22,7 @@ function formatCountdown(expiresAt: string | null, nowMs: number): string {
 }
 
 /**
- * Thẻ chuyển khoản ngân hàng VietQR động kèm đồng hồ đếm ngược và nút sao chép nhanh.
+ * Thẻ chuyển khoản ngân hàng VietQR động bố cục rộng rãi, kèm đồng hồ đếm ngược và nút sao chép nhanh.
  */
 export default function RealBankQrCard({
   amountVnd,
@@ -50,117 +50,119 @@ export default function RealBankQrCard({
   const remaining = formatCountdown(expiresAt, nowMs)
 
   return (
-    <div className="space-y-3 text-xs">
-      <div className="p-3.5 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] space-y-4">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] flex items-center justify-center shrink-0">
-              <Landmark size={16} className="text-[var(--warn)]" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-[11px] text-[var(--muted)]">Thanh toán đơn hàng</div>
-              <div className="font-mono font-bold text-lg text-[var(--text)] tabular leading-tight">
-                {formatVnd(amountVnd)}
-              </div>
+    <div className="space-y-4 text-xs">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-[8px] bg-[var(--warn-soft)] border border-[var(--warn-border)] flex items-center justify-center shrink-0">
+            <Landmark size={18} className="text-[var(--warn)]" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="text-xs text-[var(--muted)]">Thanh toán đơn hàng</div>
+            <div className="font-mono font-bold text-2xl text-[var(--text)] tabular leading-tight">
+              {formatVnd(amountVnd)}
             </div>
           </div>
-          <span className="badge badge-accent">QR động</span>
+        </div>
+        <span className="badge badge-accent px-2.5 py-1">QR động</span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
+        <div className="space-y-2.5 text-center mx-auto sm:mx-0">
+          <div className="p-3 bg-white rounded-[10px] border border-[var(--edge)] inline-block">
+            <img
+              src={bankTransfer.qrDataUri}
+              alt={`Mã VietQR động cho đơn ${bankTransfer.transferCode}`}
+              className="w-[224px] h-[224px] block"
+            />
+          </div>
+          <p className="text-xs text-[var(--muted)] inline-flex items-center justify-center gap-1.5">
+            <QrCode size={13} aria-hidden="true" />
+            <span>Mở ứng dụng ngân hàng để quét mã</span>
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-[176px_minmax(0,1fr)] gap-4 items-start">
-          <div className="space-y-2 text-center">
-            <div className="p-2.5 bg-white rounded-[8px] border border-[var(--edge)] inline-block">
-              <img
-                src={bankTransfer.qrDataUri}
-                alt={`Mã VietQR động cho đơn ${bankTransfer.transferCode}`}
-                className="w-[152px] h-[152px] block"
-              />
-            </div>
-            <p className="text-[11px] text-[var(--muted)] inline-flex items-center justify-center gap-1">
-              <QrCode size={12} aria-hidden="true" />
-              <span>Mở ứng dụng ngân hàng để quét mã</span>
-            </p>
+        <div className="space-y-3 min-w-0">
+          <div className="text-xs font-semibold text-[var(--text)] tracking-wide">
+            Thông tin chuyển khoản
           </div>
 
-          <div className="space-y-2.5 min-w-0">
-            <div className="text-[11px] font-semibold text-[var(--text)] uppercase tracking-wider">
-              Thông tin chuyển khoản
-            </div>
-
-            <div className="space-y-0.5">
-              <div className="text-[11px] text-[var(--muted)]">Ngân hàng</div>
-              <div className="font-medium text-[var(--text)]">{bankTransfer.bankName}</div>
-            </div>
-
-            <div className="space-y-0.5">
-              <div className="text-[11px] text-[var(--muted)]">Số tài khoản</div>
-              <div className="flex items-center justify-between gap-2">
-                <code className="font-mono font-semibold text-[var(--text)] break-all">
-                  {bankTransfer.accountNumber}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy('account', bankTransfer.accountNumber)}
-                  aria-label="Sao chép số tài khoản"
-                  className="p-1.5 rounded bg-[var(--panel)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
-                >
-                  {copiedField === 'account' ? <Check size={12} /> : <Copy size={12} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-0.5">
-              <div className="text-[11px] text-[var(--muted)]">Chủ tài khoản</div>
-              <div className="font-medium text-[var(--text)]">{bankTransfer.accountName}</div>
-            </div>
-
-            <div className="p-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] space-y-1">
-              <div className="text-[11px] text-[var(--muted)]">Mã hóa đơn (nội dung chuyển khoản)</div>
-              <div className="flex items-center justify-between gap-2">
-                <code className="font-mono font-semibold text-[var(--accent)] break-all">
-                  {bankTransfer.transferCode}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy('code', bankTransfer.transferCode)}
-                  aria-label="Sao chép mã hóa đơn"
-                  className="p-1.5 rounded bg-[var(--raised)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
-                >
-                  {copiedField === 'code' ? <Check size={12} /> : <Copy size={12} />}
-                </button>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-[var(--muted)] leading-relaxed">
-              Quét mã QR động của giao dịch này và kiểm tra đúng số tiền trong ứng dụng ngân hàng.
-              Hệ thống tự đối soát theo mã hóa đơn.
-            </p>
+          <div className="space-y-0.5">
+            <div className="text-xs text-[var(--muted)]">Ngân hàng</div>
+            <div className="text-sm font-semibold text-[var(--text)]">{bankTransfer.bankName}</div>
           </div>
+
+          <div className="space-y-0.5">
+            <div className="text-xs text-[var(--muted)]">Số tài khoản</div>
+            <div className="flex items-center justify-between gap-2">
+              <code className="text-sm font-mono font-semibold text-[var(--text)]">
+                {bankTransfer.accountNumber}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopy('account', bankTransfer.accountNumber)}
+                aria-label="Sao chép số tài khoản"
+                className="p-2 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
+              >
+                {copiedField === 'account' ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="text-xs text-[var(--muted)]">Chủ tài khoản</div>
+            <div className="text-sm font-semibold text-[var(--text)]">
+              {bankTransfer.accountName}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--edge)] space-y-1">
+            <div className="text-xs text-[var(--muted)]">Mã hóa đơn thanh toán</div>
+            <div className="flex items-center justify-between gap-2">
+              <code className="text-xs sm:text-sm font-mono font-semibold text-[var(--accent)] break-all">
+                {bankTransfer.transferCode}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopy('code', bankTransfer.transferCode)}
+                aria-label="Sao chép mã hóa đơn"
+                className="p-2 rounded-[6px] bg-[var(--panel)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
+              >
+                {copiedField === 'code' ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Quét mã QR động của giao dịch này và kiểm tra số tiền trong ứng dụng ngân hàng. Hệ
+            thống tự đối soát theo mã hóa đơn.
+          </p>
         </div>
       </div>
 
-      <div className="p-2.5 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] flex items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
-          <Clock size={14} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+      <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] flex items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-2 text-xs text-[var(--muted)]">
+          <Clock size={15} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <span>{remaining === '00:00' ? 'Đơn đã quá thời gian chờ' : 'Đang chờ thanh toán'}</span>
         </div>
-        <div className="inline-flex items-center gap-2.5">
+        <div className="inline-flex items-center gap-3">
           {onRefresh && (
             <button
               type="button"
               disabled={checking}
               onClick={onRefresh}
-              className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline cursor-pointer"
             >
-              <RefreshCw size={12} className={checking ? 'animate-spin' : ''} aria-hidden="true" />
+              <RefreshCw size={13} className={checking ? 'animate-spin' : ''} aria-hidden="true" />
               <span>Kiểm tra</span>
             </button>
           )}
-          <span className="font-mono font-semibold text-[var(--text)] tabular">{remaining}</span>
+          <span className="font-mono text-sm font-semibold text-[var(--text)] tabular">
+            {remaining}
+          </span>
         </div>
       </div>
 
-      <p className="text-[11px] text-[var(--muted)] text-center leading-relaxed">
+      <p className="text-xs text-[var(--muted)] text-center leading-relaxed">
         Tự động kiểm tra thanh toán mỗi 5 giây. Giao dịch sai số tiền hoặc quá hạn cần được hỗ trợ
         kiểm tra.
       </p>

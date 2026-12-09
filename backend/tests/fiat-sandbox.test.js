@@ -304,7 +304,7 @@ describe('Thanh toán VND thử nghiệm (VNPay & MoMo sandbox)', () => {
     assert.equal((await refundRes.json()).order.status, 'refunded');
   });
 
-  it('3. Thanh toán thử mô phỏng trên NFT (demo_vietqr) tạo được ngay cả khi thiếu khóa sandbox và chuyển awaiting_settlement', async (ctx) => {
+  it('3. Từ chối các phương thức mô phỏng trên NFT và chặn bank_transfer khi chưa cấu hình SePay', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
 
     const noGatewayApp = createApp({
@@ -332,31 +332,22 @@ describe('Thanh toán VND thử nghiệm (VNPay & MoMo sandbox)', () => {
     });
     const url = `http://127.0.0.1:${srv.address().port}`;
     try {
-      const createRes = await fetch(`${url}/api/payments/fiat/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: buyerCookie },
-        body: JSON.stringify({ tokenId: 2, provider: 'demo_vietqr' }),
-      });
-      assert.equal(createRes.status, 201);
-      const created = await createRes.json();
-      assert.equal(created.order.simulated, true);
-      assert.equal(created.payUrl, undefined);
+      for (const bad of ['demo', 'demo_vietqr']) {
+        const res = await fetch(`${url}/api/payments/fiat/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: buyerCookie },
+          body: JSON.stringify({ tokenId: 2, provider: bad }),
+        });
+        assert.equal(res.status, 400);
+      }
 
-      const simRes = await fetch(`${url}/api/payments/fiat/orders/${created.order.id}/simulate`, {
+      const bankRes = await fetch(`${url}/api/payments/fiat/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: buyerCookie },
-        body: JSON.stringify({ outcome: 'paid' }),
+        body: JSON.stringify({ tokenId: 2, provider: 'bank_transfer' }),
       });
-      assert.equal(simRes.status, 200);
-      assert.equal((await simRes.json()).order.status, 'awaiting_settlement');
-
-      // Gửi lại simulate lần 2 -> 409 ORDER_ALREADY_FINAL
-      const replay = await fetch(`${url}/api/payments/fiat/orders/${created.order.id}/simulate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: buyerCookie },
-        body: JSON.stringify({ outcome: 'paid' }),
-      });
-      assert.equal(replay.status, 409);
+      assert.equal(bankRes.status, 404);
+      assert.equal((await bankRes.json()).error.code, 'PROVIDER_NOT_CONFIGURED');
     } finally {
       await new Promise((r) => srv.close(r));
     }
