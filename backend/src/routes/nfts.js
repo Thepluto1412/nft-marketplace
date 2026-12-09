@@ -3,6 +3,7 @@
 const express = require('express');
 const { COLLECTIONS } = require('../db');
 const { nftNotFound } = require('../api/errors');
+const { createRateLimiter } = require('../security/rateLimit');
 const {
   parseQuery,
   intInRange,
@@ -31,10 +32,18 @@ const HISTORY_SPEC = {
   limit: intInRange(1, 100),
 };
 
-function createNftsRouter({ db, config }) {
+function createNftsRouter({ db, config, rateLimits = {} }) {
   const router = express.Router();
 
-  router.get('/', async (req, res) => {
+  // Chỉ tính lượt tìm kiếm khi tham số q là chuỗi khác rỗng
+  const searchLimiter = createRateLimiter('search', {
+    db,
+    overrides: rateLimits,
+    mode: config.mode ?? 'IDS',
+    skip: (req) => typeof req.query.q !== 'string' || req.query.q.trim() === '',
+  });
+
+  router.get('/', searchLimiter, async (req, res) => {
     const q = parseQuery(req.query, NFT_LIST_SPEC);
     const page = q.page ?? 1;
     const limit = q.limit ?? 50;

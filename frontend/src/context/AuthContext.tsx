@@ -1,0 +1,239 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+import { getBrowserProvider } from '../chain/provider'
+import { decodeError } from '../chain/errors'
+import { ApiRequestError, apiGet, apiSend } from '../lib/http'
+import { getCaptcha } from '../lib/pow'
+import { loadRuntimeConfig } from '../lib/runtimeConfig'
+
+export type AuthStatus = 'loading' | 'anonymous' | 'authenticated' | 'unavailable'
+
+export interface AuthUser {
+  id: string
+  kind: 'password' | 'wallet'
+  username: string | null
+  address: string | null
+  createdAt: string
+  isAdmin: boolean
+  consent: {
+    terms: number
+    privacy: number
+    at: string
+  }
+}
+
+export interface AuthMethods {
+  wallet: boolean
+  password: boolean
+}
+
+export interface RegisterInput {
+  username: string
+  password: string
+  consentTerms: boolean
+  consentPrivacy: boolean
+}
+
+export interface WalletLoginInput {
+  consentTerms?: boolean
+  consentPrivacy?: boolean
+}
+
+interface AuthContextValue {
+  status: AuthStatus
+  user: AuthUser | null
+  methods: AuthMethods
+  refresh: () => Promise<void>
+  loginWithPassword: (
+    username: string,
+    password: string,
+    onStage?: (stage: 'captcha') => void,
+  ) => Promise<AuthUser>
+  register: (
+    input: RegisterInput,
+    onStage?: (stage: 'captcha') => void,
+  ) => Promise<AuthUser>
+  loginWithWallet: (
+    input: WalletLoginInput,
+    onStage?: (stage: 'signing') => void,
+  ) => Promise<AuthUser>
+  logout: () => Promise<void>
+  deleteAccount: (confirm: string) => Promise<void>
+}
+
+const AuthCtx = createContext<AuthContextValue>({} as AuthContextValue)
+
+export const useAuth = () => useContext(AuthCtx)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<AuthStatus>('loading')
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [methods, setMethods] = useState<AuthMethods>({ wallet: false, password: false })
+
+  const refresh = useCallback(async () => {
+    const rc = await loadRuntimeConfig()
+    if (!rc) {
+      setMethods({ wallet: false, password: false })
+      setUser(null)
+      setStatus('unavailable')
+      return
+    }
+
+    const nextMethods = {
+      wallet: Boolean(rc.features.walletLogin),
+      password: Boolean(rc.features.passwordLogin),
+    }
+    setMethods(nextMethods)
+
+    if (!nextMethods.wallet && !nextMethods.password) {
+      setUser(null)
+      setStatus('unavailable')
+      return
+    }
+
+    try {
+      const data = await apiGet<{ user: AuthUser }>('/api/me')
+      setUser(data.user)
+      setStatus('authenticated')
+    } catch (err) {
+      setUser(null)
+      if (err instanceof ApiRequestError && err.status === 401) {
+        setStatus('anonymous')
+      } else {
+        setStatus('unavailable')
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const loginWithPassword = useCallback(
+    async (
+      username: string,
+      password: string,
+      onStage?: (stage: 'captcha') => void,
+    ): Promise<AuthUser> => {
+      try {
+        const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/login', {
+          username,
+          password,
+        })
+        setUser(res.user)
+        setStatus('authenticated')
+        return res.user
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.code === 'CAPTCHA_REQUIRED') {
+          onStage?.('captcha')
+          const captcha = await getCaptcha('login')
+          const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/login', {
+            username,
+            password,
+            captcha,
+          })
+          setUser(res.user)
+          setStatus('authenticated')
+          return res.user
+        }
+        throw err
+      }
+    },
+    [],
+  )
+
+  const register = useCallback(
+    async (
+      input: RegisterInput,
+      onStage?: (stage: 'captcha') => void,
+    ): Promise<AuthUser> => {
+      onStage?.('captcha')
+      const captcha = await getCaptcha('register')
+      const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/register', {
+        username: input.username,
+        password: input.password,
+        consentTerms: input.consentTerms,
+        consentPrivacy: input.consentPrivacy,
+        captcha,
+      })
+      setUser(res.user)
+      setStatus('authenticated')
+      return res.user
+    },
+    [],
+  )
+
+  const loginWithWallet = useCallback(
+    async (
+      input: WalletLoginInput,
+      onStage?: (stage: 'signing') => void,
+    ): Promise<AuthUser> => {
+      const provider = getBrowserProvider()
+      const signer = await provider.getSigner()
+      const address = await signer.getAddress()
+
+      const { nonce, message } = await apiSend<{
+        nonce: string
+        message: string
+        expiresAt: string
+      }>('POST', '/api/auth/siwe/nonce', { address })
+
+      onStage?.('signing')
+      let signature: string
+      try {
+        signature = await signer.signMessage(message)
+      } catch (err) {
+        if (decodeError(err).isRejected) {
+          throw new Error('Bạn đã từ chối ký trong ví.')
+        }
+        throw err
+      }
+
+      const body: Record<string, unknown> = { nonce, signature }
+      if (input.consentTerms !== undefined) body.consentTerms = input.consentTerms
+      if (input.consentPrivacy !== undefined) body.consentPrivacy = input.consentPrivacy
+
+      const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/siwe/verify', body)
+      setUser(res.user)
+      setStatus('authenticated')
+      return res.user
+    },
+    [],
+  )
+
+  const logout = useCallback(async () => {
+    await apiSend<void>('POST', '/api/auth/logout')
+    setUser(null)
+    setStatus('anonymous')
+  }, [])
+
+  const deleteAccount = useCallback(async (confirm: string) => {
+    await apiSend<void>('DELETE', '/api/me', { confirm })
+    setUser(null)
+    setStatus('anonymous')
+  }, [])
+
+  return (
+    <AuthCtx.Provider
+      value={{
+        status,
+        user,
+        methods,
+        refresh,
+        loginWithPassword,
+        register,
+        loginWithWallet,
+        logout,
+        deleteAccount,
+      }}
+    >
+      {children}
+    </AuthCtx.Provider>
+  )
+}

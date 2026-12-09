@@ -59,9 +59,31 @@ function nftJoinStages() {
       },
     },
     {
+      $lookup: {
+        from: COLLECTIONS.hiddenNfts,
+        let: { nft: '$nft', tokenId: '$tokenId' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$nft', '$$nft'] },
+                  { $eq: ['$tokenId', '$$tokenId'] },
+                ],
+              },
+            },
+          },
+          { $limit: 1 },
+          { $project: { _id: 0, reason: 1, hiddenAt: 1 } },
+        ],
+        as: '_hidden',
+      },
+    },
+    {
       $addFields: {
         listing: { $ifNull: [{ $arrayElemAt: ['$_listings', 0] }, null] },
         lastSale: { $ifNull: [{ $arrayElemAt: ['$_lastSales', 0] }, null] },
+        hidden: { $ifNull: [{ $arrayElemAt: ['$_hidden', 0] }, null] },
       },
     },
     {
@@ -152,7 +174,7 @@ async function findNfts(db, config, filters = {}) {
   const initialMatch = { nft: config.myNftAddress };
   if (owner) initialMatch.owner = owner;
 
-  const postMatch = {};
+  const postMatch = { hidden: null };
   if (status === 'active') postMatch.listingStatus = 'active';
   else if (status === 'invalid') postMatch.listingStatus = 'stale';
 
@@ -192,7 +214,7 @@ async function findNfts(db, config, filters = {}) {
       items: [
         { $skip: skip },
         { $limit: limit },
-        { $project: { _id: 0, _listings: 0, _lastSales: 0, listingStatus: 0, hasListing: 0 } },
+        { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0, hasListing: 0 } },
       ],
       total: [{ $count: 'count' }],
     },
@@ -213,7 +235,7 @@ async function findNft(db, config, tokenId) {
     { $match: { nft: config.myNftAddress, tokenId } },
     { $limit: 1 },
     ...nftJoinStages(),
-    { $project: { _id: 0, _listings: 0, _lastSales: 0, listingStatus: 0 } },
+    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0 } },
   ];
   const docs = await db.collection(COLLECTIONS.nfts).aggregate(pipeline).toArray();
   return docs[0] ?? null;
@@ -228,7 +250,7 @@ async function findNftsByOwner(db, config, owner) {
     { $sort: { tokenId: 1 } },
     { $limit: 500 },
     ...nftJoinStages(),
-    { $project: { _id: 0, _listings: 0, _lastSales: 0, listingStatus: 0 } },
+    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0 } },
   ];
   return db.collection(COLLECTIONS.nfts).aggregate(pipeline).toArray();
 }
@@ -236,10 +258,11 @@ async function findNftsByOwner(db, config, owner) {
 /**
  * Truy vấn sự kiện hoạt động (lịch sử token hoặc toàn sàn), loại Transfer thuộc giao dịch bán.
  */
-function buildActivityPipeline(config, { tokenId, type, address, beforeBlock, limit }) {
+function buildActivityPipeline(config, { tokenId, type, address, beforeBlock, afterPos, order = 'desc', limit }) {
   const match = { nft: config.myNftAddress };
   if (tokenId !== undefined) match.tokenId = tokenId;
   if (beforeBlock !== undefined) match.blockNumber = { $lt: beforeBlock };
+  if (afterPos !== undefined) match.pos = { $gt: afterPos };
 
   switch (type) {
     case 'mint':
@@ -276,7 +299,7 @@ function buildActivityPipeline(config, { tokenId, type, address, beforeBlock, li
   }
 
   pipeline.push(
-    { $sort: { pos: -1 } },
+    { $sort: { pos: order === 'asc' ? 1 : -1 } },
     {
       $lookup: {
         from: COLLECTIONS.events,
@@ -328,9 +351,33 @@ async function findActivity(db, config, { type, address, beforeBlock, limit = 50
 }
 
 /**
+ * Lấy sự kiện hoạt động mới hơn afterPos, sắp theo pos tăng dần để phát qua SSE.
+ */
+async function findActivitySince(db, config, afterPos, limit = 200) {
+  const pipeline = buildActivityPipeline(config, { afterPos, order: 'asc', limit });
+  return db.collection(COLLECTIONS.events).aggregate(pipeline).toArray();
+}
+
+/**
+ * Lấy pos lớn nhất trong events của bộ sưu tập; không có thì trả về 0.
+ */
+async function getLatestEventPos(db, config) {
+  const doc = await db
+    .collection(COLLECTIONS.events)
+    .findOne({ nft: config.myNftAddress }, { sort: { pos: -1 }, projection: { _id: 0, pos: 1 } });
+  return doc?.pos ?? 0;
+}
+
+/**
  * Thống kê tổng quan của sàn và bộ sưu tập.
  */
 async function getStats(db, config) {
+  const hiddenDocs = await db
+    .collection(COLLECTIONS.hiddenNfts)
+    .find({ nft: config.myNftAddress }, { projection: { _id: 0, tokenId: 1 } })
+    .toArray();
+  const hiddenIds = new Set(hiddenDocs.map((d) => d.tokenId));
+
   const listingCursor = db.collection(COLLECTIONS.listings).aggregate([
     { $match: { nft: config.myNftAddress, active: true } },
     {
@@ -354,6 +401,7 @@ async function getStats(db, config) {
     {
       $project: {
         _id: 0,
+        tokenId: 1,
         seller: 1,
         priceWei: 1,
         priceGwei: 1,
@@ -368,6 +416,7 @@ async function getStats(db, config) {
   let floorWei = null;
 
   for await (const doc of listingCursor) {
+    if (hiddenIds.has(doc.tokenId)) continue;
     if (doc.seller && doc.seller === doc.nftOwner) {
       activeListings += 1;
       if (
@@ -440,6 +489,8 @@ module.exports = {
   findNftsByOwner,
   findHistory,
   findActivity,
+  findActivitySince,
+  getLatestEventPos,
   getStats,
   findMarketEvents,
 };

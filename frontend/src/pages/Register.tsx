@@ -1,0 +1,344 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { CheckCircle2, Circle, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { ApiRequestError } from '../lib/http'
+import ConsentCheckboxes from '../components/ConsentCheckboxes'
+
+export default function Register() {
+  const { status, methods, register } = useAuth()
+  const navigate = useNavigate()
+
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [termsChecked, setTermsChecked] = useState(false)
+  const [privacyChecked, setPrivacyChecked] = useState(false)
+
+  const [submitting, setSubmitting] = useState(false)
+  const [stageText, setStageText] = useState<string | null>(null)
+  const [generalError, setGeneralError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
+
+  useEffect(() => {
+    document.title = 'Tạo tài khoản — Atelier'
+  }, [])
+
+  if (status === 'authenticated') {
+    return <Navigate to="/account" replace />
+  }
+
+  const normalizedUser = username.trim().toLowerCase()
+  const normalizedPass = password.normalize('NFC')
+  const hasMinLen = normalizedPass.length >= 10
+  const classCount =
+    (/[a-z]/.test(normalizedPass) ? 1 : 0) +
+    (/[A-Z]/.test(normalizedPass) ? 1 : 0) +
+    (/[0-9]/.test(normalizedPass) ? 1 : 0) +
+    (/[^A-Za-z0-9]/.test(normalizedPass) ? 1 : 0)
+  const hasThreeClasses = classCount >= 3
+  const noUsernameInPass =
+    normalizedPass.length > 0 &&
+    (normalizedUser.length === 0 || !normalizedPass.toLowerCase().includes(normalizedUser))
+
+  const passwordsMatch = password.length > 0 && password === confirmPassword
+  const showConfirmMismatch = confirmPassword.length > 0 && password !== confirmPassword
+
+  const canSubmit =
+    !submitting &&
+    normalizedUser.length > 0 &&
+    hasMinLen &&
+    normalizedPass.length <= 128 &&
+    hasThreeClasses &&
+    noUsernameInPass &&
+    passwordsMatch &&
+    termsChecked &&
+    privacyChecked
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!canSubmit) return
+
+    setGeneralError(null)
+    setFieldErrors({})
+    setStageText(null)
+    setSubmitting(true)
+
+    try {
+      await register(
+        {
+          username,
+          password,
+          consentTerms: termsChecked,
+          consentPrivacy: privacyChecked,
+        },
+        (stage) => {
+          if (stage === 'captcha') {
+            setStageText('Đang xác minh chống máy tự động…')
+          }
+        },
+      )
+      navigate('/account', { replace: true })
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.code === 'VALIDATION_ERROR' && err.details && err.details.length > 0) {
+          const grouped: Record<string, string[]> = {}
+          const extra: string[] = []
+          for (const d of err.details) {
+            if (d.field === 'username' || d.field === 'password') {
+              if (!grouped[d.field]) grouped[d.field] = []
+              grouped[d.field].push(d.message)
+            } else {
+              extra.push(d.message)
+            }
+          }
+          setFieldErrors(grouped)
+          if (extra.length > 0) {
+            setGeneralError(extra.join(' '))
+          }
+        } else {
+          setGeneralError(err.message)
+        }
+      } else if (err instanceof Error) {
+        setGeneralError(err.message)
+      } else {
+        setGeneralError('Không thể tạo tài khoản.')
+      }
+    } finally {
+      setSubmitting(false)
+      setStageText(null)
+    }
+  }
+
+  const usernameErrs = fieldErrors.username ?? []
+  const passwordErrs = fieldErrors.password ?? []
+
+  return (
+    <div className="max-w-lg mx-auto w-full px-3 sm:px-5 py-8 space-y-6 text-left">
+      <header className="border-b border-[var(--line)] pb-4 space-y-1.5">
+        <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
+          Tạo tài khoản
+        </h1>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          Đăng ký bằng tên đăng nhập và mật khẩu để dùng trung tâm hỗ trợ và báo cáo vi phạm.
+        </p>
+      </header>
+
+      {status === 'loading' ? (
+        <section className="panel-surface p-5 space-y-4" aria-busy="true">
+          <div className="h-10 w-full skeleton-shimmer rounded-[6px]" />
+          <div className="h-10 w-full skeleton-shimmer rounded-[6px]" />
+          <div className="h-24 w-full skeleton-shimmer rounded-[6px]" />
+        </section>
+      ) : status === 'unavailable' || !methods.password ? (
+        <section className="panel-surface p-5">
+          <p className="text-sm text-[var(--muted)]">
+            Máy chủ chưa bật tính năng đăng nhập bằng mật khẩu.
+          </p>
+        </section>
+      ) : (
+        <section className="panel-surface p-5">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            {generalError && (
+              <div
+                role="alert"
+                className="p-3 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-xs text-[var(--down)] leading-relaxed"
+              >
+                {generalError}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="reg-username"
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Tên đăng nhập
+              </label>
+              <input
+                id="reg-username"
+                type="text"
+                autoComplete="username"
+                value={username}
+                disabled={submitting}
+                aria-invalid={usernameErrs.length > 0}
+                aria-describedby={
+                  usernameErrs.length > 0 ? 'reg-username-error' : 'reg-username-hint'
+                }
+                onChange={(e) => {
+                  setUsername(e.target.value)
+                  if (usernameErrs.length > 0) {
+                    setFieldErrors((prev) => ({ ...prev, username: [] }))
+                  }
+                }}
+                className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
+                  usernameErrs.length > 0
+                    ? 'border-[var(--down)] focus:border-[var(--down)]'
+                    : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                }`}
+              />
+              <p id="reg-username-hint" className="text-xs text-[var(--muted)]">
+                3–24 ký tự: chữ thường, số, dấu _ . -
+              </p>
+              {usernameErrs.length > 0 && (
+                <div id="reg-username-error" role="alert" className="space-y-1 text-xs text-[var(--down)]">
+                  {usernameErrs.map((msg) => (
+                    <p key={msg}>{msg}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="reg-password"
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Mật khẩu
+              </label>
+              <div className="relative">
+                <input
+                  id="reg-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={password}
+                  disabled={submitting}
+                  aria-invalid={passwordErrs.length > 0}
+                  aria-describedby={
+                    passwordErrs.length > 0 ? 'reg-password-error' : 'reg-password-rules'
+                  }
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (passwordErrs.length > 0) {
+                      setFieldErrors((prev) => ({ ...prev, password: [] }))
+                    }
+                  }}
+                  className={`w-full h-10 pl-3 pr-10 bg-[var(--raised)] border rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
+                    passwordErrs.length > 0
+                      ? 'border-[var(--down)] focus:border-[var(--down)]'
+                      : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
+
+              <ul
+                id="reg-password-rules"
+                aria-live="polite"
+                className="space-y-1.5 text-xs pt-1"
+              >
+                <li className="flex items-center gap-2">
+                  {hasMinLen ? (
+                    <CheckCircle2 size={14} className="text-[var(--up)] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
+                  )}
+                  <span className={hasMinLen ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
+                    Ít nhất 10 ký tự
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {hasThreeClasses ? (
+                    <CheckCircle2 size={14} className="text-[var(--up)] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
+                  )}
+                  <span className={hasThreeClasses ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
+                    Ít nhất 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {noUsernameInPass ? (
+                    <CheckCircle2 size={14} className="text-[var(--up)] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
+                  )}
+                  <span className={noUsernameInPass ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
+                    Không chứa tên đăng nhập
+                  </span>
+                </li>
+              </ul>
+
+              {passwordErrs.length > 0 && (
+                <div id="reg-password-error" role="alert" className="space-y-1 text-xs text-[var(--down)]">
+                  {passwordErrs.map((msg) => (
+                    <p key={msg}>{msg}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="reg-confirm-password"
+                className="block text-xs font-medium text-[var(--text)]"
+              >
+                Nhập lại mật khẩu
+              </label>
+              <input
+                id="reg-confirm-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={confirmPassword}
+                disabled={submitting}
+                aria-invalid={showConfirmMismatch}
+                aria-describedby={showConfirmMismatch ? 'reg-confirm-error' : undefined}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
+                  showConfirmMismatch
+                    ? 'border-[var(--down)] focus:border-[var(--down)]'
+                    : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                }`}
+              />
+              {showConfirmMismatch && (
+                <p id="reg-confirm-error" role="alert" className="text-xs text-[var(--down)]">
+                  Hai mật khẩu chưa khớp.
+                </p>
+              )}
+            </div>
+
+            <ConsentCheckboxes
+              termsChecked={termsChecked}
+              privacyChecked={privacyChecked}
+              disabled={submitting}
+              onChange={({ terms, privacy }) => {
+                setTermsChecked(terms)
+                setPrivacyChecked(privacy)
+              }}
+            />
+
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="btn-primary w-full"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  <span>{stageText ?? 'Đang tạo tài khoản…'}</span>
+                </>
+              ) : (
+                <span>Tạo tài khoản</span>
+              )}
+            </button>
+
+            <p className="text-xs text-[var(--muted)] text-center">
+              Đã có tài khoản?{' '}
+              <Link to="/login" className="text-[var(--accent)] hover:underline">
+                Đăng nhập
+              </Link>
+            </p>
+          </form>
+        </section>
+      )}
+    </div>
+  )
+}

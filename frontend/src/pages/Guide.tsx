@@ -3,14 +3,31 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
+import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
 import { ACTIVE_NETWORK, addrLink } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { shortAddr } from '../lib/format'
+import { safeHttpsUrl } from '../lib/runtimeConfig'
+
+const FALLBACK_FAUCETS = [
+  { name: 'Google Cloud', url: 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia' },
+  { name: 'Alchemy', url: 'https://www.alchemy.com/faucets/ethereum-sepolia' },
+]
 
 export default function Guide() {
   const { address, balanceEth, isWrongNetwork, isConnecting, connect, switchNetwork } = useWallet()
   const { feePercent } = useMarketplaceConfig()
+  const { config: runtimeConfig } = useRuntimeConfig()
   const hasInjectedWallet = Boolean(getInjectedEthereum())
+
+  const validRuntimeFaucets = (runtimeConfig?.faucets ?? [])
+    .map((item) => {
+      const url = safeHttpsUrl(item?.url)
+      const name = typeof item?.name === 'string' ? item.name.trim() : ''
+      return name && url ? { name, url } : null
+    })
+    .filter((item): item is { name: string; url: string } => item !== null)
+  const faucets = validRuntimeFaucets.length > 0 ? validRuntimeFaucets : FALLBACK_FAUCETS
 
   const isRightNetwork = Boolean(address && !isWrongNetwork)
   const displayFeePercent = feePercent && feePercent !== '—' ? feePercent : null
@@ -121,26 +138,19 @@ export default function Guide() {
             </p>
             <div className="mt-auto pt-2 space-y-2">
               <div className="flex flex-col items-start gap-1.5">
-                <a
-                  href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
-                >
-                  <span>Faucet của Google Cloud</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span className="sr-only">(mở tab mới)</span>
-                </a>
-                <a
-                  href="https://www.alchemy.com/faucets/ethereum-sepolia"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
-                >
-                  <span>Faucet của Alchemy</span>
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span className="sr-only">(mở tab mới)</span>
-                </a>
+                {faucets.map((faucet) => (
+                  <a
+                    key={faucet.url}
+                    href={faucet.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
+                  >
+                    <span>Faucet của {faucet.name}</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                    <span className="sr-only">(mở tab mới)</span>
+                  </a>
+                ))}
               </div>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
                 Điều kiện nhận (đăng nhập, giới hạn mỗi ngày…) do bên cung cấp faucet đặt ra và có thể thay đổi.

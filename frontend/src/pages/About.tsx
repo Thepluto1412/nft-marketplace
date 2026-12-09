@@ -14,6 +14,8 @@ import { ACTIVE_NETWORK, addrLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { DATA_SOURCE_MODE, dataSource } from '../data'
 import { useToast } from '../context/ToastContext'
+import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { copyText } from '../lib/clipboard'
 import ModalDialog from '../components/ModalDialog'
 
 const IS_CONTRACTS_VERIFIED = import.meta.env.VITE_CONTRACTS_VERIFIED === 'true'
@@ -83,6 +85,8 @@ const HONEST_LIMITATIONS = [
 
 export default function About() {
   const { showToast } = useToast()
+  const { config: runtimeConfig } = useRuntimeConfig()
+  const isVerified = runtimeConfig ? runtimeConfig.contractsVerified : IS_CONTRACTS_VERIFIED
 
   const [syncedToBlock, setSyncedToBlock] = useState<number | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
@@ -110,12 +114,16 @@ export default function About() {
 
   const copyAddress = (key: string, value: string) => {
     if (!value) return
-    void navigator.clipboard.writeText(value)
-    setCopiedKey(key)
-    setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev))
-    }, 1800)
+    void copyText(value).then((ok) => {
+      if (!ok) return
+      setCopiedKey(key)
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev))
+      }, 1800)
+    })
   }
+
+  const isApiMode = DATA_SOURCE_MODE === 'api'
 
   const handleConfirmResync = async () => {
     if (resyncing) return
@@ -127,8 +135,10 @@ export default function About() {
       setResyncModalOpen(false)
       showToast(
         'success',
-        'Đã đồng bộ lại từ đầu',
-        'Cache dữ liệu cục bộ đã được làm mới từ khối triển khai.',
+        isApiMode ? 'Đã tải lại dữ liệu' : 'Đã đồng bộ lại từ đầu',
+        isApiMode
+          ? 'Dữ liệu đã được hỏi lại từ máy chủ chỉ mục.'
+          : 'Cache dữ liệu cục bộ đã được làm mới từ khối triển khai.',
       )
     } catch (err) {
       setResyncError(decodeErrorText(err))
@@ -564,7 +574,7 @@ export default function About() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {IS_CONTRACTS_VERIFIED && (
+            {isVerified && (
               <span className="badge badge-up">
                 <CheckCircle2 size={12} aria-hidden="true" />
                 <span>Mã nguồn đã verify</span>
@@ -579,7 +589,7 @@ export default function About() {
               className="btn-secondary"
             >
               <RefreshCw size={14} aria-hidden="true" />
-              <span>Đồng bộ lại từ đầu</span>
+              <span>{isApiMode ? 'Tải lại dữ liệu' : 'Đồng bộ lại từ đầu'}</span>
             </button>
           </div>
         </div>
@@ -665,28 +675,35 @@ export default function About() {
         </div>
       </section>
 
-      {/* Hộp thoại xác nhận Đồng bộ lại từ đầu */}
+      {/* Hộp thoại xác nhận Đồng bộ lại từ đầu / Tải lại dữ liệu */}
       <ModalDialog
         open={resyncModalOpen}
         onClose={() => {
           if (!resyncing) setResyncModalOpen(false)
         }}
         disableClose={resyncing}
-        title="Đồng bộ lại từ đầu"
+        title={isApiMode ? 'Tải lại dữ liệu' : 'Đồng bộ lại từ đầu'}
         maxWidthClass="max-w-md"
       >
         <div className="space-y-4 text-xs">
-          <p className="text-[var(--muted)] leading-relaxed">
-            Thao tác này sẽ xóa bộ nhớ đệm sự kiện cục bộ (<span className="font-mono text-[var(--text)]">localStorage</span>) của DataSource và quét lại toàn bộ dữ liệu từ khối triển khai{' '}
-            <span className="tabular font-mono text-[var(--text)]">#{ACTIVE_NETWORK.deployBlock}</span>.
-          </p>
+          {isApiMode ? (
+            <p className="text-[var(--muted)] leading-relaxed">
+              Giao diện sẽ bỏ dữ liệu tạm và hỏi lại máy chủ chỉ mục. Cho tới khi máy chủ đồng bộ kịp khối mới nhất (tối đa 2 phút), phí sàn và trạng thái tạm dừng được đọc thẳng từ hợp đồng trên Sepolia. Chế độ API không lưu sự kiện trong trình duyệt nên không có gì để quét lại.
+            </p>
+          ) : (
+            <p className="text-[var(--muted)] leading-relaxed">
+              Thao tác này sẽ xóa bộ nhớ đệm sự kiện cục bộ (<span className="font-mono text-[var(--text)]">localStorage</span>) của DataSource và quét lại toàn bộ dữ liệu từ khối triển khai{' '}
+              <span className="tabular font-mono text-[var(--text)]">#{ACTIVE_NETWORK.deployBlock}</span>.
+            </p>
+          )}
 
           {resyncError && (
             <div
               role="alert"
               className="p-3 rounded-[6px] border border-[var(--down-border)] bg-[var(--down-soft)] text-[var(--down)]"
             >
-              Đồng bộ thất bại: {resyncError}
+              {isApiMode ? 'Tải lại thất bại: ' : 'Đồng bộ thất bại: '}
+              {resyncError}
             </div>
           )}
 
@@ -710,10 +727,10 @@ export default function About() {
               {resyncing ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>Đang đồng bộ…</span>
+                  <span>{isApiMode ? 'Đang tải lại…' : 'Đang đồng bộ…'}</span>
                 </>
               ) : (
-                <span>Đồng bộ lại từ đầu</span>
+                <span>{isApiMode ? 'Tải lại dữ liệu' : 'Đồng bộ lại từ đầu'}</span>
               )}
             </button>
           </div>

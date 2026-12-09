@@ -51,7 +51,10 @@ describe('API /api/health và CSDL', () => {
     if (t.unavailable) return ctx.skip(t.unavailable);
     const bad = await fetch(`${baseUrl}/api/health`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:5173',
+      },
       body: '{"a":',
     });
     assert.equal(bad.status, 400);
@@ -59,7 +62,10 @@ describe('API /api/health và CSDL', () => {
 
     const big = await fetch(`${baseUrl}/api/health`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:5173',
+      },
       body: JSON.stringify({ x: 'a'.repeat(20 * 1024) }),
     });
     assert.equal(big.status, 413);

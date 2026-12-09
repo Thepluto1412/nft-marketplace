@@ -7,10 +7,10 @@ Web của nhóm chạy ở **http://192.0.2.10:8080**.
 ## Kiến trúc
 
 ```
-Internet ──► :8080  web      Nginx: frontend tĩnh + chuyển /api/ sang backend
-                     │
+Internet ──► :8080  web      Nginx: frontend tĩnh, header bảo mật (CSP), chèn thẻ meta chia sẻ (SSI);
+                     │       chuyển /api/, /og/, /robots.txt, /sitemap.xml sang backend
                      ▼
-                    backend  Node 24: REST API + indexer Sepolia (không mở cổng ra ngoài)
+                    backend  Node 24: REST API, indexer Sepolia, vẽ ảnh chia sẻ (không mở cổng ra ngoài)
                      │
                      ▼
                     mongo    MongoDB 4.4, có mật khẩu (không mở cổng ra ngoài)
@@ -23,14 +23,14 @@ MongoDB dùng bản 4.4 vì CPU của VPS không hỗ trợ AVX. Từ bản 5.0,
 | File | Vai trò |
 |---|---|
 | `deploy/docker-compose.yml` | Khai báo 3 container, giới hạn RAM và log |
-| `deploy/nginx/default.conf` | Giới hạn 20 req/s cho `/api/`, ghi IP thật vào `X-Forwarded-For`, `noindex` và `Cache-Control: no-cache` cho `/api/`, cache dài cho `/assets/` |
-| `deploy/nginx/security-headers.conf` | Header bảo mật và CSP dùng chung, được include vào từng location |
+| `deploy/nginx/default.conf` | Chuyển `/api/`, `/og/`, `/robots.txt`, `/sitemap.xml` sang backend và ghi IP thật vào `X-Forwarded-For`. Giới hạn 20 req/s cho trang và `/api/`, 2 req/s cho ảnh `/og/`. Trả `index.html` cho mọi URL trang (`/item/5`, `/account`...) và dùng SSI chèn thẻ meta chia sẻ của đúng NFT. Cache dài cho `/assets/` |
+| `deploy/nginx/security-headers.conf` | Header bảo mật dùng chung cho trang và `/assets/`: CSP chặt (không script hay style nội tuyến, chỉ kết nối tới chính trang và nút RPC), COOP, CORP; trình duyệt báo vi phạm CSP về `/api/csp-report`. Header của `/api/`, `/og/`, robots.txt và sitemap.xml do backend gắn |
 | `deploy/mongo-init/01-app-user.sh` | Tạo user `nft_app` chỉ có quyền đọc/ghi `nft_marketplace` |
-| `frontend/public/robots.txt` | Không cho máy tìm kiếm lập chỉ mục `/api/` |
 | `deploy/.env.example` | Mẫu cấu hình; file `.env` thật chỉ nằm trên máy chủ |
 | `deploy/init-env.sh` | Tạo `.env` với mật khẩu ngẫu nhiên ngay trên máy chủ |
 | `deploy/pack.ps1` | Đóng gói mã nguồn trên Windows (bỏ `node_modules`, `dist`, `.env`) |
-| `backend/Dockerfile`, `frontend/Dockerfile` | Build image backend và frontend |
+| `backend/Dockerfile`, `frontend/Dockerfile` | Build image backend và frontend. `frontend/Dockerfile` còn ghi địa chỉ nút RPC (`VITE_PUBLIC_RPC`, bắt buộc `https://`) vào CSP; địa chỉ sai thì build dừng với thông báo lỗi |
+| `docs/HTTPS.md` | Các bước bật HTTPS khi nhóm có tên miền |
 
 ## Lần đầu triển khai
 
@@ -83,6 +83,20 @@ Lệnh `nginx -t` kiểm tra cấu hình Nginx mới trong một container tạm
 
 Gói mã nguồn không chứa `.env`, nên mật khẩu trên máy chủ được giữ nguyên.
 
+Sau `up -d`, kiểm tra nhanh:
+
+```sh
+curl -sI http://127.0.0.1:8080/ | grep -i content-security-policy
+curl -s http://127.0.0.1:8080/robots.txt | head -3
+curl -s http://127.0.0.1:8080/item/5 | grep og:title
+```
+
+- Lệnh đầu phải in header `Content-Security-Policy`.
+- Lệnh hai phải in đầu file robots.txt, bắt đầu bằng `# Atelier: website đồ án`.
+- Lệnh ba phải in thẻ `og:title` có tên tranh (với `/item/5` là `Cửu Long · Lot 006 — Atelier`). Nếu không in gì thì Nginx không lấy được thẻ meta từ backend: xem `docker compose logs --tail 30 backend`. Trong lúc đó trang vẫn chạy bình thường, chỉ thiếu ảnh và chữ xem trước khi chia sẻ link.
+
+Link cũ dạng `http://192.0.2.10:8080/#/item/5` vẫn mở được: trang tự chuyển sang `/item/5`.
+
 ## Lệnh hay dùng (chạy trong `/opt/nft-marketplace/deploy`)
 
 | Việc | Lệnh |
@@ -104,6 +118,9 @@ Gói mã nguồn không chứa `.env`, nên mật khẩu trên máy chủ đư�
 
 ## Còn thiếu
 
-- **HTTPS.** Cần một tên miền trỏ về IP này. Hiện chạy HTTP; MetaMask vẫn kết nối được trên HTTP.
-- **Frontend đọc dữ liệu trực tiếp từ chuỗi** (`VITE_DATA_SOURCE=chain`). `ApiDataSource` của frontend đang gọi các đường dẫn chưa có trong backend (`/api/listings`, `/api/proceeds`, `/api/admin/events`), nên chưa bật chế độ `api` được. Cần sửa cho khớp với `docs/API.md` trước.
-- **Lớp bảo vệ** (ghi log request, rate limit trong app, phát hiện SQLi/XSS, chế độ IDS/IPS) chưa làm. `TRUST_PROXY=uniquelocal` đã đặt sẵn để backend đọc đúng IP thật của người truy cập.
+- **HTTPS.** Web vẫn chạy HTTP; MetaMask kết nối được trên HTTP. Cần một tên miền trỏ về IP này và phải hỏi chủ máy về cổng 80/443. Các bước ở `docs/HTTPS.md`.
+- **Lớp bảo vệ mới làm một phần.**
+  - Đã có: giới hạn tốc độ theo từng nhóm đường dẫn (cảnh báo `RATE_LIMIT`), phát hiện dò mật khẩu (`BRUTE_FORCE`), kiểm tra `Origin` chống CSRF, header bảo mật, và báo cáo vi phạm CSP từ trình duyệt (`CSP_VIOLATION`).
+  - Chưa có: ghi log từng request (collection `request_logs` đã tạo nhưng chưa có gì ghi vào), phát hiện mẫu SQLi/XSS, tự chặn IP (`blocked_ips` chưa dùng).
+  - Chế độ IPS chưa có tác dụng: `MODE=IPS` được chấp nhận nhưng hiện chỉ được ghi vào từng cảnh báo, chưa đổi cách xử lý request.
+  - `TRUST_PROXY=uniquelocal` đã đặt sẵn để backend đọc đúng IP thật của người truy cập.

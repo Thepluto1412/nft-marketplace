@@ -70,7 +70,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
     const insufficient = Boolean(
       balanceWei !== null && token.listing && balanceWei < token.listing.priceWei,
     )
-    if (address && !isWrongNetwork && !paused && isActive && !isSeller && !insufficient) {
+    if (address && !isWrongNetwork && !paused && !token.hidden && isActive && !isSeller && !insufficient) {
       void openBuyDialog()
     }
   }, [buyTrigger])
@@ -96,7 +96,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
   // 1. Mua ngay
   const handleConfirmBuy = async () => {
     if (!signer || !activeBuyListing || activeBuyListing.status !== 'active') return
-    if (isWrongNetwork || paused) return
+    if (isWrongNetwork || paused || token.hidden) return
     if (balanceWei !== null && balanceWei < activeBuyListing.priceWei) return
 
     const mkt = getWriteMarketContract(signer)
@@ -199,6 +199,13 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
 
     // 2. Đang niêm yết hợp lệ (active)
     if (isActive && listing) {
+      if (token.hidden && !isSeller) {
+        return (
+          <button type="button" disabled className="btn-secondary w-full py-2.5">
+            NFT đã bị ẩn: không mua được trên Atelier
+          </button>
+        )
+      }
       if (!address) {
         if (!hasInjected) {
           return (
@@ -244,8 +251,14 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
             </button>
             <button
               type="button"
-              disabled={Boolean(paused)}
-              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết lại' : undefined}
+              disabled={Boolean(paused || token.hidden)}
+              title={
+                token.hidden
+                  ? 'NFT đã bị ẩn: không niêm yết lại được'
+                  : paused
+                  ? 'Sàn đang tạm dừng: không thể niêm yết lại'
+                  : undefined
+              }
               onClick={() => void openListDialog('relist')}
               className="btn-secondary py-2.5"
             >
@@ -285,6 +298,13 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
 
     // 3. Chưa được niêm yết
     if (isOwner) {
+      if (token.hidden) {
+        return (
+          <button type="button" disabled className="btn-secondary w-full py-2.5">
+            NFT đã bị ẩn: không niêm yết được trên Atelier
+          </button>
+        )
+      }
       if (isWrongNetwork) {
         return (
           <button type="button" onClick={() => switchNetwork()} className="btn-warn w-full py-2.5">

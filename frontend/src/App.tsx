@@ -1,8 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { HashRouter, Routes, Route, Link, Navigate, useParams, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link, Navigate, useParams, useLocation } from 'react-router-dom'
 import { WalletProvider, useWallet } from './context/WalletContext'
 import { ToastProvider } from './context/ToastContext'
+import { AuthProvider } from './context/AuthContext'
 import { useMarketplaceConfig } from './hooks/useMarketplaceConfig'
+import { useRuntimeConfig } from './hooks/useRuntimeConfig'
+import { useLiveSaleToasts } from './hooks/useLiveSaleToasts'
 import Navbar from './components/Navbar'
 import MarketTicker from './components/MarketTicker'
 import Banner from './components/Banner'
@@ -18,6 +21,14 @@ const Activity = lazy(() => import('./pages/Activity'))
 const Guide = lazy(() => import('./pages/Guide'))
 const Admin = lazy(() => import('./pages/Admin'))
 const About = lazy(() => import('./pages/About'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const Account = lazy(() => import('./pages/Account'))
+const Terms = lazy(() => import('./pages/Terms'))
+const Privacy = lazy(() => import('./pages/Privacy'))
+const Support = lazy(() => import('./pages/Support'))
+const SupportTicket = lazy(() => import('./pages/SupportTicket'))
+const Moderation = lazy(() => import('./pages/Moderation'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function RouteFallback() {
@@ -98,6 +109,8 @@ function AppContent() {
   const NOTICE_KEY = 'atelier.projectNotice.v1'
   const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
+  const { mismatch } = useRuntimeConfig()
+  useLiveSaleToasts()
   const [syncedToBlock, setSyncedToBlock] = useState<number | null>(null)
   const [blockPulsing, setBlockPulsing] = useState(false)
   const prevSyncedBlockRef = useRef<number | null>(null)
@@ -186,6 +199,13 @@ function AppContent() {
       {/* Ticker 32px chỉ số thật */}
       <MarketTicker />
 
+      {/* Banner cấu hình lệch (--down) */}
+      {mismatch.length > 0 && (
+        <Banner variant="error">
+          Cấu hình máy chủ không khớp với giao diện ({mismatch.join('; ')}). Mọi giao dịch đã bị khóa để bảo vệ bạn. Hãy tải lại trang; nếu vẫn thấy thông báo này, báo nhóm phát triển.
+        </Banner>
+      )}
+
       {/* Banner tạm dừng (--warn) */}
       {paused && (
         <Banner variant="pause">
@@ -232,6 +252,14 @@ function AppContent() {
             <Route path="/guide" element={<Guide />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/about" element={<About />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/support" element={<Support />} />
+            <Route path="/support/:id" element={<SupportTicket />} />
+            <Route path="/admin/moderation" element={<Moderation />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
@@ -296,11 +324,20 @@ function AppContent() {
           </div>
 
           <div className="flex items-center gap-4 whitespace-nowrap">
+            <Link to="/support" className="hover:text-[var(--text)] transition-colors duration-180">
+              Hỗ trợ
+            </Link>
             <Link to="/guide" className="hover:text-[var(--text)] transition-colors duration-180">
               Hướng dẫn
             </Link>
             <Link to="/about" className="hover:text-[var(--text)] transition-colors duration-180">
               Giới thiệu
+            </Link>
+            <Link to="/terms" className="hover:text-[var(--text)] transition-colors duration-180">
+              Điều khoản
+            </Link>
+            <Link to="/privacy" className="hover:text-[var(--text)] transition-colors duration-180">
+              Chính sách dữ liệu
             </Link>
             {marketHref && (
               <a
@@ -321,12 +358,14 @@ function AppContent() {
 
 export default function App() {
   return (
-    <HashRouter>
+    <BrowserRouter>
       <WalletProvider>
         <ToastProvider>
-          <AppContent />
+          <AuthProvider>
+            <AppContent />
+          </AuthProvider>
         </ToastProvider>
       </WalletProvider>
-    </HashRouter>
+    </BrowserRouter>
   )
 }

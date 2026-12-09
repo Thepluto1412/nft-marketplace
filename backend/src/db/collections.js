@@ -46,6 +46,31 @@
 // blocked_ips  { _id: ip, reason, source: 'auto'|'manual', createdAt, expiresAt }
 //   TTL theo expiresAt: chặn tạm thời tự hết hạn; expiresAt không có = chặn vĩnh viễn.
 // settings     { _id: 'mode', value: 'IDS'|'IPS' }
+//
+// ---------------------------------------------------------------------------
+// Phần 3: tài khoản
+// ---------------------------------------------------------------------------
+//
+// users          { kind: 'password'|'wallet', username?, address?, passwordHash?,
+//                  createdAt, lastLoginAt, consent: { terms: 1, privacy: 1, at } }
+//   Trường không dùng bỏ hẳn (không ghi null) để chỉ số partial hoạt động.
+// sessions       { _id: <sha256 hex của token>, userId, createdAt, expiresAt }
+//   Không lưu IP hay user agent (tối thiểu hóa dữ liệu).
+// siwe_nonces    { _id: nonce, address (chữ thường), message, expiresAt }
+// login_attempts { _id: 'u:<tên>' | 'ip:<ip>', fails, firstAt, expiresAt, lockedUntil? }
+// captcha_used   { _id: <id của bài>, expiresAt }
+//
+// ---------------------------------------------------------------------------
+// Phần 4: hỗ trợ và kiểm duyệt
+// ---------------------------------------------------------------------------
+//
+// tickets     { userId, category, subject, status, createdAt, updatedAt,
+//               messages: [{ from: 'user'|'staff', body, at, staffUserId? }] }
+//   staffUserId chỉ có ở tin của quản trị viên.
+// reports     { userId, nft, tokenId, reason, details?, status, createdAt,
+//               resolvedAt?, resolvedBy?, note? }
+//   Trường không dùng thì bỏ hẳn, không ghi null.
+// hidden_nfts { nft, tokenId, reason, hiddenAt, hiddenBy }
 
 const COLLECTIONS = Object.freeze({
   syncState: 'sync_state',
@@ -57,9 +82,18 @@ const COLLECTIONS = Object.freeze({
   alerts: 'alerts',
   blockedIps: 'blocked_ips',
   settings: 'settings',
+  users: 'users',
+  sessions: 'sessions',
+  siweNonces: 'siwe_nonces',
+  loginAttempts: 'login_attempts',
+  captchaUsed: 'captcha_used',
+  tickets: 'tickets',
+  reports: 'reports',
+  hiddenNfts: 'hidden_nfts',
 });
 
 const LOG_TTL_SECONDS = 30 * 24 * 3600;
+const ALERT_TTL_SECONDS = 90 * 24 * 3600;
 
 async function ensureIndexes(db) {
   const c = (name) => db.collection(name);
@@ -87,9 +121,58 @@ async function ensureIndexes(db) {
     c(COLLECTIONS.alerts).createIndexes([
       { key: { ts: -1 }, name: 'ts_desc' },
       { key: { ip: 1 }, name: 'ip' },
+      { key: { ts: 1 }, name: 'ttl_ts', expireAfterSeconds: ALERT_TTL_SECONDS },
     ]),
     c(COLLECTIONS.blockedIps).createIndexes([
       { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.users).createIndexes([
+      {
+        key: { username: 1 },
+        name: 'uniq_username',
+        unique: true,
+        partialFilterExpression: { username: { $type: 'string' } },
+      },
+      {
+        key: { address: 1 },
+        name: 'uniq_address',
+        unique: true,
+        partialFilterExpression: { address: { $type: 'string' } },
+      },
+    ]),
+    c(COLLECTIONS.sessions).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+      { key: { userId: 1 }, name: 'user' },
+    ]),
+    c(COLLECTIONS.siweNonces).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.loginAttempts).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.captchaUsed).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.tickets).createIndexes([
+      { key: { userId: 1, updatedAt: -1 }, name: 'user_updated' },
+      { key: { status: 1, updatedAt: -1 }, name: 'status_updated' },
+      { key: { updatedAt: -1 }, name: 'updated_desc' },
+    ]),
+    c(COLLECTIONS.reports).createIndexes([
+      { key: { userId: 1, createdAt: -1 }, name: 'user_created' },
+      { key: { status: 1, createdAt: -1 }, name: 'status_created' },
+      { key: { createdAt: -1 }, name: 'created_desc' },
+      { key: { nft: 1, tokenId: 1, status: 1 }, name: 'token_status' },
+      {
+        key: { userId: 1, nft: 1, tokenId: 1 },
+        name: 'uniq_open_report',
+        unique: true,
+        partialFilterExpression: { status: 'open' },
+      },
+    ]),
+    c(COLLECTIONS.hiddenNfts).createIndexes([
+      { key: { nft: 1, tokenId: 1 }, name: 'uniq_token', unique: true },
+      { key: { hiddenAt: -1 }, name: 'hidden_desc' },
     ]),
   ]);
 }

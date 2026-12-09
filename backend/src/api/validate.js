@@ -119,8 +119,48 @@ function parseAddressParam(raw) {
   return raw.toLowerCase();
 }
 
+/**
+ * Kiểm tra và chuẩn hóa body JSON theo spec { tenTruong: hamKiemTra }.
+ * Từ chối kiểu không phải object, mọi trường ngoài spec (kể cả __proto__), và gom toàn bộ lỗi.
+ */
+function parseJsonBody(body, spec) {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw validationError([{ field: 'body', message: 'phải là object JSON' }]);
+  }
+
+  const out = {};
+  const details = [];
+
+  for (const rawKey of Object.keys(body)) {
+    if (!Object.hasOwn(spec, rawKey)) {
+      details.push({
+        field: String(rawKey).slice(0, 50),
+        message: 'trường không được hỗ trợ',
+      });
+    }
+  }
+
+  for (const key of Object.keys(spec)) {
+    const rawVal = Object.hasOwn(body, key) ? body[key] : undefined;
+    try {
+      const normalized = spec[key](rawVal);
+      if (normalized !== undefined) {
+        out[key] = normalized;
+      }
+    } catch (err) {
+      details.push({ field: key, message: err.message });
+    }
+  }
+
+  if (details.length > 0) {
+    throw validationError(details);
+  }
+  return out;
+}
+
 module.exports = {
   parseQuery,
+  parseJsonBody,
   intInRange,
   uintString,
   address,

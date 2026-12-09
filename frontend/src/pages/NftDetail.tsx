@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ZeroAddress } from 'ethers'
 import {
   ArrowLeft,
@@ -15,18 +15,39 @@ import {
   X,
   TrendingUp,
   ArrowRight,
+  Flag,
+  EyeOff,
+  Eye,
+  ScanEye,
+  Share2,
 } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { dataSource, type ActivityEvent, type ActivityType, type NftItem } from '../data'
+import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import {
+  DATA_SOURCE_MODE,
+  dataSource,
+  type ActivityEvent,
+  type ActivityType,
+  type NftItem,
+} from '../data'
 import { getMyNftAddress } from '../chain/contracts'
 import { decodeErrorText } from '../chain/errors'
 import { addrLink, txLink } from '../chain/networks'
 import { splitFee } from '../lib/fee'
-import { formatEth, formatEthExact, formatLot, getAttr, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { embeddedImageSrc, formatEth, formatEthExact, formatLot, getAttr, shortAddr, timeAgo } from '../lib/format'
+import { copyText } from '../lib/clipboard'
 import { dedupeSaleTransfers } from '../lib/activity'
+import { adminHideNft, adminUnhideNft, formatDateTime } from '../lib/supportApi'
 import GenerativeArt from '../components/GenerativeArt'
+import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ActionPanel from '../components/ActionPanel'
+import ModalDialog from '../components/ModalDialog'
+import ReportNftModal from '../components/ReportNftModal'
+import ModerationNoteModal from '../components/ModerationNoteModal'
+import OnChainContentModal from '../components/OnChainContentModal'
 
 function decodeRawMetadataJson(token: NftItem): string | null {
   const uri = token.tokenURI
@@ -86,8 +107,12 @@ function ActivityGlyph({ type }: { type: ActivityType }) {
 export default function NftDetail() {
   const { id } = useParams<{ id: string }>()
   const tokenId = Number(id)
+  const navigate = useNavigate()
 
   const { address } = useWallet()
+  const { status: authStatus, user: authUser } = useAuth()
+  const { config: runtimeConfig } = useRuntimeConfig()
+  const { showToast } = useToast()
   const { feeBps, feePercent } = useMarketplaceConfig()
 
   const [token, setToken] = useState<NftItem | null>(null)
@@ -103,16 +128,28 @@ export default function NftDetail() {
 
   const [metaExpanded, setMetaExpanded] = useState(false)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [hideModalOpen, setHideModalOpen] = useState(false)
+  const [unhideOpen, setUnhideOpen] = useState(false)
+  const [unhiding, setUnhiding] = useState(false)
+  const [unhideError, setUnhideError] = useState<string | null>(null)
+  const [onChainModalOpen, setOnChainModalOpen] = useState(false)
 
   const validTokenId = Number.isInteger(tokenId) && tokenId >= 0
   const lotText = validTokenId ? formatLot(tokenId) : ''
 
-  const copyText = useCallback((key: string, value: string) => {
-    void navigator.clipboard.writeText(value)
-    setCopiedField(key)
-    setTimeout(() => {
-      setCopiedField((prev) => (prev === key ? null : prev))
-    }, 1800)
+  const loadInFlightRef = useRef(false)
+  const tokenIdRef = useRef(tokenId)
+  tokenIdRef.current = tokenId
+
+  const handleCopyField = useCallback((key: string, value: string) => {
+    void copyText(value).then((ok) => {
+      if (!ok) return
+      setCopiedField(key)
+      setTimeout(() => {
+        setCopiedField((prev) => (prev === key ? null : prev))
+      }, 1800)
+    })
   }, [])
 
   const loadHistory = useCallback(async () => {
@@ -131,18 +168,24 @@ export default function NftDetail() {
     }
   }, [tokenId, validTokenId])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!validTokenId) {
-      setIsNonExistent(true)
-      setLoading(false)
+      if (!silent) {
+        setIsNonExistent(true)
+        setLoading(false)
+      }
       return
     }
+    if (silent && loadInFlightRef.current) return
 
-    setLoading(true)
-    setIsNonExistent(false)
-    setIsRpcError(false)
-    setImgError(false)
-    setHistoryError(null)
+    loadInFlightRef.current = true
+    if (!silent) {
+      setLoading(true)
+      setIsNonExistent(false)
+      setIsRpcError(false)
+      setImgError(false)
+      setHistoryError(null)
+    }
 
     try {
       const [itemResult, historyResult] = await Promise.allSettled([
@@ -150,16 +193,23 @@ export default function NftDetail() {
         dataSource.getNftHistory(tokenId),
       ])
 
+      if (tokenIdRef.current !== tokenId) return
+
       if (itemResult.status === 'rejected') {
-        throw itemResult.reason
+        if (!silent) {
+          throw itemResult.reason
+        }
+        return
       }
 
+      setIsRpcError(false)
       const item = itemResult.value
       if (!item) {
         setIsNonExistent(true)
         setToken(null)
         document.title = 'Lot chưa được mint — Atelier'
       } else {
+        setIsNonExistent(false)
         setToken(item)
         document.title = `${item.meta?.name || lotText} — Atelier`
       }
@@ -169,20 +219,32 @@ export default function NftDetail() {
           .sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)
         setHistory(chronological)
         setHistoryError(null)
-      } else {
+      } else if (!silent) {
         setHistory([])
         setHistoryError(decodeErrorText(historyResult.reason))
       }
     } catch (err) {
-      setIsRpcError(true)
-      setRpcErrorMsg(decodeErrorText(err))
+      if (!silent && tokenIdRef.current === tokenId) {
+        setIsRpcError(true)
+        setRpcErrorMsg(decodeErrorText(err))
+      }
     } finally {
-      setLoading(false)
+      loadInFlightRef.current = false
+      if (!silent && tokenIdRef.current === tokenId) {
+        setLoading(false)
+      }
     }
   }, [tokenId, validTokenId, lotText])
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  useEffect(() => {
+    if (DATA_SOURCE_MODE !== 'api') return
+    return dataSource.subscribe(() => {
+      void load(true)
+    })
   }, [load])
 
   if (loading) {
@@ -250,6 +312,7 @@ export default function NftDetail() {
   }
 
   const name = token.meta?.name || lotText
+  const imageSrc = embeddedImageSrc(token.meta?.image)
   const region = getAttr(token.meta, 'Vùng cảm hứng')
   const isOwner = Boolean(address && token.owner.toLowerCase() === address.toLowerCase())
   const isListingActive = token.listing?.status === 'active'
@@ -264,6 +327,48 @@ export default function NftDetail() {
   const myNftAddress = getMyNftAddress()
   const myNftHref = addrLink(myNftAddress)
   const rawMetadataJson = decodeRawMetadataJson(token)
+
+  const canReport =
+    !token.hidden &&
+    runtimeConfig?.features.reports === true &&
+    (authStatus === 'anonymous' || authStatus === 'authenticated') &&
+    !authUser?.isAdmin
+  const showAdminModeration = Boolean(authUser?.isAdmin && DATA_SOURCE_MODE === 'api')
+
+  const handleShare = async () => {
+    const url = `${window.location.origin}/item/${token.tokenId}`
+    if (window.isSecureContext && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: document.title, url })
+        return
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+      }
+    }
+    const ok = await copyText(url)
+    if (ok) {
+      showToast('success', 'Đã sao chép liên kết')
+    } else {
+      showToast('error', 'Không sao chép được liên kết', url)
+    }
+  }
+
+  const handleConfirmUnhide = async () => {
+    if (unhiding) return
+    setUnhideError(null)
+    setUnhiding(true)
+    try {
+      await adminUnhideNft(token.tokenId)
+      showToast('success', `Đã bỏ ẩn ${lotText}`)
+      setUnhideOpen(false)
+      dataSource.reloadFromServer?.()
+      void load(true)
+    } catch (err) {
+      setUnhideError(err instanceof Error ? err.message : 'Không thể bỏ ẩn NFT.')
+    } finally {
+      setUnhiding(false)
+    }
+  }
 
   return (
     <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-6 space-y-6">
@@ -285,9 +390,11 @@ export default function NftDetail() {
         {/* BÊN TRÁI: Tranh lớn sticky, tỷ lệ 1:1, sáng 100%, nền bone tinh giản (§8b) */}
         <div className="lg:col-span-6 lg:sticky lg:top-[104px] space-y-2.5">
           <div className="aspect-square w-full bg-[#E7E3D8] border border-[var(--hairline)] rounded-[10px] overflow-hidden">
-            {token.meta?.image && !imgError ? (
+            {token.hidden ? (
+              <HiddenArtPlaceholder />
+            ) : imageSrc && !imgError ? (
               <img
-                src={ipfsUrl(token.meta.image)}
+                src={imageSrc}
                 alt={name}
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover"
@@ -297,7 +404,31 @@ export default function NftDetail() {
             )}
           </div>
 
-          {token.metaError && (
+          {token.hidden && (
+            <div
+              role="note"
+              className="flex items-start gap-2.5 p-3.5 rounded-[10px] bg-[var(--raised)] border border-[var(--line)] text-xs text-[var(--muted)] leading-relaxed"
+            >
+              <EyeOff size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1 min-w-0">
+                <p className="text-[var(--text)]">
+                  Atelier đã ẩn nội dung NFT này vì vi phạm quy định nội dung (mục 4 của{' '}
+                  <Link to="/terms" className="text-[var(--accent)] hover:underline">
+                    Điều khoản sử dụng
+                  </Link>
+                  ).
+                </p>
+                <p className="text-[var(--text)] whitespace-pre-wrap break-words">
+                  Lý do: {token.hidden.reason}
+                </p>
+                <p>
+                  Ẩn lúc {formatDateTime(token.hidden.hiddenAt)}. NFT vẫn nằm trên blockchain và vẫn thuộc chủ sở hữu.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {!token.hidden && token.metaError && (
             <p className="flex items-start gap-2 text-xs text-[var(--warn)]">
               <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
               <span>
@@ -342,6 +473,73 @@ export default function NftDetail() {
               <p className="text-sm text-[var(--muted)] leading-relaxed break-words pt-1">
                 {token.meta.description}
               </p>
+            )}
+
+            {(!token.hidden || canReport || showAdminModeration) && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {!token.hidden && (
+                  <button
+                    type="button"
+                    onClick={() => void handleShare()}
+                    className="btn-secondary py-1.5 px-3 text-xs min-h-[30px]"
+                  >
+                    <Share2 size={13} aria-hidden="true" />
+                    <span>Chia sẻ</span>
+                  </button>
+                )}
+
+                {canReport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (authStatus === 'anonymous') {
+                        navigate(`/login?next=/item/${token.tokenId}`)
+                      } else {
+                        setReportOpen(true)
+                      }
+                    }}
+                    className="btn-secondary py-1.5 px-3 text-xs min-h-[30px]"
+                  >
+                    <Flag size={13} aria-hidden="true" />
+                    <span>Báo cáo vi phạm</span>
+                  </button>
+                )}
+
+                {showAdminModeration && !token.hidden && (
+                  <button
+                    type="button"
+                    onClick={() => setHideModalOpen(true)}
+                    className="btn-danger py-1.5 px-3 text-xs min-h-[30px]"
+                  >
+                    <EyeOff size={13} aria-hidden="true" />
+                    <span>Ẩn NFT</span>
+                  </button>
+                )}
+
+                {showAdminModeration && token.hidden && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnhideError(null)
+                        setUnhideOpen(true)
+                      }}
+                      className="btn-secondary py-1.5 px-3 text-xs min-h-[30px]"
+                    >
+                      <Eye size={13} aria-hidden="true" />
+                      <span>Bỏ ẩn</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnChainModalOpen(true)}
+                      className="btn-secondary py-1.5 px-3 text-xs min-h-[30px]"
+                    >
+                      <ScanEye size={13} aria-hidden="true" />
+                      <span>Xem nội dung trên chuỗi</span>
+                    </button>
+                  </>
+                )}
+              </div>
             )}
           </div>
 
@@ -393,7 +591,7 @@ export default function NftDetail() {
                 )}
                 <button
                   type="button"
-                  onClick={() => copyText('owner', token.owner)}
+                  onClick={() => handleCopyField('owner', token.owner)}
                   aria-label="Sao chép địa chỉ chủ sở hữu"
                   title="Sao chép địa chỉ chủ sở hữu"
                   className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
@@ -414,7 +612,7 @@ export default function NftDetail() {
                 <span className="tabular font-mono text-sm text-[var(--text)]">{token.tokenId}</span>
                 <button
                   type="button"
-                  onClick={() => copyText('tokenId', String(token.tokenId))}
+                  onClick={() => handleCopyField('tokenId', String(token.tokenId))}
                   aria-label="Sao chép Token ID"
                   title="Sao chép Token ID"
                   className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
@@ -449,7 +647,7 @@ export default function NftDetail() {
                 )}
                 <button
                   type="button"
-                  onClick={() => copyText('contract', myNftAddress)}
+                  onClick={() => handleCopyField('contract', myNftAddress)}
                   aria-label="Sao chép địa chỉ contract"
                   title="Sao chép địa chỉ contract"
                   className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
@@ -681,6 +879,7 @@ export default function NftDetail() {
           </section>
 
           {/* Metadata gốc có thể mở rộng (§6.2) */}
+          {!token.hidden && (
           <section className="panel-surface overflow-hidden">
             <button
               type="button"
@@ -711,7 +910,7 @@ export default function NftDetail() {
                     <span className="text-[var(--muted)]">Token URI</span>
                     <button
                       type="button"
-                      onClick={() => copyText('tokenURI', token.tokenURI)}
+                      onClick={() => handleCopyField('tokenURI', token.tokenURI)}
                       className="btn-secondary py-1 px-2.5 min-h-[28px] text-xs"
                     >
                       {copiedField === 'tokenURI' ? (
@@ -750,8 +949,78 @@ export default function NftDetail() {
               </div>
             )}
           </section>
+          )}
         </div>
       </div>
+
+      <ReportNftModal
+        open={reportOpen}
+        tokenId={token.tokenId}
+        lot={lotText}
+        onClose={() => setReportOpen(false)}
+        onSubmitted={() => {}}
+      />
+
+      <ModerationNoteModal
+        open={hideModalOpen}
+        mode="hide"
+        lot={lotText}
+        onClose={() => setHideModalOpen(false)}
+        onConfirm={async (reason) => {
+          await adminHideNft({ tokenId: token.tokenId, reason })
+          showToast('success', `Đã ẩn ${lotText}`)
+          dataSource.reloadFromServer?.()
+          void load(true)
+        }}
+      />
+
+      <ModalDialog
+        open={unhideOpen}
+        onClose={() => {
+          if (!unhiding) setUnhideOpen(false)
+        }}
+        disableClose={unhiding}
+        title={`Bỏ ẩn ${lotText}`}
+      >
+        <div className="space-y-4 text-xs">
+          {unhideError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-[var(--down)]"
+            >
+              {unhideError}
+            </div>
+          )}
+          <p className="text-[var(--muted)] leading-relaxed">
+            NFT sẽ hiện lại trong Phòng tranh, tìm kiếm và trang chi tiết với nội dung gốc trên chuỗi.
+          </p>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setUnhideOpen(false)}
+              disabled={unhiding}
+              className="btn-secondary flex-1"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmUnhide()}
+              disabled={unhiding}
+              className="btn-primary flex-1"
+            >
+              {unhiding ? 'Đang gửi…' : 'Bỏ ẩn'}
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
+
+      <OnChainContentModal
+        open={onChainModalOpen}
+        tokenId={token.tokenId}
+        lot={lotText}
+        onClose={() => setOnChainModalOpen(false)}
+      />
     </div>
   )
 }

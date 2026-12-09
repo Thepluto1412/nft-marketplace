@@ -64,6 +64,20 @@ services:
       INDEXER_ENABLED: "true"
       INDEXER_INTERVAL_MS: "15000"
       CONFIRMATIONS: "2"
+      # Địa chỉ công khai của web (chuỗi ký đăng nhập SIWE, sitemap, ảnh chia sẻ). Đổi khi có tên miền.
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://192.0.2.10:8080}
+      # Dùng chung biến với frontend: chỉ true khi hợp đồng đã được xác minh thật trên Etherscan
+      CONTRACTS_VERIFIED: ${VITE_CONTRACTS_VERIFIED:-false}
+      # Tắt tính năng khi đang chạy, không cần build lại (ví dụ: support,passwordLogin)
+      DISABLED_FEATURES: ${DISABLED_FEATURES:-}
+      # Chỉ bật khi web đã chạy HTTPS
+      HSTS: ${HSTS:-false}
+      # Cookie phiên đăng nhập chỉ gửi qua HTTPS. Bật cùng lúc với HSTS khi có tên miền và HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Khóa ký bài toán chống máy. Trống thì backend tự sinh mỗi lần khởi động (init-env.sh tạo sẵn).
+      CAPTCHA_SECRET: ${CAPTCHA_SECRET:-}
+      # Số bit 0 đầu cần tìm (10–24); tăng 1 thì thời gian giải tăng gấp đôi
+      CAPTCHA_DIFFICULTY: ${CAPTCHA_DIFFICULTY:-18}
     # KHÔNG có "ports": backend chỉ nhận request đi qua Nginx
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -83,7 +97,8 @@ services:
       context: ../frontend
       args:
         VITE_PUBLIC_RPC: ${VITE_PUBLIC_RPC:-https://ethereum-sepolia-rpc.publicnode.com}
-        VITE_DATA_SOURCE: chain
+        # api: đọc REST API của backend, cập nhật trực tiếp qua SSE. chain: dự phòng, trình duyệt tự đọc RPC.
+        VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-api}
         VITE_CONTRACTS_VERIFIED: ${VITE_CONTRACTS_VERIFIED:-false}
     image: nft-marketplace-web:latest
     restart: unless-stopped

@@ -22,6 +22,15 @@ export default function ModalDialog({
 }: ModalDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  // Giữ onClose/disableClose mới nhất trong ref: nơi dùng hay truyền hàm viết tại chỗ (mỗi lần
+  // render một hàm mới). Nếu hiệu ứng dưới phụ thuộc vào chúng, mỗi lần gõ phím nó chạy lại,
+  // trả focus về nút mở hộp thoại rồi focus nút đóng, làm người dùng mất con trỏ khi đang gõ.
+  const onCloseRef = useRef(onClose)
+  const disableCloseRef = useRef(disableClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+    disableCloseRef.current = disableClose
+  })
 
   useEffect(() => {
     if (!open) return
@@ -38,10 +47,10 @@ export default function ModalDialog({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (!disableClose) {
+        if (!disableCloseRef.current) {
           e.preventDefault()
           e.stopPropagation()
-          onClose()
+          onCloseRef.current()
         }
         return
       }
@@ -71,7 +80,7 @@ export default function ModalDialog({
       window.removeEventListener('keydown', onKeyDown, true)
       previousFocusRef.current?.focus?.()
     }
-  }, [open, onClose, disableClose])
+  }, [open])
 
   if (!open) return null
 

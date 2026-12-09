@@ -93,6 +93,7 @@ Cách indexer giữ dữ liệu đúng:
 Mọi endpoint chỉ đọc MongoDB (chi tiết trong `docs/API.md`):
 
 - `GET /api/health` — Trạng thái dịch vụ, block đã đồng bộ, chế độ IDS/IPS, trạng thái indexer
+- `GET /api/config` — Cấu hình runtime cho frontend (mạng, địa chỉ hợp đồng, cờ tính năng)
 - `GET /api/nfts` — Tìm kiếm, lọc, sắp xếp, phân trang danh sách NFT
 - `GET /api/nfts/:tokenId` — Chi tiết một NFT theo `tokenId`
 - `GET /api/nfts/:tokenId/history` — Lịch sử hoạt động của một NFT
@@ -100,3 +101,36 @@ Mọi endpoint chỉ đọc MongoDB (chi tiết trong `docs/API.md`):
 - `GET /api/activity` — Hoạt động gần đây toàn sàn
 - `GET /api/stats` — Thống kê tổng quan của sàn và bộ sưu tập
 - `GET /api/market-events` — Sự kiện quản trị sàn (`FeeUpdated`, `FeesWithdrawn`, `Paused`, `Unpaused`)
+- `GET /api/stream` — Luồng sự kiện trực tiếp theo chuẩn Server-Sent Events (SSE)
+- `GET /api/auth/captcha` — Cấp bài toán chống máy (proof-of-work) cho đăng ký hoặc đăng nhập
+- `POST /api/auth/register` — Đăng ký tài khoản bằng tên đăng nhập và mật khẩu
+- `POST /api/auth/login` — Đăng nhập bằng tên đăng nhập và mật khẩu
+- `POST /api/auth/siwe/nonce` — Cấp nonce và thông điệp EIP-4361 (SIWE) cho ví
+- `POST /api/auth/siwe/verify` — Xác minh chữ ký ví EIP-4361 và tạo phiên đăng nhập
+- `POST /api/auth/logout` — Đăng xuất và xóa cookie phiên
+- `GET /api/me` — Lấy thông tin tài khoản đang đăng nhập
+- `DELETE /api/me` — Xóa vĩnh viễn tài khoản, phiên và bộ đếm đăng nhập sai
+- `GET /api/support/tickets` — Danh sách yêu cầu hỗ trợ của tài khoản đang đăng nhập
+- `POST /api/support/tickets` — Tạo yêu cầu hỗ trợ mới
+- `GET /api/support/tickets/:id` — Chi tiết một yêu cầu hỗ trợ của tài khoản đang đăng nhập
+- `POST /api/support/tickets/:id/messages` — Gửi tin nhắn phản hồi vào yêu cầu hỗ trợ
+- `POST /api/support/tickets/:id/close` — Đóng yêu cầu hỗ trợ
+- `GET /api/reports` — Danh sách báo cáo NFT vi phạm của tài khoản đang đăng nhập
+- `POST /api/reports` — Gửi báo cáo NFT vi phạm
+- `GET /api/admin/tickets` — Danh sách yêu cầu hỗ trợ cho quản trị viên (lọc, phân trang)
+- `GET /api/admin/tickets/:id` — Chi tiết yêu cầu hỗ trợ kèm thông tin người gửi (quản trị viên)
+- `POST /api/admin/tickets/:id/messages` — Trả lời yêu cầu hỗ trợ (quản trị viên)
+- `POST /api/admin/tickets/:id/close` — Đóng yêu cầu hỗ trợ (quản trị viên)
+- `GET /api/admin/reports` — Danh sách báo cáo NFT vi phạm cho quản trị viên (lọc, phân trang)
+- `POST /api/admin/reports/:id/resolve` — Xử lý báo cáo bằng ẩn NFT hoặc bỏ qua (quản trị viên)
+- `GET /api/admin/hidden` — Danh sách NFT đang bị ẩn (quản trị viên)
+- `POST /api/admin/hidden` — Ẩn trực tiếp một NFT khỏi giao diện (quản trị viên)
+- `DELETE /api/admin/hidden/:tokenId` — Bỏ ẩn một NFT (quản trị viên)
+- `POST /api/csp-report` — Nhận báo cáo vi phạm CSP từ trình duyệt
+- `GET /robots.txt` — Quy tắc thu thập dữ liệu cho máy tìm kiếm
+- `GET /sitemap.xml` — Sơ đồ các trang công khai và danh sách NFT chưa bị ẩn
+- `GET /og/default.png` — Ảnh thẻ chia sẻ mặc định (1200×630)
+- `GET /og/item/{tokenId}.png` — Ảnh thẻ chia sẻ cho một NFT (1200×630)
+- `GET /internal/og-meta?item={tokenId}` — Đoạn thẻ meta Open Graph/Twitter nội bộ (chỉ Nginx gọi)
+
+Giới hạn tốc độ và header: xem `docs/API.md`.

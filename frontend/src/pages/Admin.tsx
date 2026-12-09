@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { parseEther } from 'ethers'
 import {
   ShieldAlert,
@@ -20,13 +21,15 @@ import {
 import { useWallet } from '../context/WalletContext'
 import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { dataSource, type AdminEvent } from '../data'
+import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { DATA_SOURCE_MODE, dataSource, type AdminEvent } from '../data'
 import { getWriteMarketContract } from '../chain/contracts'
 import { decodeErrorText } from '../chain/errors'
 import { ACTIVE_NETWORK, addrLink, txLink } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { formatFeePercent, splitFee } from '../lib/fee'
 import { formatEthExact, shortAddr, timeAgo } from '../lib/format'
+import { copyText } from '../lib/clipboard'
 import TxStatusBanner from '../components/TxStatusBanner'
 import ModalDialog from '../components/ModalDialog'
 
@@ -117,6 +120,8 @@ export default function Admin() {
     error: configError,
     refresh,
   } = useMarketplaceConfig()
+  const { config: runtimeConfig } = useRuntimeConfig()
+  const isVerified = runtimeConfig ? runtimeConfig.contractsVerified : IS_CONTRACTS_VERIFIED
 
   const pauseTx = useTx()
   const feeTx = useTx()
@@ -169,11 +174,13 @@ export default function Admin() {
 
   const copyAddress = (key: string, value: string) => {
     if (!value) return
-    void navigator.clipboard.writeText(value)
-    setCopiedKey(key)
-    setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev))
-    }, 1800)
+    void copyText(value).then((ok) => {
+      if (!ok) return
+      setCopiedKey(key)
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev))
+      }, 1800)
+    })
   }
 
   const feeValidation = validateFeeBps(feeInput)
@@ -337,6 +344,18 @@ export default function Admin() {
           </button>
         </div>
       </div>
+
+      {DATA_SOURCE_MODE === 'api' && (
+        <Link
+          to="/admin/moderation"
+          className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+        >
+          <div className="font-semibold text-sm text-[var(--text)]">Kiểm duyệt nội dung</div>
+          <p className="text-xs text-[var(--muted)]">
+            Báo cáo NFT vi phạm, yêu cầu hỗ trợ và NFT đã ẩn. Cần đăng nhập bằng ví chủ sàn.
+          </p>
+        </Link>
+      )}
 
       {/* Ghi chú chế độ chỉ đọc khi không phải owner */}
       {!isOwner && (
@@ -688,7 +707,7 @@ export default function Admin() {
               </h2>
             </div>
 
-            {IS_CONTRACTS_VERIFIED && (
+            {isVerified && (
               <span className="badge badge-up">
                 <CheckCircle2 size={12} aria-hidden="true" />
                 <span>Mã nguồn đã verify</span>

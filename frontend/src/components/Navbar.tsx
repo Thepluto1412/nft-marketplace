@@ -11,8 +11,10 @@ import {
   ChevronDown,
   ExternalLink,
   Briefcase,
+  UserRound,
 } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
+import { useAuth } from '../context/AuthContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
@@ -30,6 +32,7 @@ export default function Navbar() {
     copied,
     isConnecting,
   } = useWallet()
+  const { status: authStatus, user: authUser } = useAuth()
   const { owner } = useMarketplaceConfig()
   const location = useLocation()
   const navigate = useNavigate()
@@ -46,6 +49,12 @@ export default function Navbar() {
   const isOwner = Boolean(
     address && owner && address.toLowerCase() === owner.toLowerCase(),
   )
+  const authLabel =
+    authUser?.kind === 'password'
+      ? (authUser.username ?? '')
+      : authUser?.address
+      ? shortAddr(authUser.address)
+      : ''
 
   const isDeskRoute = location.pathname === '/'
   const searchValue = isDeskRoute ? (searchParams.get('q') ?? '') : localSearch
@@ -235,6 +244,27 @@ export default function Navbar() {
             </div>
           )}
 
+          {/* Tài khoản */}
+          {authStatus === 'authenticated' && authUser ? (
+            <Link
+              to="/account"
+              aria-label="Tài khoản của bạn"
+              className="hidden sm:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] items-center gap-1.5 transition-colors duration-180 whitespace-nowrap"
+            >
+              <UserRound size={14} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+              <span className={authUser.kind === 'wallet' ? 'tabular font-mono' : ''}>
+                {authLabel}
+              </span>
+            </Link>
+          ) : authStatus === 'anonymous' ? (
+            <Link
+              to="/login"
+              className="hidden sm:inline-flex btn-secondary text-xs h-9 px-3 whitespace-nowrap"
+            >
+              Đăng nhập
+            </Link>
+          ) : null}
+
           {/* Nút ví */}
           {!hasInjectedWallet && !address ? (
             <a
@@ -373,6 +403,28 @@ export default function Navbar() {
               {link.label}
             </NavLink>
           ))}
+
+          {authStatus === 'authenticated' && authUser ? (
+            <Link
+              to="/account"
+              aria-label="Tài khoản của bạn"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2 text-sm py-2.5 px-3 rounded-[6px] text-[var(--text)] hover:bg-[var(--raised)] transition-colors"
+            >
+              <UserRound size={15} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+              <span className={authUser.kind === 'wallet' ? 'tabular font-mono' : ''}>
+                {authLabel}
+              </span>
+            </Link>
+          ) : authStatus === 'anonymous' ? (
+            <Link
+              to="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm py-2.5 px-3 rounded-[6px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors"
+            >
+              Đăng nhập
+            </Link>
+          ) : null}
 
           <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between text-xs text-[var(--muted)] px-1">
             <span>Mạng: {ACTIVE_NETWORK.name}</span>

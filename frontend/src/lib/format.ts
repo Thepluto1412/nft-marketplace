@@ -1,8 +1,6 @@
 import { formatEther } from 'ethers'
 import type { NftMetadata } from '../data/types'
 
-const DEFAULT_IPFS_GATEWAY = 'https://ipfs.io/ipfs/'
-
 /**
  * Định dạng số wei sang ETH với số chữ số thập phân cố định bằng BigInt (tránh sai số float).
  */
@@ -63,19 +61,12 @@ export function timeAgo(timestampSec?: number): string {
 }
 
 /**
- * Chuyển đổi ipfs://CID thành URL HTTP qua gateway cấu hình được.
+ * Chỉ trả ảnh nhúng thẳng trong metadata (data:image/...). Ảnh trỏ ra ngoài (ipfs, http)
+ * không được tải để trình duyệt người xem không gọi tới máy chủ lạ; CSP cũng chặn chúng.
  */
-export function ipfsUrl(uri: string, gateway?: string): string {
-  if (!uri) return ''
-  if (!uri.startsWith('ipfs://')) return uri
-
-  const rawGateway =
-    gateway ||
-    (import.meta.env && (import.meta.env.VITE_IPFS_GATEWAY as string | undefined)) ||
-    DEFAULT_IPFS_GATEWAY
-  const normalizedGateway = rawGateway.endsWith('/') ? rawGateway : `${rawGateway}/`
-  const path = uri.slice('ipfs://'.length).replace(/^ipfs\//, '')
-  return `${normalizedGateway}${path}`
+export function embeddedImageSrc(image: string | null | undefined): string | null {
+  if (typeof image !== 'string') return null
+  return /^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i.test(image) ? image : null
 }
 
 /**

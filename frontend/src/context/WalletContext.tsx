@@ -12,6 +12,7 @@ import { ACTIVE_NETWORK, NETWORKS, type NetworkConfig } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { decodeError, decodeErrorText } from '../chain/errors'
 import { formatEth } from '../lib/format'
+import { copyText } from '../lib/clipboard'
 
 interface WalletState {
   provider: BrowserProvider | null
@@ -212,9 +213,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const copyAddress = useCallback(() => {
     if (!address) return
-    navigator.clipboard.writeText(address)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    void copyText(address).then((ok) => {
+      if (!ok) return
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
   }, [address])
 
   // Lắng nghe sự kiện đổi tài khoản và đổi mạng từ MetaMask -> tạo lại BrowserProvider + signer

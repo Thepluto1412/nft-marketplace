@@ -1,8 +1,10 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const path = require('node:path');
 const dotenv = require('dotenv');
 const { isAddress } = require('ethers');
+const { parsePublicOrigin, parseDisabledFeatures } = require('./security/parseEnv');
 
 const BACKEND_DIR = path.resolve(__dirname, '..');
 
@@ -24,6 +26,13 @@ const DEFAULTS = {
   INDEXER_ENABLED: 'true',
   INDEXER_INTERVAL_MS: '15000',
   CONFIRMATIONS: '2',
+  PUBLIC_ORIGIN: 'http://localhost:5173',
+  CONTRACTS_VERIFIED: 'false',
+  HSTS: 'false',
+  DISABLED_FEATURES: '',
+  COOKIE_SECURE: 'false',
+  CAPTCHA_SECRET: '',
+  CAPTCHA_DIFFICULTY: '18',
 };
 
 /**
@@ -154,6 +163,24 @@ function parseBoolean(raw, name, errors) {
   return false;
 }
 
+/**
+ * Kiểm tra khóa bí mật CAPTCHA (rỗng thì tự sinh ngẫu nhiên, nếu đặt phải >= 32 ký tự).
+ */
+function parseCaptchaSecret(raw, errors) {
+  const value = String(raw ?? '');
+  if (value === '') {
+    return {
+      secret: crypto.randomBytes(32).toString('base64url'),
+      generated: true,
+    };
+  }
+  if (value.length < 32) {
+    errors.push('CAPTCHA_SECRET phải dài ít nhất 32 ký tự');
+    return { secret: '', generated: false };
+  }
+  return { secret: value, generated: false };
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
 
@@ -172,6 +199,18 @@ function loadConfig(env = process.env) {
   // Tối thiểu 3 giây để không gọi RPC công khai quá dày.
   const indexerIntervalMs = parseInteger(env.INDEXER_INTERVAL_MS ?? DEFAULTS.INDEXER_INTERVAL_MS, 'INDEXER_INTERVAL_MS', errors, { min: 3000 });
   const confirmations = parseInteger(env.CONFIRMATIONS ?? DEFAULTS.CONFIRMATIONS, 'CONFIRMATIONS', errors, { max: 64 });
+  const publicOrigin = parsePublicOrigin(env.PUBLIC_ORIGIN ?? DEFAULTS.PUBLIC_ORIGIN, errors);
+  const contractsVerified = parseBoolean(env.CONTRACTS_VERIFIED ?? DEFAULTS.CONTRACTS_VERIFIED, 'CONTRACTS_VERIFIED', errors);
+  const hsts = parseBoolean(env.HSTS ?? DEFAULTS.HSTS, 'HSTS', errors);
+  const disabledFeatures = parseDisabledFeatures(env.DISABLED_FEATURES ?? DEFAULTS.DISABLED_FEATURES, errors);
+  const cookieSecure = parseBoolean(env.COOKIE_SECURE ?? DEFAULTS.COOKIE_SECURE, 'COOKIE_SECURE', errors);
+  const captchaSecretInfo = parseCaptchaSecret(env.CAPTCHA_SECRET ?? DEFAULTS.CAPTCHA_SECRET, errors);
+  const captchaDifficulty = parseInteger(
+    env.CAPTCHA_DIFFICULTY ?? DEFAULTS.CAPTCHA_DIFFICULTY,
+    'CAPTCHA_DIFFICULTY',
+    errors,
+    { min: 10, max: 24 },
+  );
 
   if (errors.length > 0) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
@@ -192,6 +231,14 @@ function loadConfig(env = process.env) {
     indexerEnabled,
     indexerIntervalMs,
     confirmations,
+    publicOrigin,
+    contractsVerified,
+    hsts,
+    disabledFeatures,
+    cookieSecure,
+    captchaSecret: captchaSecretInfo.secret,
+    captchaSecretGenerated: captchaSecretInfo.generated,
+    captchaDifficulty,
   });
 }
 

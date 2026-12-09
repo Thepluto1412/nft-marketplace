@@ -114,6 +114,10 @@ export default function ListingModal({
     [address],
   )
 
+  // Giá trị boolean, không dùng thẳng token.hidden (một object mới sau mỗi lần tải lại)
+  // để hiệu ứng dưới không chạy lại và xóa trạng thái giao dịch khi dữ liệu được làm mới.
+  const tokenHidden = Boolean(token?.hidden)
+
   useEffect(() => {
     if (!open || !token) return
     tx.reset()
@@ -122,14 +126,16 @@ export default function ListingModal({
     setApproveAll(false)
     setAlreadyApproved(false)
     setCompletedAll(false)
+    // Đặt bước đầu cả khi NFT bị ẩn: handleClose dựa vào step để biết người dùng có bỏ dở
+    // việc đổi giá giữa chừng hay không (nếu step còn giá trị cũ sẽ tải lại dữ liệu vô ích).
+    setStep(mode === 'relist' ? 'cancel' : 'approve')
 
-    if (mode === 'relist') {
-      setStep('cancel')
-    } else {
-      setStep('approve')
+    if (tokenHidden) return
+
+    if (mode !== 'relist') {
       void checkApproval(token.tokenId)
     }
-  }, [open, token?.tokenId, mode, tx.reset, checkApproval])
+  }, [open, token?.tokenId, tokenHidden, mode, tx.reset, checkApproval])
 
   if (!token) return null
 
@@ -285,11 +291,24 @@ export default function ListingModal({
       subtitle={token.lot}
     >
       <div className="space-y-4 text-xs">
-        {mode === 'relist' && (
-          <p className="text-[var(--muted)] leading-relaxed">
-            Hợp đồng không có hàm đổi giá trực tiếp. Nhập giá mới, sau đó bạn ký 2 giao dịch: hủy niêm yết hiện tại rồi niêm yết lại với giá mới.
-          </p>
-        )}
+        {token.hidden ? (
+          <>
+            <p className="text-[var(--muted)] leading-relaxed">
+              Atelier đã ẩn NFT này vì vi phạm quy định nội dung nên không cho niêm yết hay đổi giá trên giao diện. Bạn vẫn hủy được niêm yết hiện có.
+            </p>
+            <div className="flex justify-end pt-1">
+              <button type="button" onClick={handleClose} className="btn-secondary">
+                Đóng
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {mode === 'relist' && (
+              <p className="text-[var(--muted)] leading-relaxed">
+                Hợp đồng không có hàm đổi giá trực tiếp. Nhập giá mới, sau đó bạn ký 2 giao dịch: hủy niêm yết hiện tại rồi niêm yết lại với giá mới.
+              </p>
+            )}
 
         {paused && (
           <div
@@ -556,6 +575,8 @@ export default function ListingModal({
             </button>
           )}
         </div>
+          </>
+        )}
       </div>
     </ModalDialog>
   )

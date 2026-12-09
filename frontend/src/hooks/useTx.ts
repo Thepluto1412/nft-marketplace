@@ -9,6 +9,7 @@ import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { dataSource } from '../data'
 import { useToast, type ToastAction } from '../context/ToastContext'
+import { findConfigMismatch, loadRuntimeConfig } from '../lib/runtimeConfig'
 
 export type TxStatus =
   | 'idle'
@@ -106,7 +107,21 @@ export function useTx() {
         }
       }
 
+      // Giữ khóa trước lệnh await bên dưới, để hai cú bấm liên tiếp không cùng lọt qua.
       busyRef.current = true
+
+      // Máy chủ báo hợp đồng hoặc mạng khác bản giao diện này: không mở ví.
+      const rc = await loadRuntimeConfig()
+      if (rc !== null && findConfigMismatch(rc).length > 0) {
+        busyRef.current = false
+        return {
+          ok: false,
+          status: 'failed',
+          reason:
+            'Cấu hình máy chủ không khớp với giao diện, giao dịch đã bị khóa. Tải lại trang hoặc báo nhóm phát triển.',
+        }
+      }
+
       const args = spec.args ?? []
       const callArgs = spec.overrides !== undefined ? [...args, spec.overrides] : args
       const fn = spec.contract.getFunction(spec.method)
@@ -167,13 +182,23 @@ export function useTx() {
         )
 
         const targetTokenId = resolved?.invalidateTokenId ?? options?.invalidateTokenId
-        if (targetTokenId !== undefined) {
-          await dataSource.invalidateToken(targetTokenId)
-        } else if (!options?.skipRefresh) {
-          await dataSource.refresh()
+        // Giao dịch đã xác nhận trên chuỗi: lỗi ở bước làm mới dữ liệu hay ở onConfirmed
+        // chỉ ghi ra console, không được biến kết quả thành "thất bại".
+        try {
+          if (targetTokenId !== undefined) {
+            await dataSource.invalidateToken(targetTokenId)
+          } else if (!options?.skipRefresh) {
+            await dataSource.refresh()
+          }
+        } catch (refreshErr) {
+          console.error('[useTx] Làm mới dữ liệu sau giao dịch lỗi:', refreshErr)
         }
 
-        await options?.onConfirmed?.(confirmedCtx)
+        try {
+          await options?.onConfirmed?.(confirmedCtx)
+        } catch (callbackErr) {
+          console.error('[useTx] onConfirmed lỗi:', callbackErr)
+        }
 
         return { ok: true, status: 'confirmed', hash, blockNumber, receipt }
       } catch (err) {

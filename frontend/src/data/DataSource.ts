@@ -21,6 +21,9 @@ export interface DataSource {
   isApprovedForMarket(tokenId: number, owner: string): Promise<boolean>
   refresh(options?: { resetCache?: boolean }): Promise<void>
   invalidateToken(tokenId: number): Promise<void>
+  /** Xóa bộ nhớ đệm và báo các trang tải lại từ máy chủ (dùng sau thao tác kiểm duyệt, không đánh dấu dữ liệu chuỗi là cũ). */
+  reloadFromServer?(): void
   onSyncProgress(cb: (progress: SyncProgress) => void): () => void
   subscribe(cb: () => void): () => void
+  onLiveActivity?(cb: (ev: ActivityEvent) => void): () => void
 }

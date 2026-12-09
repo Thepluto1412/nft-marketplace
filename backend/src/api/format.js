@@ -19,13 +19,14 @@ function toTimestamp(blockTime) {
  * Chuyển document NFT đã ghép listing + lastSale sang NftItem theo docs/API.md.
  */
 function toNftItem(doc) {
+  const isHidden = Boolean(doc.hidden);
   const item = {
     tokenId: doc.tokenId,
     lot: formatLot(doc.tokenId),
     owner: doc.owner ?? null,
-    tokenURI: doc.tokenUri ?? null,
-    name: doc.name ?? null,
-    description: doc.description ?? null,
+    tokenURI: isHidden ? null : (doc.tokenUri ?? null),
+    name: isHidden ? null : (doc.name ?? null),
+    description: isHidden ? null : (doc.description ?? null),
     listing: doc.listing
       ? {
           seller: doc.listing.seller,
@@ -41,6 +42,16 @@ function toNftItem(doc) {
     item.lastSale = {
       priceWei: doc.lastSale.priceWei,
       block: doc.lastSale.blockNumber,
+    };
+  }
+
+  if (isHidden) {
+    item.hidden = {
+      reason: doc.hidden.reason,
+      hiddenAt:
+        doc.hidden.hiddenAt instanceof Date
+          ? doc.hidden.hiddenAt.toISOString()
+          : new Date(doc.hidden.hiddenAt).toISOString(),
     };
   }
   return item;

@@ -1,8 +1,21 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const express = require('express');
 const { COLLECTIONS } = require('./db');
 const { ApiError } = require('./api/errors');
+const { createApiHeaders } = require('./security/headers');
+const { createRateLimiter } = require('./security/rateLimit');
+const { createOriginCheck } = require('./security/csrf');
+const { createOgRenderer } = require('./og/renderer');
+const createCspReportRouter = require('./routes/cspReport');
+const createPublicRouter = require('./routes/public');
+const createConfigRouter = require('./routes/config');
+const createAuthRouter = require('./routes/auth');
+const createMeRouter = require('./routes/me');
+const createSupportRouter = require('./routes/support');
+const createReportsRouter = require('./routes/reports');
+const createAdminRouter = require('./routes/admin');
 const createNftsRouter = require('./routes/nfts');
 const createOwnersRouter = require('./routes/owners');
 const createActivityRouter = require('./routes/activity');
@@ -12,11 +25,47 @@ const createMarketEventsRouter = require('./routes/marketEvents');
 /**
  * Khởi tạo ứng dụng Express (chưa gọi listen để tái sử dụng trong kiểm thử).
  */
-function createApp({ db, config, getIndexerStatus = null }) {
+function createApp({
+  db,
+  config,
+  getIndexerStatus = null,
+  rateLimits = {},
+  liveHub = null,
+  ogRenderer = null,
+}) {
   const app = express();
+  let lazyRenderer = ogRenderer;
+  const getOgRenderer = () => {
+    if (!lazyRenderer) {
+      lazyRenderer = createOgRenderer();
+    }
+    return lazyRenderer;
+  };
+
+  if (config?.captchaSecretGenerated === true) {
+    console.warn(
+      '[auth] CAPTCHA_SECRET trống: dùng khóa ngẫu nhiên, khởi động lại sẽ làm mất hiệu lực bài toán đang phát',
+    );
+  }
+
+  const effectiveConfig = {
+    ...config,
+    cookieSecure: config?.cookieSecure ?? false,
+    captchaSecret: config?.captchaSecret || crypto.randomBytes(32).toString('base64url'),
+    captchaDifficulty: config?.captchaDifficulty ?? 18,
+    publicOrigin: config?.publicOrigin ?? 'http://localhost:5173',
+  };
 
   app.disable('x-powered-by');
-  app.set('trust proxy', config.trustProxy);
+  app.set('trust proxy', effectiveConfig.trustProxy);
+  app.use('/api', ...createApiHeaders(effectiveConfig));
+  app.use('/api/csp-report', createCspReportRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use(
+    '/api',
+    createRateLimiter('general', { db, overrides: rateLimits, mode: effectiveConfig.mode ?? 'IDS' }),
+  );
+  // Chặn CSRF trước khi đọc body JSON để request giả mạo không tiêu tốn bộ nhớ parse.
+  app.use('/api', createOriginCheck(effectiveConfig));
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', async (req, res) => {
@@ -35,9 +84,9 @@ function createApp({ db, config, getIndexerStatus = null }) {
 
     res.json({
       status: 'ok',
-      chainId: config.chainId,
+      chainId: effectiveConfig.chainId,
       lastSyncedBlock: syncDoc?.lastBlock ?? null,
-      mode: modeDoc?.value ?? config.mode ?? null,
+      mode: modeDoc?.value ?? effectiveConfig.mode ?? null,
       // Trạng thái vòng đồng bộ (null khi app chạy không kèm indexer, ví dụ trong kiểm thử)
       indexer: ix && {
         running: ix.running,
@@ -50,11 +99,26 @@ function createApp({ db, config, getIndexerStatus = null }) {
     });
   });
 
-  app.use('/api/nfts', createNftsRouter({ db, config }));
-  app.use('/api/owners', createOwnersRouter({ db, config }));
-  app.use('/api/activity', createActivityRouter({ db, config }));
-  app.use('/api/stats', createStatsRouter({ db, config }));
-  app.use('/api/market-events', createMarketEventsRouter({ db, config }));
+  app.use('/api/config', createConfigRouter({ db, config: effectiveConfig }));
+  app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/me', createMeRouter({ db, config: effectiveConfig }));
+  app.use('/api/support', createSupportRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/reports', createReportsRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/admin', createAdminRouter({ db, config: effectiveConfig }));
+  app.use('/api/nfts', createNftsRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/owners', createOwnersRouter({ db, config: effectiveConfig }));
+  app.use('/api/activity', createActivityRouter({ db, config: effectiveConfig }));
+  app.use('/api/stats', createStatsRouter({ db, config: effectiveConfig }));
+  app.use('/api/market-events', createMarketEventsRouter({ db, config: effectiveConfig }));
+  if (liveHub) {
+    app.use(
+      '/api/stream',
+      createRateLimiter('stream', { db, overrides: rateLimits, mode: effectiveConfig.mode ?? 'IDS' }),
+      liveHub.router,
+    );
+  }
+
+  app.use(createPublicRouter({ db, config: effectiveConfig, rateLimits, getOgRenderer }));
 
   // Bắt mọi đường dẫn /api/... chưa được định nghĩa
   app.use('/api', (req, res) => {

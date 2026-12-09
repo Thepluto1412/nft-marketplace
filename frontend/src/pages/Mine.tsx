@@ -17,7 +17,7 @@ import {
 import { useWallet } from '../context/WalletContext'
 import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
-import { dataSource, type NftItem } from '../data'
+import { DATA_SOURCE_MODE, dataSource, type NftItem } from '../data'
 import {
   getMyNftAddress,
   getWriteMarketContract,
@@ -27,7 +27,8 @@ import {
 import { decodeErrorText } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
-import { formatEth, formatEthExact, formatLot, ipfsUrl, shortAddr } from '../lib/format'
+import { embeddedImageSrc, formatEth, formatEthExact, formatLot, shortAddr } from '../lib/format'
+import { copyText } from '../lib/clipboard'
 import GenerativeArt, {
   PATTERNS,
   type ArtPattern,
@@ -36,6 +37,7 @@ import GenerativeArt, {
   getByteSize,
 } from '../components/GenerativeArt'
 import TxStatusBanner from '../components/TxStatusBanner'
+import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ModalDialog from '../components/ModalDialog'
 import ListingModal from '../components/ListingModal'
 
@@ -64,7 +66,8 @@ function validateExternalTokenUri(raw: string): string | null {
 
 function TokenThumb({ token }: { token: NftItem }) {
   const [imgErr, setImgErr] = useState(false)
-  const rawImg = token.meta?.image ? ipfsUrl(token.meta.image) : null
+  if (token.hidden) return <HiddenArtPlaceholder compact />
+  const rawImg = embeddedImageSrc(token.meta?.image)
 
   if (!rawImg || imgErr) {
     return <GenerativeArt tokenId={token.tokenId} />
@@ -125,22 +128,37 @@ export default function Mine() {
   const [customUriError, setCustomUriError] = useState<string | null>(null)
 
   const hasInjected = Boolean(getInjectedEthereum())
+  const loadInFlightRef = useRef(false)
+  const addressRef = useRef(address)
+  addressRef.current = address
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!address) return
-    setLoading(true)
-    setLoadError(null)
+    if (silent && loadInFlightRef.current) return
+
+    loadInFlightRef.current = true
+    if (!silent) {
+      setLoading(true)
+      setLoadError(null)
+    }
     try {
       const [mine, p] = await Promise.all([
         dataSource.getNftsByOwner(address),
         dataSource.getProceeds(address),
       ])
+      if (addressRef.current !== address) return
       setMyTokens(mine)
       setProceeds(p)
+      setLoadError(null)
     } catch (err) {
-      setLoadError(decodeErrorText(err))
+      if (!silent && addressRef.current === address) {
+        setLoadError(decodeErrorText(err))
+      }
     } finally {
-      setLoading(false)
+      loadInFlightRef.current = false
+      if (!silent && addressRef.current === address) {
+        setLoading(false)
+      }
     }
   }, [address])
 
@@ -151,11 +169,20 @@ export default function Mine() {
     }
   }, [address, load])
 
+  useEffect(() => {
+    if (DATA_SOURCE_MODE !== 'api' || !address) return
+    return dataSource.subscribe(() => {
+      void load(true)
+    })
+  }, [address, load])
+
   const copyWalletAddress = () => {
     if (!address) return
-    void navigator.clipboard.writeText(address)
-    setCopiedAddress(true)
-    setTimeout(() => setCopiedAddress(false), 1800)
+    void copyText(address).then((ok) => {
+      if (!ok) return
+      setCopiedAddress(true)
+      setTimeout(() => setCopiedAddress(false), 1800)
+    })
   }
 
   const ownedTokens = useMemo(() => {

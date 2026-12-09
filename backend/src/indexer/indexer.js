@@ -37,11 +37,19 @@ function createIndexer({
   chunkSize = 9000,
   confirmations = 2,
   readChainState = readMarketState,
+  onCommit = null,
 }) {
   const applier = createApplier(db);
   const scope = `${config.chainId}:${config.myNftAddress}:${config.marketAddress}:${config.startBlock}`;
   const syncState = db.collection(COLLECTIONS.syncState);
   const chainState = db.collection(COLLECTIONS.chainState);
+
+  function signalCommit() {
+    if (!onCommit) return;
+    Promise.resolve()
+      .then(onCommit)
+      .catch((err) => logger.error('[indexer] onCommit lỗi: ' + err.message));
+  }
 
   const status = {
     running: false,
@@ -157,6 +165,7 @@ function createIndexer({
           { _id: 'main' },
           { $set: { lastBlock: end, lastBlockHash: String(endBlock.hash).toLowerCase(), updatedAt: new Date() } },
         );
+        signalCommit();
 
         status.lastSyncedBlock = end;
         from = end + 1;
@@ -166,6 +175,7 @@ function createIndexer({
       if (newEvents > 0 || (await chainState.countDocuments({ _id: 'market' })) === 0) {
         const values = await readChainState(provider, config.marketAddress);
         await chainState.replaceOne({ _id: 'market' }, { ...values, updatedAt: new Date() }, { upsert: true });
+        signalCommit();
       }
 
       status.lastError = null;

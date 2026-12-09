@@ -10,8 +10,9 @@ import {
 import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getReadProvider } from '../chain/provider'
-import { formatLot, ipfsUrl } from '../lib/format'
+import { formatLot } from '../lib/format'
 import { dedupeSaleTransfers } from '../lib/activity'
+import { decodeOnChainMetadata, type MetadataResult } from './metadata'
 import type { DataSource } from './DataSource'
 import type {
   ActivityEvent,
@@ -23,7 +24,6 @@ import type {
   ListingStatus,
   MarketStats,
   NftItem,
-  NftMetadata,
   SyncProgress,
 } from './types'
 
@@ -32,7 +32,6 @@ const MIN_CHUNK_SIZE = 500
 const VERIFY_CONCURRENCY = 6
 /** Nhịp thăm dò khối mới (ms). Chỉ làm mới khi số khối thay đổi. */
 const BLOCK_POLL_MS = 4000
-const METADATA_TIMEOUT_MS = 6000
 const SNAPSHOT_VERSION = 1
 
 interface StoredToken {
@@ -85,11 +84,6 @@ interface ChainSnapshot {
   salesCount: number
 }
 
-interface MetadataResult {
-  meta: NftMetadata | null
-  metaError?: string
-}
-
 async function mapWithConcurrency<T, R>(
   items: T[],
   limit: number,
@@ -111,34 +105,9 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
-function decodeBase64Utf8(b64: string): string {
-  const binary = atob(b64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return new TextDecoder('utf-8').decode(bytes)
-}
-
-function normalizeMetadata(raw: unknown): NftMetadata {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('Metadata JSON không hợp lệ.')
-  }
-  const obj = raw as Record<string, unknown>
-  return {
-    name: typeof obj.name === 'string' && obj.name.trim() ? obj.name : 'Không tên',
-    description: typeof obj.description === 'string' ? obj.description : undefined,
-    image: typeof obj.image === 'string' ? obj.image : undefined,
-    attributes: Array.isArray(obj.attributes)
-      ? (obj.attributes as { trait_type: string; value: string | number }[])
-      : undefined,
-  }
-}
-
 export class ChainDataSource implements DataSource {
   private snapshot: ChainSnapshot | null = null
   private verifiedListings = new Map<number, Listing>()
-  private metadataCache = new Map<string, MetadataResult>()
   private blockTimestampCache = new Map<number, number>()
   private cachedConfig: {
     feeBps: number
@@ -254,67 +223,7 @@ export class ChainDataSource implements DataSource {
 
 
   private async fetchMetadata(uri: string): Promise<MetadataResult> {
-    if (!uri) {
-      return { meta: null, metaError: 'Thiếu tokenURI.' }
-    }
-    if (uri === 'ipfs://REPLACE_WITH_YOUR_CID') {
-      return { meta: null, metaError: 'URI IPFS placeholder chưa hợp lệ.' }
-    }
-    if (this.metadataCache.has(uri)) {
-      return this.metadataCache.get(uri)!
-    }
-
-    try {
-      const cached = sessionStorage.getItem(`meta_v1_${uri}`)
-      if (cached) {
-        const parsed = normalizeMetadata(JSON.parse(cached))
-        const ok: MetadataResult = { meta: parsed }
-        this.metadataCache.set(uri, ok)
-        return ok
-      }
-    } catch {
-      // Bỏ qua lỗi sessionStorage
-    }
-
-    let result: MetadataResult
-    try {
-      if (uri.startsWith('data:application/json;base64,')) {
-        const b64 = uri.slice('data:application/json;base64,'.length)
-        const jsonStr = decodeBase64Utf8(b64)
-        const parsed = normalizeMetadata(JSON.parse(jsonStr))
-        result = { meta: parsed }
-      } else if (uri.startsWith('data:application/json')) {
-        const commaIdx = uri.indexOf(',')
-        if (commaIdx < 0) throw new Error('Data URI metadata không hợp lệ.')
-        const rawPayload = uri.slice(commaIdx + 1)
-        const jsonStr = rawPayload.startsWith('{') ? rawPayload : decodeURIComponent(rawPayload)
-        const parsed = normalizeMetadata(JSON.parse(jsonStr))
-        result = { meta: parsed }
-      } else {
-        const url = ipfsUrl(uri)
-        const res = await fetch(url, { signal: AbortSignal.timeout(METADATA_TIMEOUT_MS) })
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`)
-        }
-        const parsed = normalizeMetadata(await res.json())
-        result = { meta: parsed }
-      }
-
-      this.metadataCache.set(uri, result)
-      try {
-        sessionStorage.setItem(`meta_v1_${uri}`, JSON.stringify(result.meta))
-      } catch {
-        // Bỏ qua nếu vượt quota sessionStorage
-      }
-      return result
-    } catch (e) {
-      result = {
-        meta: null,
-        metaError: e instanceof Error ? e.message : 'Không tải được metadata.',
-      }
-      this.metadataCache.set(uri, result)
-      return result
-    }
+    return decodeOnChainMetadata(uri)
   }
 
   private async verifyListingOnChain(
@@ -657,7 +566,6 @@ export class ChainDataSource implements DataSource {
         if (chainChanged) {
           snap = this.emptySnapshot()
           this.verifiedListings.clear()
-          this.metadataCache.clear()
         }
       }
 
@@ -1065,7 +973,6 @@ export class ChainDataSource implements DataSource {
     if (options.resetCache) {
       this.snapshot = this.emptySnapshot()
       this.verifiedListings.clear()
-      this.metadataCache.clear()
       try {
         localStorage.removeItem(this.storageKey)
       } catch {

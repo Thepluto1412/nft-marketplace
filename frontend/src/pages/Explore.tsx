@@ -28,11 +28,12 @@ import {
 import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { splitFee } from '../lib/fee'
-import { formatEth, formatEthExact, formatLot, getAttr, ipfsUrl, shortAddr, timeAgo } from '../lib/format'
+import { embeddedImageSrc, formatEth, formatEthExact, formatLot, getAttr, shortAddr, timeAgo } from '../lib/format'
 import { dedupeSaleTransfers } from '../lib/activity'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
 import GenerativeArt from '../components/GenerativeArt'
+import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ActionPanel from '../components/ActionPanel'
 import ModalDialog from '../components/ModalDialog'
 
@@ -82,7 +83,8 @@ function formatShortEventLabel(evt: ActivityEvent): string {
 
 function ArtworkThumb({ token }: { token: NftItem }) {
   const [imgErr, setImgErr] = useState(false)
-  const rawImage = token.meta?.image ? ipfsUrl(token.meta.image) : null
+  if (token.hidden) return <HiddenArtPlaceholder compact />
+  const rawImage = embeddedImageSrc(token.meta?.image)
 
   if (!rawImage || imgErr) {
     return <GenerativeArt tokenId={token.tokenId} />
@@ -134,7 +136,7 @@ export default function Explore() {
     visible: false,
   })
 
-  // Đọc bộ lọc & sắp xếp từ query string của hash (#/?sort=price_asc&min=0.001...)
+  // Đọc bộ lọc & sắp xếp từ query string (/?sort=price_asc&min=0.001...)
   const rawStatus = searchParams.get('status')
   const statusFilter: StatusFilter =
     rawStatus === 'all' || rawStatus === 'invalid' ? rawStatus : 'active'

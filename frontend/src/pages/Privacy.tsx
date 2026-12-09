@@ -1,0 +1,131 @@
+import { useEffect } from 'react'
+import { ACTIVE_NETWORK } from '../chain/networks'
+import { DATA_SOURCE_MODE } from '../data'
+
+function getRpcHost(): string {
+  try {
+    return new URL(ACTIVE_NETWORK.rpcUrl).host
+  } catch {
+    return ACTIVE_NETWORK.rpcUrl
+  }
+}
+
+export default function Privacy() {
+  useEffect(() => {
+    document.title = 'Chính sách dữ liệu — Atelier'
+  }, [])
+
+  const rpcHost = getRpcHost()
+
+  return (
+    <div className="max-w-3xl mx-auto w-full px-3 sm:px-5 py-8 space-y-6 text-left">
+      <header className="border-b border-[var(--line)] pb-4 space-y-1.5">
+        <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
+          Chính sách dữ liệu
+        </h1>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          Phiên bản 1, hiệu lực từ 09/12/2026. Áp dụng Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
+        </p>
+      </header>
+
+      <div className="panel-surface p-5 space-y-5">
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            1. Ai xử lý dữ liệu
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Nhóm sinh viên thực hiện đồ án Atelier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            2. Dữ liệu chúng tôi lưu
+          </h2>
+          <ul className="space-y-1.5 text-xs text-[var(--muted)] leading-relaxed list-disc pl-5">
+            <li>
+              Tài khoản mật khẩu: tên đăng nhập, mã băm mật khẩu (thuật toán scrypt; máy chủ không lưu mật khẩu gốc), thời điểm tạo, lần đăng nhập gần nhất, thời điểm bạn đồng ý điều khoản.
+            </li>
+            <li>
+              Tài khoản ví: địa chỉ ví công khai, thời điểm tạo, lần đăng nhập gần nhất, thời điểm bạn đồng ý điều khoản.
+            </li>
+            <li>
+              Phiên đăng nhập: cookie atelier_sid chỉ dùng để giữ đăng nhập. Máy chủ lưu mã băm của cookie, không lưu IP hay trình duyệt của phiên. Phiên hết hạn sau 7 ngày hoặc khi bạn đăng xuất.
+            </li>
+            <li>
+              Yêu cầu hỗ trợ: chủ đề, tiêu đề, nội dung các tin nhắn và thời điểm gửi, gắn với tài khoản của bạn. Giữ tới khi bạn xóa tài khoản.
+            </li>
+            <li>
+              Báo cáo NFT vi phạm: NFT bị báo cáo, lý do, mô tả bạn viết và kết quả xử lý. Chỉ quản trị viên xem được. Giữ tới khi bạn xóa tài khoản.
+            </li>
+            <li>
+              Chống dò mật khẩu: tên đăng nhập và địa chỉ IP của các lần đăng nhập sai, tự xóa 15 phút sau lần sai gần nhất.
+            </li>
+            <li>
+              Cảnh báo bảo mật: địa chỉ IP, loại sự kiện, đường dẫn bị gọi, tên đăng nhập bị thử (nếu có) và báo cáo vi phạm CSP do trình duyệt tự gửi (chỉ thị bị vi phạm, nguồn bị chặn, đường dẫn trang), giữ 90 ngày.
+            </li>
+            <li>
+              Giới hạn tốc độ: số yêu cầu theo IP, chỉ giữ trong bộ nhớ máy chủ và mất khi khởi động lại.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            3. Chúng tôi không thu thập
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Email, số điện thoại, họ tên hay giấy tờ tùy thân. Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            4. Dữ liệu trên blockchain
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Giao dịch trên Sepolia và địa chỉ ví thực hiện chúng là công khai và vĩnh viễn. Atelier không kiểm soát và không xóa được dữ liệu này.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            5. Bên thứ ba trình duyệt của bạn kết nối
+          </h2>
+          <ul className="space-y-1.5 text-xs text-[var(--muted)] leading-relaxed list-disc pl-5">
+            <li>
+              Nút RPC {rpcHost}: trình duyệt gọi trực tiếp để đọc dữ liệu Sepolia, nên bên vận hành nút này thấy địa chỉ IP của bạn.
+            </li>
+            <li>
+              Atelier tự phục vụ phông chữ và không tải ảnh hay metadata NFT từ máy chủ ngoài (IPFS hay website khác). Chính sách bảo mật nội dung (CSP) của trang chặn mọi kết nối khác, trừ nút RPC ở trên.
+            </li>
+            <li>
+              MetaMask và các trang Etherscan, faucet chỉ khi bạn chủ động dùng; các bên này có chính sách riêng.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            6. Lưu trên thiết bị của bạn
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            {DATA_SOURCE_MODE === 'chain'
+              ? 'Trình duyệt lưu bản sao dữ liệu chuỗi để tải nhanh hơn (localStorage, sessionStorage) và việc bạn đã đọc thông báo dự án.'
+              : 'Trình duyệt chỉ lưu việc bạn đã đọc thông báo dự án (localStorage, sessionStorage).'}
+            {' '}Bạn xóa được bằng cách xóa dữ liệu trang trong trình duyệt.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            7. Quyền của bạn
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Xem dữ liệu tài khoản ở trang Tài khoản. Rút lại sự đồng ý và yêu cầu xóa dữ liệu bằng nút Xóa tài khoản: máy chủ xóa ngay tài khoản, phiên, bộ đếm đăng nhập sai, yêu cầu hỗ trợ và báo cáo của bạn. Cảnh báo bảo mật được giữ tới hết 90 ngày vì mục đích bảo vệ hệ thống.
+          </p>
+        </section>
+      </div>
+    </div>
+  )
+}

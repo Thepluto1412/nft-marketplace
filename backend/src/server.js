@@ -12,6 +12,8 @@ const { connectDb } = require('./db');
 const { createApp } = require('./app');
 const { createProvider } = require('./chain/provider');
 const { createIndexer } = require('./indexer/indexer');
+const { createLiveHub } = require('./live/hub');
+const { createOgRenderer } = require('./og/renderer');
 
 async function main() {
   let client;
@@ -26,8 +28,16 @@ async function main() {
 
   // Indexer chạy nền trong cùng tiến trình: API đọc từ CSDL, indexer ghi vào CSDL.
   const provider = createProvider(config);
-  const indexer = createIndexer({ db, provider, config, confirmations: config.confirmations });
-  const app = createApp({ db, config, getIndexerStatus: indexer.getStatus });
+  const liveHub = createLiveHub({ db, config });
+  const ogRenderer = createOgRenderer();
+  const indexer = createIndexer({
+    db,
+    provider,
+    config,
+    confirmations: config.confirmations,
+    onCommit: liveHub.notify,
+  });
+  const app = createApp({ db, config, getIndexerStatus: indexer.getStatus, liveHub, ogRenderer });
 
   const server = app.listen(config.port, () => {
     console.log(`Backend chạy tại http://localhost:${config.port} (MongoDB: ${config.mongoDb})`);
@@ -46,6 +56,8 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     await indexer.stop();
+    liveHub.closeAll();
+    await ogRenderer.close();
     provider.destroy();
     server.close(async (err) => {
       if (err) console.error('Lỗi khi đóng server:', err.message);

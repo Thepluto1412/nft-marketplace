@@ -14,9 +14,12 @@
     "verify": "node src/indexer/verify.js"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "dotenv": "^16.4.5",
     "ethers": "^6.13.0",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.1",
     "mongodb": "^7.9.1"
   }
 }

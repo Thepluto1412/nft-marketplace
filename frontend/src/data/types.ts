@@ -24,6 +24,7 @@ export interface NftItem {
   metaError?: string
   listing: Listing | null
   lastSale?: { priceWei: bigint; block: number }
+  hidden?: { reason: string; hiddenAt: string }
 }
 
 export type ActivityType = 'mint' | 'list' | 'cancel' | 'sale' | 'transfer'
