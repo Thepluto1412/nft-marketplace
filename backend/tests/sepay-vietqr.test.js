@@ -44,6 +44,9 @@ describe('VietQR EMVCo & SePay Webhook (/api/payments/sepay/webhook)', () => {
   it('1. CRC-16/CCITT-FALSE, tra cứu ngân hàng và sinh chuỗi + ảnh QR SVG hợp lệ', () => {
     assert.equal(crc16Ccitt('123456789'), '29B1');
     assert.deepEqual(resolveBank('MBBank'), { bin: '970422', name: 'MBBank' });
+    assert.deepEqual(resolveBank('Agribank'), { bin: '970405', name: 'Agribank' });
+    assert.deepEqual(resolveBank('LPBank'), { bin: '970449', name: 'LPBank' });
+    assert.deepEqual(resolveBank('Timo'), { bin: '963388', name: 'Timo' });
     assert.deepEqual(resolveBank('970436'), { bin: '970436', name: 'Vietcombank' });
 
     const payload = buildVietQrPayload({
