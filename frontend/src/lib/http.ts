@@ -1,3 +1,16 @@
+export const SECURITY_BLOCK_EVENT = 'atelier:security-block'
+
+export interface SecurityBlockDetail {
+  code: 'IP_BLOCKED' | 'WAF_BLOCKED'
+  message: string
+  retryAfterSec?: number
+}
+
+export function emitSecurityBlock(detail: SecurityBlockDetail): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent<SecurityBlockDetail>(SECURITY_BLOCK_EVENT, { detail }))
+}
+
 export interface ApiErrorDetail {
   field: string
   message: string
@@ -54,6 +67,10 @@ async function parseErrorAndThrow(res: Response): Promise<never> {
     // Giữ thông báo mặc định nếu phản hồi không phải JSON
   }
 
+  if (code === 'IP_BLOCKED' || code === 'WAF_BLOCKED') {
+    emitSecurityBlock({ code, message, retryAfterSec })
+  }
+
   throw new ApiRequestError(res.status, message, code, details, retryAfterSec)
 }
 
@@ -89,6 +106,29 @@ export async function apiSend<T>(
   }
 
   const res = await fetch(apiUrl(path), init)
+  if (res.status === 204) {
+    return undefined as T
+  }
+  if (!res.ok) {
+    return parseErrorAndThrow(res)
+  }
+  return (await res.json()) as T
+}
+
+export async function apiPutBlob<T>(
+  path: string,
+  blob: Blob,
+  contentType: string,
+): Promise<T> {
+  const res = await fetch(apiUrl(path), {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': contentType,
+    },
+    body: blob,
+  })
   if (res.status === 204) {
     return undefined as T
   }

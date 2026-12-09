@@ -76,7 +76,14 @@ function createApplier(db) {
         const meta = parseMetadata(ev.tokenUri);
         await nfts.updateOne(
           token,
-          { $set: { tokenUri: ev.tokenUri, name: meta.name, description: meta.description } },
+          {
+            $set: {
+              tokenUri: ev.tokenUri,
+              name: meta.name,
+              description: meta.description,
+              category: meta.category,
+            },
+          },
           { upsert: true },
         );
         break;

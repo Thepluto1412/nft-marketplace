@@ -31,7 +31,7 @@ const BASE_FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'Tiền bán NFT của tôi nằm ở đâu?',
-    a: 'Khi NFT của bạn được bán, hợp đồng giữ khoản bạn nhận (giá bán trừ phí sàn) cho tới khi bạn rút. Vào trang Danh mục và bấm "Rút về ví". Chủ sàn chỉ rút được phần phí sàn, không rút được tiền của người bán.',
+    a: 'Khi NFT của bạn được bán, hợp đồng giữ khoản bạn nhận (giá bán trừ phí sàn) cho tới khi bạn rút. Vào trang NFT của tôi và bấm "Rút về ví". Chủ sàn chỉ rút được phần phí sàn, không rút được tiền của người bán.',
   },
   {
     q: 'Sàn thu phí thế nào?',

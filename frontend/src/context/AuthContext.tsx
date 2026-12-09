@@ -21,12 +21,21 @@ export interface AuthUser {
   address: string | null
   createdAt: string
   isAdmin: boolean
+  twoFactorEnabled: boolean
   consent: {
     terms: number
     privacy: number
     at: string
   }
 }
+
+export type LoginResult =
+  | { status: 'signedIn'; user: AuthUser }
+  | { status: 'twoFactor'; ticket: string; expiresInSec: number }
+
+type LoginApiResponse =
+  | { user: AuthUser }
+  | { twoFactorRequired: true; ticket: string; expiresInSec: number }
 
 export interface AuthMethods {
   wallet: boolean
@@ -54,7 +63,9 @@ interface AuthContextValue {
     username: string,
     password: string,
     onStage?: (stage: 'captcha') => void,
-  ) => Promise<AuthUser>
+  ) => Promise<LoginResult>
+  completeTwoFactorLogin: (ticket: string, code: string) => Promise<AuthUser>
+  setAuthUser: (user: AuthUser) => void
   register: (
     input: RegisterInput,
     onStage?: (stage: 'captcha') => void,
@@ -62,7 +73,7 @@ interface AuthContextValue {
   loginWithWallet: (
     input: WalletLoginInput,
     onStage?: (stage: 'signing') => void,
-  ) => Promise<AuthUser>
+  ) => Promise<LoginResult>
   logout: () => Promise<void>
   deleteAccount: (confirm: string) => Promise<void>
 }
@@ -115,38 +126,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
+  const applyLoginResponse = useCallback((res: LoginApiResponse): LoginResult => {
+    if ('twoFactorRequired' in res) {
+      return {
+        status: 'twoFactor',
+        ticket: res.ticket,
+        expiresInSec: res.expiresInSec,
+      }
+    }
+    setUser(res.user)
+    setStatus('authenticated')
+    return { status: 'signedIn', user: res.user }
+  }, [])
+
   const loginWithPassword = useCallback(
     async (
       username: string,
       password: string,
       onStage?: (stage: 'captcha') => void,
-    ): Promise<AuthUser> => {
+    ): Promise<LoginResult> => {
       try {
-        const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/login', {
+        const res = await apiSend<LoginApiResponse>('POST', '/api/auth/login', {
           username,
           password,
         })
-        setUser(res.user)
-        setStatus('authenticated')
-        return res.user
+        return applyLoginResponse(res)
       } catch (err) {
         if (err instanceof ApiRequestError && err.code === 'CAPTCHA_REQUIRED') {
           onStage?.('captcha')
           const captcha = await getCaptcha('login')
-          const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/login', {
+          const res = await apiSend<LoginApiResponse>('POST', '/api/auth/login', {
             username,
             password,
             captcha,
           })
-          setUser(res.user)
-          setStatus('authenticated')
-          return res.user
+          return applyLoginResponse(res)
         }
         throw err
       }
     },
+    [applyLoginResponse],
+  )
+
+  const completeTwoFactorLogin = useCallback(
+    async (ticket: string, code: string): Promise<AuthUser> => {
+      const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/login/2fa', {
+        ticket,
+        code,
+      })
+      setUser(res.user)
+      setStatus('authenticated')
+      return res.user
+    },
     [],
   )
+
+  const setAuthUser = useCallback((nextUser: AuthUser) => {
+    setUser(nextUser)
+    setStatus('authenticated')
+  }, [])
 
   const register = useCallback(
     async (
@@ -173,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       input: WalletLoginInput,
       onStage?: (stage: 'signing') => void,
-    ): Promise<AuthUser> => {
+    ): Promise<LoginResult> => {
       const provider = getBrowserProvider()
       const signer = await provider.getSigner()
       const address = await signer.getAddress()
@@ -199,12 +237,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (input.consentTerms !== undefined) body.consentTerms = input.consentTerms
       if (input.consentPrivacy !== undefined) body.consentPrivacy = input.consentPrivacy
 
-      const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/siwe/verify', body)
-      setUser(res.user)
-      setStatus('authenticated')
-      return res.user
+      const res = await apiSend<LoginApiResponse>('POST', '/api/auth/siwe/verify', body)
+      return applyLoginResponse(res)
     },
-    [],
+    [applyLoginResponse],
   )
 
   const logout = useCallback(async () => {
@@ -227,6 +263,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         methods,
         refresh,
         loginWithPassword,
+        completeTwoFactorLogin,
+        setAuthUser,
         register,
         loginWithWallet,
         logout,

@@ -50,6 +50,9 @@ export default function Privacy() {
               Tài khoản ví: địa chỉ ví công khai, thời điểm tạo, lần đăng nhập gần nhất, thời điểm bạn đồng ý điều khoản.
             </li>
             <li>
+              Xác minh KYC (chỉ tài khoản ví, bản mô phỏng của đồ án): họ tên, ngày sinh và một ảnh giấy tờ giả bạn tự tải lên, chỉ để xác minh bạn đủ 18 tuổi. Nếu ngày sinh cho thấy bạn chưa đủ 18 tuổi, máy chủ từ chối và xóa ngay ảnh vừa tải. Chỉ quản trị viên xem được ảnh, và mỗi lần xem đều được ghi nhật ký. Ảnh, họ tên và ngày sinh bị xóa ngay khi quản trị viên duyệt hoặc từ chối, khi bạn rút hồ sơ hoặc xóa tài khoản; ảnh đã tải mà chưa gửi hồ sơ tự xóa sau 30 phút. Sau đó chỉ còn trạng thái xác minh, thời điểm duyệt, ví quản trị viên đã duyệt và lý do từ chối (nếu có). Ai cũng xem được một ví đã được xác minh hay chưa, nhưng không xem được nội dung hồ sơ.
+            </li>
+            <li>
               Phiên đăng nhập: cookie atelier_sid chỉ dùng để giữ đăng nhập. Máy chủ lưu mã băm của cookie, không lưu IP hay trình duyệt của phiên. Phiên hết hạn sau 7 ngày hoặc khi bạn đăng xuất.
             </li>
             <li>
@@ -67,6 +70,9 @@ export default function Privacy() {
             <li>
               Giới hạn tốc độ: số yêu cầu theo IP, chỉ giữ trong bộ nhớ máy chủ và mất khi khởi động lại.
             </li>
+            <li>
+              Bản sao lưu: máy chủ tự sao lưu cơ sở dữ liệu mỗi ngày và chỉ giữ 7 bản mới nhất. Nhóm có thể chép các bản này về máy tính của nhóm và giữ ở đó tối đa 14 bản. Dữ liệu đã xóa, kể cả ảnh giấy tờ KYC của hồ sơ từng chờ duyệt, vẫn có thể còn trong các bản sao lưu cũ cho tới khi chúng bị thay bằng bản mới hơn.
+            </li>
           </ul>
         </section>
 
@@ -75,7 +81,7 @@ export default function Privacy() {
             3. Chúng tôi không thu thập
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Email, số điện thoại, họ tên hay giấy tờ tùy thân. Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
+            Email hay số điện thoại. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC (mục 2). Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
           </p>
         </section>
 

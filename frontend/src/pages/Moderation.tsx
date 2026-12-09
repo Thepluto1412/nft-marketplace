@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
 import { dataSource } from '../data'
+import { shortAddr } from '../lib/format'
 import {
   REPORT_REASON_LABELS,
   REPORT_STATUS_LABELS,
@@ -19,6 +21,7 @@ import {
   adminResolveReport,
   adminUnhideNft,
   formatDateTime,
+  userRefKindLabel,
   userRefLabel,
   type AdminReport,
   type AdminTicket,
@@ -36,9 +39,12 @@ type ModerationTab = 'reports' | 'tickets' | 'hidden'
 const PAGE_LIMIT = 20
 
 export default function Moderation() {
-  const { status: authStatus, user } = useAuth()
+  const { status: authStatus, user, logout } = useAuth()
   const { config: runtimeConfig, status: configStatus } = useRuntimeConfig()
   const { showToast } = useToast()
+
+  const [logoutBusy, setLogoutBusy] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const reportsEnabled = Boolean(runtimeConfig?.features.reports)
   const supportEnabled = Boolean(runtimeConfig?.features.support)
@@ -246,6 +252,18 @@ export default function Moderation() {
     }
   }
 
+  const handleLogout = async () => {
+    setLogoutError(null)
+    setLogoutBusy(true)
+    try {
+      await logout()
+    } catch (err) {
+      setLogoutError(err instanceof Error ? err.message : 'Không thể đăng xuất.')
+    } finally {
+      setLogoutBusy(false)
+    }
+  }
+
   if (authStatus === 'anonymous') {
     return <Navigate to="/login?next=/admin/moderation" replace />
   }
@@ -275,13 +293,53 @@ export default function Moderation() {
           <p className="text-sm text-[var(--muted)]">Máy chủ chưa bật tính năng đăng nhập.</p>
         </section>
       ) : !user?.isAdmin ? (
-        <section className="panel-surface p-5">
-          <p className="text-sm text-[var(--muted)]">
-            Trang này chỉ dành cho quản trị viên: tài khoản đăng nhập bằng ví đang sở hữu hợp đồng Marketplace.
-          </p>
+        <section className="panel-surface p-5 space-y-3">
+          {user?.kind === 'password' ? (
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Bạn đang đăng nhập bằng tài khoản mật khẩu{' '}
+              <span className="font-medium text-[var(--text)]">{user.username ?? ''}</span>. Trang này chỉ dành cho tài khoản đăng nhập bằng ví chủ sàn, vì quyền kiểm duyệt cần chữ ký của chính ví đó; mật khẩu không chứng minh được bạn giữ ví.
+            </p>
+          ) : user?.kind === 'wallet' ? (
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Bạn đang đăng nhập bằng ví{' '}
+              <span className="tabular font-mono text-[var(--text)]">
+                {shortAddr(user.address ?? '')}
+              </span>
+              , không phải ví đang sở hữu hợp đồng Marketplace. Trang này chỉ dành cho tài khoản đăng nhập bằng ví chủ sàn.
+            </p>
+          ) : (
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Trang này chỉ dành cho quản trị viên: tài khoản đăng nhập bằng ví đang sở hữu hợp đồng Marketplace.
+            </p>
+          )}
+          {user && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={logoutBusy}
+              onClick={() => void handleLogout()}
+            >
+              {logoutBusy ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <span>Đang đăng xuất…</span>
+                </>
+              ) : (
+                <span>Đăng xuất để đăng nhập bằng ví chủ sàn</span>
+              )}
+            </button>
+          )}
+          {logoutError && (
+            <p role="alert" className="text-xs text-[var(--down)]">
+              {logoutError}
+            </p>
+          )}
         </section>
       ) : (
         <div className="space-y-5">
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Người gửi đăng nhập bằng mật khẩu không chứng minh được mình sở hữu ví nào. Địa chỉ ví họ tự ghi trong báo cáo hay yêu cầu hỗ trợ chỉ là lời khai: đối chiếu trên Etherscan trước khi xử lý.
+          </p>
           <div
             role="tablist"
             aria-label="Khu vực kiểm duyệt"
@@ -406,7 +464,10 @@ export default function Moderation() {
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--muted)]">
-                        <span>Người báo cáo: {userRefLabel(r.reporter)}</span>
+                        <span>
+                          Người báo cáo: {userRefLabel(r.reporter)}
+                          {r.reporter ? ` (${userRefKindLabel(r.reporter)})` : ''}
+                        </span>
                         <span>Gửi lúc {formatDateTime(r.createdAt)}</span>
                       </div>
 
@@ -536,7 +597,10 @@ export default function Moderation() {
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                          <span>{userRefLabel(t.user)}</span>
+                          <span>
+                            {userRefLabel(t.user)}
+                            {t.user ? ` (${userRefKindLabel(t.user)})` : ''}
+                          </span>
                           <span>{TICKET_CATEGORY_LABELS[t.category]}</span>
                           <span>Cập nhật {formatDateTime(t.updatedAt)}</span>
                           <span>{t.messageCount} tin nhắn</span>
@@ -566,7 +630,10 @@ export default function Moderation() {
                             {selectedTicket.subject}
                           </h2>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-                            <span>{userRefLabel(selectedTicket.user)}</span>
+                            <span>
+                              {userRefLabel(selectedTicket.user)}
+                              {selectedTicket.user ? ` (${userRefKindLabel(selectedTicket.user)})` : ''}
+                            </span>
                             <span className={STATUS_BADGE_CLASS[selectedTicket.status]}>
                               {TICKET_STATUS_LABELS[selectedTicket.status]}
                             </span>

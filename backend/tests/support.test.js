@@ -201,7 +201,7 @@ describe('Trung tâm hỗ trợ, báo cáo NFT vi phạm và kiểm duyệt', ()
     adminCookie = `atelier_sid=${sAdmin}`;
     otherWalletCookie = `atelier_sid=${sOther}`;
 
-    ({ server, baseUrl } = await startTestApp({ db }));
+    ({ server, baseUrl } = await startTestApp({ db, disabledFeatures: ['kyc'] }));
   });
 
   after(async () => {

@@ -49,11 +49,20 @@ export default function Navbar() {
   const isOwner = Boolean(
     address && owner && address.toLowerCase() === owner.toLowerCase(),
   )
+  // "Quản trị" hiện khi ví đang chọn là chủ sàn (thao tác hợp đồng)
+  // hoặc tài khoản đăng nhập là quản trị viên (kiểm duyệt)
+  const showAdminLink = isOwner || Boolean(authUser?.isAdmin)
   const authLabel =
     authUser?.kind === 'password'
       ? (authUser.username ?? '')
       : authUser?.address
       ? shortAddr(authUser.address)
+      : ''
+  const authTitle =
+    authUser?.kind === 'password'
+      ? `Tài khoản Atelier: ${authUser.username ?? ''}. Tài khoản mật khẩu không gắn với ví nào.`
+      : authUser?.kind === 'wallet'
+      ? `Tài khoản Atelier đăng nhập bằng ví ${authUser.address ?? ''}`
       : ''
 
   const isDeskRoute = location.pathname === '/'
@@ -135,10 +144,10 @@ export default function Navbar() {
 
   const navLinks = [
     { to: '/', label: 'Phòng tranh', end: true },
-    { to: '/portfolio', label: 'Danh mục', end: false },
+    { to: '/portfolio', label: 'NFT của tôi', end: false },
     { to: '/activity', label: 'Hoạt động', end: false },
     { to: '/guide', label: 'Hướng dẫn', end: false },
-    ...(isOwner ? [{ to: '/admin', label: 'Quản trị', end: false }] : []),
+    ...(showAdminLink ? [{ to: '/admin', label: 'Quản trị', end: false }] : []),
   ]
 
   return (
@@ -249,6 +258,7 @@ export default function Navbar() {
             <Link
               to="/account"
               aria-label="Tài khoản của bạn"
+              title={authTitle}
               className="hidden sm:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] items-center gap-1.5 transition-colors duration-180 whitespace-nowrap"
             >
               <UserRound size={14} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
@@ -283,6 +293,7 @@ export default function Navbar() {
                 onClick={() => setWalletMenuOpen((o) => !o)}
                 aria-expanded={walletMenuOpen}
                 aria-haspopup="menu"
+                title="Ví đang chọn trong MetaMask. Giao dịch được ký bằng ví này."
                 className="h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] inline-flex items-center gap-2 transition-colors duration-180 cursor-pointer"
               >
                 <span className="tabular font-mono">{shortAddr(address)}</span>
@@ -300,6 +311,28 @@ export default function Navbar() {
                       {balanceEth ?? '—'} ETH
                     </div>
                   </div>
+
+                  {authStatus === 'authenticated' && authUser && (
+                    <div
+                      className={`px-2.5 py-2 border-b border-[var(--hairline)] text-[11px] leading-relaxed ${
+                        authUser.kind === 'wallet' &&
+                        authUser.address?.toLowerCase() !== address.toLowerCase()
+                          ? 'text-[var(--warn)]'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {authUser.kind === 'password' ? (
+                        <>
+                          Ví này dùng để ký giao dịch, không gắn với tài khoản{' '}
+                          <span className="text-[var(--text)]">{authUser.username}</span>.
+                        </>
+                      ) : authUser.address?.toLowerCase() === address.toLowerCase() ? (
+                        'Cũng là ví bạn dùng để đăng nhập.'
+                      ) : (
+                        `Khác ví bạn dùng để đăng nhập (${shortAddr(authUser.address ?? '')}).`
+                      )}
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -323,7 +356,7 @@ export default function Navbar() {
                     onClick={() => setWalletMenuOpen(false)}
                     className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] text-xs text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180"
                   >
-                    <span>Danh mục của tôi</span>
+                    <span>NFT của tôi</span>
                     <Briefcase size={14} className="text-[var(--muted)]" aria-hidden="true" />
                   </Link>
 
@@ -408,6 +441,7 @@ export default function Navbar() {
             <Link
               to="/account"
               aria-label="Tài khoản của bạn"
+              title={authTitle}
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-2 text-sm py-2.5 px-3 rounded-[6px] text-[var(--text)] hover:bg-[var(--raised)] transition-colors"
             >

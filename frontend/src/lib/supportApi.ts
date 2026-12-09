@@ -126,6 +126,12 @@ export function userRefLabel(u: UserRef | null): string {
   return shortAddr(u.address ?? '')
 }
 
+/** Cách người gửi đăng nhập: mật khẩu không chứng minh sở hữu ví nào, còn ví đã ký xác nhận lúc đăng nhập. */
+export function userRefKindLabel(u: UserRef | null): string {
+  if (!u) return ''
+  return u.kind === 'wallet' ? 'ví đã ký xác nhận' : 'tài khoản mật khẩu'
+}
+
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('vi-VN')
 }

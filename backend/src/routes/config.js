@@ -11,6 +11,7 @@ const IMPLEMENTED_FEATURES = Object.freeze({
   passwordLogin: true,
   support: true,
   reports: true,
+  kyc: true,
 });
 
 const DEFAULT_FAUCETS = Object.freeze([

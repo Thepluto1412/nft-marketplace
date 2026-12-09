@@ -15,10 +15,12 @@ const {
 } = require('../api/validate');
 const { toNftItem, toActivityEvent } = require('../api/format');
 const { findNfts, findNft, findHistory, getSyncedToBlock } = require('../api/queries');
+const { CATEGORY_IDS } = require('../indexer/categories');
 
 const NFT_LIST_SPEC = {
   q: text(64),
   status: oneOf(['active', 'invalid', 'all']),
+  category: oneOf(CATEGORY_IDS),
   minWei: uintString(),
   maxWei: uintString(),
   seller: address(),

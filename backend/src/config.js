@@ -33,6 +33,7 @@ const DEFAULTS = {
   COOKIE_SECURE: 'false',
   CAPTCHA_SECRET: '',
   CAPTCHA_DIFFICULTY: '18',
+  TWOFA_ENC_KEY: '',
 };
 
 /**
@@ -181,6 +182,35 @@ function parseCaptchaSecret(raw, errors) {
   return { secret: value, generated: false };
 }
 
+/**
+ * Kiểm tra khóa mã hóa bí mật 2FA (64 ký tự hex); trống thì dẫn xuất từ CAPTCHA_SECRET hoặc sinh ngẫu nhiên.
+ */
+function parseTwoFactorKey(raw, captchaSecretInfo, errors) {
+  const trimmed = String(raw ?? '').trim();
+  if (trimmed !== '') {
+    if (!/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+      // Tuyệt đối không đưa giá trị khóa vào thông báo lỗi
+      errors.push('TWOFA_ENC_KEY phải gồm đúng 64 ký tự hex');
+      return { key: Buffer.alloc(0), source: 'env' };
+    }
+    return { key: Buffer.from(trimmed, 'hex'), source: 'env' };
+  }
+  if (captchaSecretInfo.generated) {
+    return { key: crypto.randomBytes(32), source: 'generated' };
+  }
+  if (!captchaSecretInfo.secret) {
+    return { key: Buffer.alloc(0), source: 'derived' };
+  }
+  const derived = crypto.hkdfSync(
+    'sha256',
+    captchaSecretInfo.secret,
+    'atelier',
+    'twofa-enc-v1',
+    32,
+  );
+  return { key: Buffer.from(derived), source: 'derived' };
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
 
@@ -211,6 +241,11 @@ function loadConfig(env = process.env) {
     errors,
     { min: 10, max: 24 },
   );
+  const twoFactorKeyInfo = parseTwoFactorKey(
+    env.TWOFA_ENC_KEY ?? DEFAULTS.TWOFA_ENC_KEY,
+    captchaSecretInfo,
+    errors,
+  );
 
   if (errors.length > 0) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
@@ -239,6 +274,8 @@ function loadConfig(env = process.env) {
     captchaSecret: captchaSecretInfo.secret,
     captchaSecretGenerated: captchaSecretInfo.generated,
     captchaDifficulty,
+    twoFactorKey: twoFactorKeyInfo.key,
+    twoFactorKeySource: twoFactorKeyInfo.source,
   });
 }
 

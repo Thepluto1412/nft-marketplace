@@ -1,7 +1,7 @@
 import { ZeroAddress, getAddress } from 'ethers'
 import { getMarketAddress, getReadNftContract } from '../chain/contracts'
 import { formatLot } from '../lib/format'
-import { ApiRequestError } from '../lib/http'
+import { ApiRequestError, emitSecurityBlock } from '../lib/http'
 import { loadRuntimeConfig } from '../lib/runtimeConfig'
 import {
   readHeadBlock,
@@ -38,7 +38,7 @@ export { ApiRequestError } from '../lib/http'
 interface ApiListingDto {
   seller: string
   priceWei: string
-  status: 'active' | 'stale'
+  status: 'active' | 'stale' | 'suspended' | 'unverified'
   listedAtBlock: number
   txHash: string
 }
@@ -303,6 +303,9 @@ export class ApiDataSource implements DataSource {
       if (!res.ok) {
         let message = `API lỗi ${res.status}`
         let code: string | undefined
+        const rawRetry = res.headers.get('Retry-After')
+        const retryAfterSec =
+          rawRetry !== null && /^\d+$/.test(rawRetry.trim()) ? Number(rawRetry.trim()) : undefined
         try {
           const body = (await res.json()) as {
             error?: { code?: string; message?: string }
@@ -312,7 +315,10 @@ export class ApiDataSource implements DataSource {
         } catch {
           // Giữ thông báo mặc định nếu body không đọc được
         }
-        throw new ApiRequestError(res.status, message, code)
+        if (code === 'IP_BLOCKED' || code === 'WAF_BLOCKED') {
+          emitSecurityBlock({ code, message, retryAfterSec })
+        }
+        throw new ApiRequestError(res.status, message, code, undefined, retryAfterSec)
       }
       const data = (await res.json()) as T
       entry.done = true
@@ -445,7 +451,11 @@ export class ApiDataSource implements DataSource {
           priceWei: onChain.listing.priceWei,
           status:
             onChain.listing.seller.toLowerCase() === onChain.owner.toLowerCase()
-              ? 'active'
+              ? (apiItem?.listing?.status === 'suspended' ||
+                  apiItem?.listing?.status === 'unverified') &&
+                apiItem.listing.seller.toLowerCase() === onChain.listing.seller.toLowerCase()
+                ? apiItem.listing.status
+                : 'active'
               : 'stale',
           listedAtBlock: apiItem?.listing?.listedAtBlock ?? 0,
           txHash: apiItem?.listing?.txHash ?? '',

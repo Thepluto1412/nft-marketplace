@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { parseEther } from 'ethers'
 import {
   ShieldAlert,
+  Users,
+  BadgeCheck,
   Pause,
   Play,
   Percent,
@@ -19,6 +21,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
+import { useAuth } from '../context/AuthContext'
 import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
@@ -32,6 +35,7 @@ import { formatEthExact, shortAddr, timeAgo } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 import TxStatusBanner from '../components/TxStatusBanner'
 import ModalDialog from '../components/ModalDialog'
+import Banner from '../components/Banner'
 
 const PREVIEW_SALE_WEI = parseEther('0.01')
 const IS_CONTRACTS_VERIFIED = import.meta.env.VITE_CONTRACTS_VERIFIED === 'true'
@@ -102,11 +106,16 @@ function describeAdminEvent(evt: AdminEvent): string {
 }
 
 export default function Admin() {
+  const { status: authStatus, user: authUser, logout } = useAuth()
+  const navigate = useNavigate()
+  const [modLogoutBusy, setModLogoutBusy] = useState(false)
+  const [modLogoutError, setModLogoutError] = useState<string | null>(null)
   const {
     signer,
     address,
     isWrongNetwork,
     isConnecting,
+    kycRequired,
     connect,
     switchNetwork,
   } = useWallet()
@@ -181,6 +190,19 @@ export default function Admin() {
         setCopiedKey((prev) => (prev === key ? null : prev))
       }, 1800)
     })
+  }
+
+  const handleModLogout = async () => {
+    setModLogoutError(null)
+    setModLogoutBusy(true)
+    try {
+      await logout()
+      navigate('/login?next=/admin/moderation')
+    } catch (err) {
+      setModLogoutError(err instanceof Error ? err.message : 'Không thể đăng xuất.')
+    } finally {
+      setModLogoutBusy(false)
+    }
   }
 
   const feeValidation = validateFeeBps(feeInput)
@@ -315,6 +337,9 @@ export default function Admin() {
           <p className="text-xs text-[var(--muted)]">
             Thông số vận hành đọc trực tiếp từ hợp đồng Marketplace trên {ACTIVE_NETWORK.name}.
           </p>
+          <p className="text-xs text-[var(--muted)] leading-relaxed max-w-2xl">
+            Trang này có hai loại quyền. Quyền đổi phí, rút phí và tạm dừng sàn đi theo ví đang chọn trong MetaMask; hợp đồng tự kiểm tra, ví khác bấm sẽ bị từ chối. Quyền kiểm duyệt nội dung đi theo tài khoản đăng nhập; máy chủ chỉ mở cho tài khoản đăng nhập bằng ví chủ sàn.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -345,17 +370,136 @@ export default function Admin() {
         </div>
       </div>
 
-      {DATA_SOURCE_MODE === 'api' && (
-        <Link
-          to="/admin/moderation"
-          className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
-        >
-          <div className="font-semibold text-sm text-[var(--text)]">Kiểm duyệt nội dung</div>
-          <p className="text-xs text-[var(--muted)]">
-            Báo cáo NFT vi phạm, yêu cầu hỗ trợ và NFT đã ẩn. Cần đăng nhập bằng ví chủ sàn.
-          </p>
-        </Link>
-      )}
+      {DATA_SOURCE_MODE === 'api' &&
+        authStatus === 'authenticated' &&
+        authUser?.isAdmin &&
+        !authUser.twoFactorEnabled && (
+          <Banner
+            variant="warning"
+            action={
+              <Link to="/account" className="btn-secondary">
+                Bật ở trang Tài khoản
+              </Link>
+            }
+          >
+            Tài khoản quản trị chưa bật xác thực hai lớp. Ai dùng được ví chủ sàn là vào được Giám sát an ninh, Quản lý người dùng và Kiểm duyệt nội dung.
+          </Banner>
+        )}
+
+      {DATA_SOURCE_MODE === 'api' &&
+        (authStatus === 'authenticated' && authUser?.isAdmin ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <Link
+              to="/admin/moderation"
+              className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+            >
+              <div className="font-semibold text-sm text-[var(--text)]">Kiểm duyệt nội dung</div>
+              <p className="text-xs text-[var(--muted)]">
+                Báo cáo NFT vi phạm, yêu cầu hỗ trợ và NFT đã ẩn. Bạn đang đăng nhập bằng ví chủ sàn.
+              </p>
+            </Link>
+            <Link
+              to="/admin/security"
+              className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+            >
+              <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text)]">
+                <ShieldAlert size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>Giám sát an ninh</span>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Xem tấn công bị phát hiện theo thời gian thực, đổi chế độ IDS/IPS, chặn hoặc bỏ chặn IP.
+              </p>
+            </Link>
+            <Link
+              to="/admin/users"
+              className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+            >
+              <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text)]">
+                <Users size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>Quản lý người dùng</span>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Xem danh sách tài khoản, khóa hoặc mở khóa tài khoản vi phạm, xóa tài khoản và rà soát quyền truy cập.
+              </p>
+            </Link>
+            {kycRequired && (
+              <Link
+                to="/admin/kyc"
+                className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+              >
+                <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text)]">
+                  <BadgeCheck size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+                  <span>Xác minh KYC</span>
+                </div>
+                <p className="text-xs text-[var(--muted)]">
+                  Duyệt hồ sơ xác minh độ tuổi (18+) của ví, từ chối hoặc thu hồi khi cần.
+                </p>
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="panel-surface p-4 space-y-2">
+            <div className="font-semibold text-sm text-[var(--text)]">Kiểm duyệt nội dung</div>
+            {authStatus === 'loading' ? (
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Đang kiểm tra đăng nhập…
+              </p>
+            ) : authStatus === 'anonymous' ? (
+              <>
+                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                  Báo cáo NFT vi phạm, yêu cầu hỗ trợ và NFT đã ẩn. Cần đăng nhập bằng ví chủ sàn.
+                </p>
+                <Link to="/login?next=/admin/moderation" className="btn-secondary">
+                  Đăng nhập bằng ví chủ sàn
+                </Link>
+              </>
+            ) : authStatus === 'unavailable' || !authUser ? (
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Máy chủ chưa bật tính năng đăng nhập.
+              </p>
+            ) : (
+              <>
+                {authUser.kind === 'password' ? (
+                  <p className="text-xs text-[var(--muted)] leading-relaxed">
+                    Bạn đang đăng nhập bằng tài khoản mật khẩu{' '}
+                    <span className="font-medium text-[var(--text)]">
+                      {authUser.username ?? ''}
+                    </span>
+                    . Kiểm duyệt cần đăng nhập bằng ví chủ sàn, vì mật khẩu không chứng minh được bạn giữ ví đó.
+                  </p>
+                ) : (
+                  <p className="text-xs text-[var(--muted)] leading-relaxed">
+                    Bạn đang đăng nhập bằng ví{' '}
+                    <span className="tabular font-mono text-[var(--text)]">
+                      {shortAddr(authUser.address ?? '')}
+                    </span>
+                    , không phải ví chủ sàn. Kiểm duyệt cần đăng nhập bằng ví chủ sàn.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={modLogoutBusy}
+                  onClick={() => void handleModLogout()}
+                >
+                  {modLogoutBusy ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      <span>Đang đăng xuất…</span>
+                    </>
+                  ) : (
+                    <span>Đăng xuất để đăng nhập bằng ví chủ sàn</span>
+                  )}
+                </button>
+                {modLogoutError && (
+                  <p role="alert" className="text-xs text-[var(--down)]">
+                    {modLogoutError}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        ))}
 
       {/* Ghi chú chế độ chỉ đọc khi không phải owner */}
       {!isOwner && (

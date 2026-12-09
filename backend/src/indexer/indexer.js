@@ -10,6 +10,7 @@ const { MARKETPLACE_ABI } = require('../chain/abi');
 const { COLLECTIONS } = require('../db');
 const { decodeLog } = require('./decode');
 const { createApplier } = require('./apply');
+const { backfillCategories } = require('./categories');
 
 // Đọc 4 giá trị của sàn mà event không cho biết trực tiếp (phí tích lũy phụ thuộc feeBps
 // tại thời điểm bán). Gọi 1 lần mỗi vòng có event mới, không phải mỗi request API.
@@ -63,6 +64,7 @@ function createIndexer({
   let currentChunk = chunkSize;
   let timer = null;
   let stopped = true;
+  let didBackfillCategories = false;
 
   // Xóa toàn bộ dữ liệu chuỗi để quét lại từ đầu (đổi contract/mạng, hoặc chuỗi bị thay đổi).
   async function resetChainData(reason) {
@@ -119,6 +121,17 @@ function createIndexer({
       const rpcChainId = Number(await provider.send('eth_chainId', []));
       if (rpcChainId !== config.chainId) {
         throw new Error(`RPC đang ở chainId ${rpcChainId}, cấu hình yêu cầu ${config.chainId}`);
+      }
+
+      // Điền danh mục một lần cho dữ liệu NFT cũ trước khi đồng bộ tiếp
+      if (!didBackfillCategories) {
+        didBackfillCategories = true;
+        try {
+          const updated = await backfillCategories(db);
+          if (updated > 0) logger.log(`[indexer] Đã điền danh mục cho ${updated} NFT cũ`);
+        } catch (err) {
+          logger.warn(`[indexer] Điền danh mục NFT cũ thất bại: ${err.message}`);
+        }
       }
 
       // 2. Đổi contract hoặc block bắt đầu thì dữ liệu cũ không còn đúng.

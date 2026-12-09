@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Loader2, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -22,7 +22,7 @@ function getSafeNext(raw: string | null): string {
 }
 
 export default function Login() {
-  const { status, methods, loginWithWallet, loginWithPassword } = useAuth()
+  const { status, methods, loginWithWallet, loginWithPassword, completeTwoFactorLogin } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const safeNext = getSafeNext(searchParams.get('next'))
@@ -40,6 +40,15 @@ export default function Login() {
   const [stageText, setStageText] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
+  const [twoFactorTicket, setTwoFactorTicket] = useState<string | null>(null)
+  const [twoFactorMethod, setTwoFactorMethod] = useState<LoginTab>('password')
+  const [twoFactorExpiresAtMs, setTwoFactorExpiresAtMs] = useState<number>(0)
+  const [twoFactorSecondsLeft, setTwoFactorSecondsLeft] = useState<number>(0)
+  const [twoFactorCode, setTwoFactorCode] = useState('')
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false)
+  const [twoFactorError, setTwoFactorError] = useState<string | null>(null)
+  const twoFactorInputRef = useRef<HTMLInputElement>(null)
+
   useEffect(() => {
     document.title = 'Đăng nhập — Atelier'
   }, [])
@@ -52,8 +61,56 @@ export default function Login() {
     }
   }, [tab, methods.wallet, methods.password])
 
+  useEffect(() => {
+    if (!twoFactorTicket) return
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((twoFactorExpiresAtMs - Date.now()) / 1000))
+      setTwoFactorSecondsLeft(remaining)
+      if (remaining <= 0) {
+        setTwoFactorTicket(null)
+        setTwoFactorCode('')
+        setUseRecoveryCode(false)
+        setTwoFactorError(null)
+        setPassword('')
+        setErrorMsg(
+          twoFactorMethod === 'wallet'
+            ? 'Phiên đăng nhập đã hết hạn. Hãy ký lại bằng ví.'
+            : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.',
+        )
+      }
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [twoFactorTicket, twoFactorExpiresAtMs, twoFactorMethod])
+
+  useEffect(() => {
+    if (twoFactorTicket) {
+      twoFactorInputRef.current?.focus()
+    }
+  }, [twoFactorTicket, useRecoveryCode])
+
   if (status === 'authenticated') {
     return <Navigate to={safeNext} replace />
+  }
+
+  const startTwoFactorStep = (method: LoginTab, ticket: string, expiresInSec: number) => {
+    setTwoFactorMethod(method)
+    setTwoFactorTicket(ticket)
+    setTwoFactorExpiresAtMs(Date.now() + expiresInSec * 1000)
+    setTwoFactorSecondsLeft(expiresInSec)
+    setTwoFactorCode('')
+    setUseRecoveryCode(false)
+    setTwoFactorError(null)
+  }
+
+  const resetTwoFactorState = () => {
+    setTwoFactorTicket(null)
+    setTwoFactorExpiresAtMs(0)
+    setTwoFactorSecondsLeft(0)
+    setTwoFactorCode('')
+    setUseRecoveryCode(false)
+    setTwoFactorError(null)
   }
 
   const handleTabChange = (nextTab: LoginTab) => {
@@ -62,6 +119,7 @@ export default function Login() {
     setErrorMsg(null)
     setConsentInvalid(false)
     setStageText(null)
+    resetTwoFactorState()
   }
 
   const handleWalletLogin = async () => {
@@ -70,7 +128,7 @@ export default function Login() {
     setStageText(null)
     setSubmitting(true)
     try {
-      await loginWithWallet(
+      const result = await loginWithWallet(
         {
           consentTerms: termsChecked ? true : undefined,
           consentPrivacy: privacyChecked ? true : undefined,
@@ -81,6 +139,10 @@ export default function Login() {
           }
         },
       )
+      if (result.status === 'twoFactor') {
+        startTwoFactorStep('wallet', result.ticket, result.expiresInSec)
+        return
+      }
       navigate(safeNext, { replace: true })
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === 'CONSENT_REQUIRED') {
@@ -103,11 +165,16 @@ export default function Login() {
     setStageText(null)
     setSubmitting(true)
     try {
-      await loginWithPassword(username, password, (stage) => {
+      const result = await loginWithPassword(username, password, (stage) => {
         if (stage === 'captcha') {
           setStageText('Đang xác minh chống máy tự động…')
         }
       })
+      if (result.status === 'twoFactor') {
+        setPassword('')
+        startTwoFactorStep('password', result.ticket, result.expiresInSec)
+        return
+      }
       navigate(safeNext, { replace: true })
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -127,6 +194,37 @@ export default function Login() {
       setStageText(null)
     }
   }
+
+  const handleTwoFactorSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!twoFactorTicket || submitting) return
+    setTwoFactorError(null)
+    setSubmitting(true)
+    try {
+      await completeTwoFactorLogin(twoFactorTicket, twoFactorCode)
+      navigate(safeNext, { replace: true })
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'TWOFA_TICKET_EXPIRED') {
+        const expiredMsg =
+          twoFactorMethod === 'wallet'
+            ? 'Phiên đăng nhập đã hết hạn. Hãy ký lại bằng ví.'
+            : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.'
+        resetTwoFactorState()
+        setPassword('')
+        setErrorMsg(expiredMsg)
+      } else if (err instanceof Error) {
+        setTwoFactorError(err.message)
+      } else {
+        setTwoFactorError('Không thể xác thực.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const countdownText = `${Math.floor(twoFactorSecondsLeft / 60)}:${String(twoFactorSecondsLeft % 60).padStart(2, '0')}`
+  const twoFactorSubmitDisabled =
+    submitting || (useRecoveryCode ? twoFactorCode.trim().length === 0 : twoFactorCode.length < 6)
 
   return (
     <div className="max-w-lg mx-auto w-full px-3 sm:px-5 py-8 space-y-6 text-left">
@@ -201,7 +299,7 @@ export default function Login() {
             </div>
           )}
 
-          {tab === 'wallet' && methods.wallet && (
+          {tab === 'wallet' && methods.wallet && !twoFactorTicket && (
             <div
               role="tabpanel"
               id="panel-wallet"
@@ -247,7 +345,108 @@ export default function Login() {
             </div>
           )}
 
-          {tab === 'password' && methods.password && (
+          {twoFactorTicket && (
+            <form
+              role="tabpanel"
+              id={`panel-${tab}`}
+              aria-labelledby={`tab-${tab}`}
+              onSubmit={(e) => void handleTwoFactorSubmit(e)}
+              className="space-y-4"
+            >
+              <div className="space-y-1">
+                <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+                  Xác thực hai lớp
+                </h2>
+                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                  {twoFactorMethod === 'wallet'
+                    ? 'Ví đã ký xong. Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atelier.'
+                    : 'Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Atelier.'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="login-2fa-code"
+                  className="block text-xs font-medium text-[var(--text)]"
+                >
+                  {useRecoveryCode ? 'Mã khôi phục' : 'Mã xác thực'}
+                </label>
+                <input
+                  ref={twoFactorInputRef}
+                  id="login-2fa-code"
+                  type="text"
+                  inputMode={useRecoveryCode ? 'text' : 'numeric'}
+                  autoComplete={useRecoveryCode ? 'off' : 'one-time-code'}
+                  placeholder={useRecoveryCode ? 'xxxx-xxxx' : undefined}
+                  maxLength={useRecoveryCode ? 9 : 6}
+                  autoFocus
+                  value={twoFactorCode}
+                  disabled={submitting}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setTwoFactorCode(
+                      useRecoveryCode ? val.slice(0, 9) : val.replace(/\D/g, '').slice(0, 6),
+                    )
+                  }}
+                  className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm font-mono tracking-wider text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                />
+                {twoFactorError && (
+                  <p role="alert" className="text-xs text-[var(--down)] leading-relaxed pt-0.5">
+                    {twoFactorError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setUseRecoveryCode((v) => !v)
+                    setTwoFactorCode('')
+                    setTwoFactorError(null)
+                  }}
+                  className="text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  {useRecoveryCode ? 'Dùng mã từ ứng dụng' : 'Dùng mã khôi phục'}
+                </button>
+                <span className="tabular text-[var(--muted)]">
+                  Phiên đăng nhập hết hạn sau {countdownText}
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    resetTwoFactorState()
+                    setPassword('')
+                    setErrorMsg(null)
+                  }}
+                  className="btn-secondary flex-1"
+                >
+                  Quay lại
+                </button>
+                <button
+                  type="submit"
+                  disabled={twoFactorSubmitDisabled}
+                  className="btn-primary flex-1"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      <span>Đang xác nhận…</span>
+                    </>
+                  ) : (
+                    <span>Xác nhận</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {tab === 'password' && methods.password && !twoFactorTicket && (
             <form
               role="tabpanel"
               id="panel-password"

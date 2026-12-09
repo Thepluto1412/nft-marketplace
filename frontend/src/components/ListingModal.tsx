@@ -13,6 +13,7 @@ import { splitFee } from '../lib/fee'
 import { formatEthExact } from '../lib/format'
 import { useWallet } from '../context/WalletContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
+import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx, type TxState } from '../hooks/useTx'
 import ModalDialog from './ModalDialog'
 import TxStatusBanner from './TxStatusBanner'
@@ -84,7 +85,9 @@ export default function ListingModal({
   onSuccess,
 }: ListingModalProps) {
   const { address, signer, isWrongNetwork, switchNetwork } = useWallet()
+  const gate = useTradeGate()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
+  const blocked = Boolean(paused || gate.blocked)
   const tx = useTx()
 
   const [step, setStep] = useState<ListingStep>('approve')
@@ -158,7 +161,7 @@ export default function ListingModal({
   const handleCancelOldStep = async () => {
     // Đổi giá: chỉ hủy khi giá mới đã hợp lệ và sàn không tạm dừng, để người dùng
     // không bị gỡ niêm yết rồi kẹt lại (listItem bị chặn khi pause).
-    if (!signer || isWrongNetwork || paused) return
+    if (!signer || isWrongNetwork || blocked) return
     const check = validateEthPriceInput(priceInput, true)
     if (!check.wei) {
       setPriceError(check.error)
@@ -199,7 +202,7 @@ export default function ListingModal({
   }
 
   const handleApproveStep = async () => {
-    if (!signer || isWrongNetwork || paused) return
+    if (!signer || isWrongNetwork || blocked) return
     const nft = getWriteNftContract(signer)
     const res = await tx.run(
       approveAll
@@ -228,7 +231,7 @@ export default function ListingModal({
   }
 
   const handleListPriceStep = async () => {
-    if (!signer || isWrongNetwork || paused) return
+    if (!signer || isWrongNetwork || blocked) return
     const check = validateEthPriceInput(priceInput, true)
     if (!check.wei) {
       setPriceError(check.error)
@@ -319,6 +322,16 @@ export default function ListingModal({
             <span>
               Sàn đang tạm dừng: chức năng niêm yết bị khóa cho tới khi chủ sàn mở lại.
             </span>
+          </div>
+        )}
+
+        {gate.blocked && gate.note && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)]"
+          >
+            <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{gate.note}</span>
           </div>
         )}
 
@@ -423,7 +436,7 @@ export default function ListingModal({
               <input
                 type="checkbox"
                 checked={approveAll}
-                disabled={tx.isBusy || Boolean(paused)}
+                disabled={tx.isBusy || blocked}
                 onChange={(e) => setApproveAll(e.target.checked)}
                 className="rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer"
               />
@@ -444,7 +457,7 @@ export default function ListingModal({
               inputMode="decimal"
               placeholder="0.005"
               value={priceInput}
-              disabled={tx.isBusy || Boolean(paused)}
+              disabled={tx.isBusy || blocked}
               aria-invalid={Boolean(priceError)}
               aria-describedby={priceError ? 'listing-price-error' : 'listing-price-helper'}
               onChange={(e) => {
@@ -519,8 +532,14 @@ export default function ListingModal({
             <button
               type="button"
               onClick={() => void handleCancelOldStep()}
-              disabled={tx.isBusy || Boolean(paused) || !priceInput.trim() || Boolean(priceError)}
-              title={paused ? 'Sàn đang tạm dừng: không thể đổi giá' : undefined}
+              disabled={tx.isBusy || blocked || !priceInput.trim() || Boolean(priceError)}
+              title={
+                gate.blocked
+                  ? (gate.note ?? undefined)
+                  : paused
+                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                  : undefined
+              }
               className="btn-primary flex-1"
             >
               {tx.isBusy ? (
@@ -536,8 +555,14 @@ export default function ListingModal({
             <button
               type="button"
               onClick={() => void handleApproveStep()}
-              disabled={tx.isBusy || checkingApproval || Boolean(paused)}
-              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết' : undefined}
+              disabled={tx.isBusy || checkingApproval || blocked}
+              title={
+                gate.blocked
+                  ? (gate.note ?? undefined)
+                  : paused
+                  ? 'Sàn đang tạm dừng: không thể niêm yết'
+                  : undefined
+              }
               className="btn-primary flex-1"
             >
               {checkingApproval ? (
@@ -559,9 +584,15 @@ export default function ListingModal({
               type="button"
               onClick={() => void handleListPriceStep()}
               disabled={
-                tx.isBusy || Boolean(paused) || !priceInput.trim() || Boolean(priceError)
+                tx.isBusy || blocked || !priceInput.trim() || Boolean(priceError)
               }
-              title={paused ? 'Sàn đang tạm dừng: không thể niêm yết' : undefined}
+              title={
+                gate.blocked
+                  ? (gate.note ?? undefined)
+                  : paused
+                  ? 'Sàn đang tạm dừng: không thể niêm yết'
+                  : undefined
+              }
               className="btn-primary flex-1"
             >
               {tx.isBusy ? (

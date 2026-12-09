@@ -9,6 +9,10 @@ import { useLiveSaleToasts } from './hooks/useLiveSaleToasts'
 import Navbar from './components/Navbar'
 import MarketTicker from './components/MarketTicker'
 import Banner from './components/Banner'
+import WalletMismatchBanner from './components/WalletMismatchBanner'
+import WalletLockedBanner from './components/WalletLockedBanner'
+import KycRequiredBanner from './components/KycRequiredBanner'
+import SecurityBlockBanner from './components/SecurityBlockBanner'
 import ProjectNotice from './components/ProjectNotice'
 import { ACTIVE_NETWORK, addrLink } from './chain/networks'
 import { dataSource } from './data'
@@ -29,6 +33,10 @@ const Privacy = lazy(() => import('./pages/Privacy'))
 const Support = lazy(() => import('./pages/Support'))
 const SupportTicket = lazy(() => import('./pages/SupportTicket'))
 const Moderation = lazy(() => import('./pages/Moderation'))
+const SecurityMonitor = lazy(() => import('./pages/SecurityMonitor'))
+const AdminUsers = lazy(() => import('./pages/AdminUsers'))
+const AdminKyc = lazy(() => import('./pages/AdminKyc'))
+const SecurityPolicy = lazy(() => import('./pages/SecurityPolicy'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function RouteFallback() {
@@ -232,12 +240,24 @@ function AppContent() {
         </Banner>
       )}
 
+      {/* Banner ví đang chọn khác ví đăng nhập (--warn) */}
+      <WalletMismatchBanner />
+
+      {/* Banner ví đang kết nối bị khóa (--down) */}
+      <WalletLockedBanner />
+
+      {/* Banner ví chưa xác minh KYC (--warn) */}
+      <KycRequiredBanner />
+
       {/* Banner lỗi ví nếu có */}
       {walletError && (
         <Banner variant="error">
           Lỗi kết nối ví: {walletError}
         </Banner>
       )}
+
+      {/* Banner cảnh báo bị chặn an ninh */}
+      <SecurityBlockBanner />
 
       {/* Nội dung chính */}
       <main id="main-content" tabIndex={-1} className="flex-1 w-full outline-none flex flex-col">
@@ -257,9 +277,13 @@ function AppContent() {
             <Route path="/account" element={<Account />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/security" element={<SecurityPolicy />} />
             <Route path="/support" element={<Support />} />
             <Route path="/support/:id" element={<SupportTicket />} />
             <Route path="/admin/moderation" element={<Moderation />} />
+            <Route path="/admin/security" element={<SecurityMonitor />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/kyc" element={<AdminKyc />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
@@ -323,7 +347,7 @@ function AppContent() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4 whitespace-nowrap">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-center gap-x-4 gap-y-2 whitespace-nowrap">
             <Link to="/support" className="hover:text-[var(--text)] transition-colors duration-180">
               Hỗ trợ
             </Link>
@@ -338,6 +362,9 @@ function AppContent() {
             </Link>
             <Link to="/privacy" className="hover:text-[var(--text)] transition-colors duration-180">
               Chính sách dữ liệu
+            </Link>
+            <Link to="/security" className="hover:text-[var(--text)] transition-colors duration-180">
+              An ninh
             </Link>
             {marketHref && (
               <a

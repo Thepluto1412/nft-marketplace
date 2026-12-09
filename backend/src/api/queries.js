@@ -1,6 +1,8 @@
 'use strict';
 
 const { COLLECTIONS } = require('../db');
+const { getLockedWalletAddresses } = require('../auth/accountLock');
+const { getVerifiedWalletAddresses, kycRequired } = require('../auth/kyc');
 const { ZERO_ADDRESS } = require('./format');
 
 const GWEI = 1_000_000_000n;
@@ -12,7 +14,17 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * Các bước $lookup dùng chung để ghép listing đang hiệu lực, lần bán gần nhất và listingStatus.
  */
-function nftJoinStages() {
+function nftJoinStages(lockedSellers = [], verifiedSellers = null) {
+  const verifiedExpr = Array.isArray(verifiedSellers)
+    ? {
+        $cond: [
+          { $in: [{ $toLower: '$listing.seller' }, verifiedSellers] },
+          'active',
+          'unverified',
+        ],
+      }
+    : 'active';
+
   return [
     {
       $lookup: {
@@ -92,7 +104,19 @@ function nftJoinStages() {
           $cond: [
             { $eq: ['$listing', null] },
             null,
-            { $cond: [{ $eq: ['$listing.seller', '$owner'] }, 'active', 'stale'] },
+            {
+              $cond: [
+                { $eq: ['$listing.seller', '$owner'] },
+                {
+                  $cond: [
+                    { $in: [{ $toLower: '$listing.seller' }, lockedSellers] },
+                    'suspended',
+                    verifiedExpr,
+                  ],
+                },
+                'stale',
+              ],
+            },
           ],
         },
       },
@@ -159,9 +183,14 @@ async function getSyncedToBlock(db) {
  * Tìm kiếm, lọc, sắp xếp và phân trang danh sách NFT bằng một pipeline duy nhất.
  */
 async function findNfts(db, config, filters = {}) {
+  const [lockedSellers, verifiedSellers] = await Promise.all([
+    getLockedWalletAddresses(db),
+    kycRequired(config) ? getVerifiedWalletAddresses(db) : null,
+  ]);
   const {
     q,
     status = 'active',
+    category,
     minWei,
     maxWei,
     seller,
@@ -173,6 +202,11 @@ async function findNfts(db, config, filters = {}) {
 
   const initialMatch = { nft: config.myNftAddress };
   if (owner) initialMatch.owner = owner;
+  if (category === 'khac') {
+    initialMatch.$or = [{ category: 'khac' }, { category: { $exists: false } }];
+  } else if (category) {
+    initialMatch.category = category;
+  }
 
   const postMatch = { hidden: null };
   if (status === 'active') postMatch.listingStatus = 'active';
@@ -192,7 +226,7 @@ async function findNfts(db, config, filters = {}) {
     postMatch['listing.priceGwei'] = priceCond;
   }
 
-  const pipeline = [{ $match: initialMatch }, ...nftJoinStages()];
+  const pipeline = [{ $match: initialMatch }, ...nftJoinStages(lockedSellers, verifiedSellers)];
 
   const postConditions = [];
   if (Object.keys(postMatch).length > 0) postConditions.push(postMatch);
@@ -214,7 +248,7 @@ async function findNfts(db, config, filters = {}) {
       items: [
         { $skip: skip },
         { $limit: limit },
-        { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0, hasListing: 0 } },
+        { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, hasListing: 0 } },
       ],
       total: [{ $count: 'count' }],
     },
@@ -231,11 +265,15 @@ async function findNfts(db, config, filters = {}) {
  * Lấy thông tin chi tiết một NFT; trả về null nếu chưa mint trong bộ sưu tập.
  */
 async function findNft(db, config, tokenId) {
+  const [lockedSellers, verifiedSellers] = await Promise.all([
+    getLockedWalletAddresses(db),
+    kycRequired(config) ? getVerifiedWalletAddresses(db) : null,
+  ]);
   const pipeline = [
     { $match: { nft: config.myNftAddress, tokenId } },
     { $limit: 1 },
-    ...nftJoinStages(),
-    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0 } },
+    ...nftJoinStages(lockedSellers, verifiedSellers),
+    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0 } },
   ];
   const docs = await db.collection(COLLECTIONS.nfts).aggregate(pipeline).toArray();
   return docs[0] ?? null;
@@ -245,12 +283,16 @@ async function findNft(db, config, tokenId) {
  * Lấy tất cả NFT của một ví (tối đa 500, sắp theo tokenId tăng dần).
  */
 async function findNftsByOwner(db, config, owner) {
+  const [lockedSellers, verifiedSellers] = await Promise.all([
+    getLockedWalletAddresses(db),
+    kycRequired(config) ? getVerifiedWalletAddresses(db) : null,
+  ]);
   const pipeline = [
     { $match: { nft: config.myNftAddress, owner } },
     { $sort: { tokenId: 1 } },
     { $limit: 500 },
-    ...nftJoinStages(),
-    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0, listingStatus: 0 } },
+    ...nftJoinStages(lockedSellers, verifiedSellers),
+    { $project: { _id: 0, _listings: 0, _lastSales: 0, _hidden: 0 } },
   ];
   return db.collection(COLLECTIONS.nfts).aggregate(pipeline).toArray();
 }
@@ -372,11 +414,17 @@ async function getLatestEventPos(db, config) {
  * Thống kê tổng quan của sàn và bộ sưu tập.
  */
 async function getStats(db, config) {
-  const hiddenDocs = await db
-    .collection(COLLECTIONS.hiddenNfts)
-    .find({ nft: config.myNftAddress }, { projection: { _id: 0, tokenId: 1 } })
-    .toArray();
+  const [hiddenDocs, lockedList, verifiedList] = await Promise.all([
+    db
+      .collection(COLLECTIONS.hiddenNfts)
+      .find({ nft: config.myNftAddress }, { projection: { _id: 0, tokenId: 1 } })
+      .toArray(),
+    getLockedWalletAddresses(db),
+    kycRequired(config) ? getVerifiedWalletAddresses(db) : null,
+  ]);
   const hiddenIds = new Set(hiddenDocs.map((d) => d.tokenId));
+  const lockedSellers = new Set(lockedList);
+  const verifiedSellers = verifiedList ? new Set(verifiedList) : null;
 
   const listingCursor = db.collection(COLLECTIONS.listings).aggregate([
     { $match: { nft: config.myNftAddress, active: true } },
@@ -418,6 +466,9 @@ async function getStats(db, config) {
   for await (const doc of listingCursor) {
     if (hiddenIds.has(doc.tokenId)) continue;
     if (doc.seller && doc.seller === doc.nftOwner) {
+      const sellerLower = doc.seller.toLowerCase();
+      if (lockedSellers.has(sellerLower)) continue;
+      if (verifiedSellers && !verifiedSellers.has(sellerLower)) continue;
       activeListings += 1;
       if (
         floorGwei === null ||

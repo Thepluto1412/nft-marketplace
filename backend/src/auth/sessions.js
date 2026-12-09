@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { ApiError } = require('../api/errors');
 const { COLLECTIONS } = require('../db');
+const { isAccountLocked } = require('./accountLock');
 
 const COOKIE_NAME = 'atelier_sid';
 const SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -103,6 +104,8 @@ function attachUser({ db }) {
 
       const user = await db.collection(COLLECTIONS.users).findOne({ _id: session.userId });
       if (!user) return next();
+      // Phiên của tài khoản bị khóa bị bỏ qua.
+      if (isAccountLocked(user)) return next();
 
       req.user = user;
       req.sessionId = sessionId;
@@ -149,6 +152,7 @@ function toPublicUser(user, ownerAddress) {
     address: user.kind === 'wallet' ? user.address : null,
     createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : String(user.createdAt),
     isAdmin,
+    twoFactorEnabled: user.twoFactor?.enabled === true,
     consent: {
       terms: user.consent?.terms ?? 1,
       privacy: user.consent?.privacy ?? 1,

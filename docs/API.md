@@ -31,17 +31,34 @@ Mọi lỗi có cùng dạng:
 | 400 | `CONSENT_REQUIRED` | Chưa đồng ý Điều khoản và Chính sách dữ liệu |
 | 400 | `CAPTCHA_REQUIRED` | Cần lời giải bài toán chống máy |
 | 400 | `CAPTCHA_INVALID` | Lời giải sai, hết hạn hoặc đã dùng |
+| 400 | `TWOFA_NO_PENDING` | Chưa gọi `POST /api/me/2fa/setup`, hoặc khóa vừa tạo đã quá 10 phút |
+| 400 | `TWOFA_NOT_ENABLED` | Tài khoản chưa bật 2FA |
+| 400 | `WALLET_ACCOUNT_REQUIRED` | Gọi `POST /api/me/2fa/disable/challenge` bằng tài khoản mật khẩu |
+| 400 | `CANNOT_MODIFY_ADMIN` | Không thể khóa hoặc xóa tài khoản quản trị viên |
+| 400 | `KYC_WALLET_ONLY` | Gọi `/api/me/kyc*` bằng tài khoản mật khẩu (chỉ hỗ trợ tài khoản ví) |
+| 400 | `KYC_IMAGE_INVALID` | Ảnh KYC không phải JPEG hợp lệ hoặc nhỏ hơn 1 KB |
+| 400 | `KYC_UNDERAGE` | Người gửi hồ sơ KYC chưa đủ 18 tuổi (tính theo UTC+7) |
+| 400 | `KYC_DOCUMENT_REQUIRED` | Chưa tải ảnh nháp KYC hoặc ảnh nháp đã hết hạn 30 phút |
 | 401 | `UNAUTHENTICATED` | Chưa đăng nhập hoặc phiên hết hạn |
 | 401 | `INVALID_CREDENTIALS` | Sai tên đăng nhập hoặc mật khẩu |
 | 401 | `SIWE_INVALID` | Chữ ký ví hoặc nonce không hợp lệ |
+| 401 | `SIGNATURE_INVALID` | Chữ ký xác nhận tắt 2FA sai ví, sai tin nhắn, đã dùng hoặc quá 5 phút |
+| 401 | `TWOFA_TICKET_EXPIRED` | Vé đăng nhập bước 2 không tồn tại, đã dùng hoặc quá 5 phút |
+| 401 | `TWOFA_INVALID` | Mã 6 số hoặc mã khôi phục sai |
 | 403 | `CSRF_REJECTED` | Header `Origin` thiếu hoặc khác `PUBLIC_ORIGIN` |
 | 403 | `FORBIDDEN` | Đã đăng nhập nhưng không có quyền |
+| 403 | `ACCOUNT_LOCKED` | Tài khoản đã bị quản trị viên khóa |
+| 403 | `WAF_BLOCKED` | Chế độ IPS: yêu cầu chứa mẫu tấn công (xem "Tường lửa ứng dụng") |
+| 403 | `IP_BLOCKED` | IP đang bị chặn; chặn có thời hạn thì kèm `Retry-After` (giây) |
 | 404 | `NOT_FOUND` | Đường dẫn không tồn tại |
+| 404 | `IP_NOT_BLOCKED` | Bỏ chặn một IP không có trong danh sách chặn |
 | 404 | `NFT_NOT_FOUND` | `tokenId` chưa được mint |
 | 404 | `FEATURE_DISABLED` | Tính năng bị tắt bằng biến `DISABLED_FEATURES` |
 | 404 | `TICKET_NOT_FOUND` | Yêu cầu hỗ trợ không tồn tại hoặc không thuộc tài khoản này |
 | 404 | `REPORT_NOT_FOUND` | Báo cáo không tồn tại |
 | 404 | `NFT_NOT_HIDDEN` | NFT không bị ẩn |
+| 404 | `USER_NOT_FOUND` | Không tìm thấy tài khoản |
+| 404 | `KYC_DOCUMENT_NOT_FOUND` | Không có ảnh giấy tờ cho hồ sơ KYC này (hoặc không ở trạng thái `pending`) |
 | 409 | `USERNAME_TAKEN` | Tên đăng nhập đã có người dùng |
 | 409 | `TOO_MANY_OPEN_TICKETS` | Tài khoản đã có 5 yêu cầu hỗ trợ chưa đóng |
 | 409 | `TICKET_CLOSED` | Yêu cầu hỗ trợ đã đóng |
@@ -49,10 +66,20 @@ Mọi lỗi có cùng dạng:
 | 409 | `ALREADY_REPORTED` | Tài khoản này đã có báo cáo đang chờ xử lý cho NFT đó |
 | 409 | `ALREADY_HIDDEN` | NFT đã bị ẩn |
 | 409 | `REPORT_CLOSED` | Báo cáo đã được xử lý |
-| 413 | `PAYLOAD_TOO_LARGE` | Body quá 10 KB |
+| 409 | `TWOFA_ALREADY_ENABLED` | Tài khoản đã bật 2FA |
+| 409 | `ALREADY_LOCKED` | Tài khoản này đang bị khóa |
+| 409 | `NOT_LOCKED` | Tài khoản này không bị khóa |
+| 409 | `KYC_PENDING` | Hồ sơ KYC đang chờ duyệt; cần rút hồ sơ trước nếu muốn gửi lại |
+| 409 | `KYC_ALREADY_VERIFIED` | Ví này đã được xác minh KYC |
+| 409 | `KYC_NOT_PENDING` | Hồ sơ KYC không ở trạng thái chờ duyệt (`pending`) |
+| 409 | `KYC_NOT_REVIEWABLE` | Hồ sơ KYC không ở trạng thái `pending` hoặc `approved` để từ chối/thu hồi |
+| 409 | `KYC_UNDERAGE` | Hồ sơ KYC không chứng minh được người gửi đủ 18 tuổi khi duyệt |
+| 413 | `PAYLOAD_TOO_LARGE` | Body JSON quá 10 KB, hoặc ảnh KYC quá 900 KB |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Ảnh KYC gửi lên không có `Content-Type: image/jpeg` |
 | 429 | `RATE_LIMITED` | Vượt hạn mức của một nhóm endpoint (xem "Giới hạn tốc độ") |
 | 429 | `TOO_MANY_STREAMS` | Mở quá nhiều luồng `GET /api/stream` cùng lúc |
 | 429 | `LOGIN_LOCKED` | Tên đăng nhập đang bị khóa tạm vì sai mật khẩu nhiều lần |
+| 429 | `TWOFA_LOCKED` | Sai mã 2FA 5 lần trong 15 phút; kèm `Retry-After` |
 | 500 | `INTERNAL` | Lỗi máy chủ (không kèm chi tiết) |
 | 503 | `DB_UNAVAILABLE` | Mất kết nối MongoDB |
 | 503 | `BUSY` | Máy chủ đang quá tải phần băm mật khẩu |
@@ -83,7 +110,7 @@ Lần đầu một IP vượt hạn mức trong một cửa sổ, backend ghi m�
 | --- | --- | --- |
 | `general` | 120 / 60 giây | Mọi endpoint `/api`, trừ `POST /api/csp-report` |
 | `search` | 30 / 60 giây | `GET /api/nfts` có tham số `q` khác rỗng |
-| `auth` | 10 / 15 phút | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/siwe/verify` |
+| `auth` | 10 / 15 phút | `POST /api/auth/login`, `POST /api/auth/login/2fa`, `POST /api/auth/register`, `POST /api/auth/siwe/verify`. Bốn endpoint `POST /api/me/2fa/*` (`POST /api/me/2fa/setup`, `POST /api/me/2fa/enable`, `POST /api/me/2fa/disable/challenge`, `POST /api/me/2fa/disable`) dùng một bộ đếm `auth` riêng, cũng 10 / 15 phút |
 | `write` | 10 / 60 phút | `POST /api/support/tickets`, `POST /api/support/tickets/:id/messages`, `POST /api/reports` |
 | `stream` | 10 / 60 giây | Mở kết nối `GET /api/stream` |
 | `report` | 30 / 60 giây | `POST /api/csp-report` (báo cáo vi phạm CSP do trình duyệt tự gửi) |
@@ -109,6 +136,7 @@ Lần đầu một IP vượt hạn mức trong một cửa sổ, backend ghi m�
   "tokenURI": "data:application/json;base64,...",
   "name": "Vịnh đá vôi",
   "description": "Tháp đá vôi vách dựng đứng...",
+  "category": "nghe-thuat-sinh",
   "listing": {
     "seller": "0x07a4475c4d3c7c591fbc9b2decc755f14601d224",
     "priceWei": "500000000000000",
@@ -121,8 +149,12 @@ Lần đầu một IP vượt hạn mức trong một cửa sổ, backend ghi m�
 ```
 
 - `name`, `description`: lấy từ metadata nhúng on-chain; `null` nếu metadata hỏng hoặc không phải data URI. Frontend vẫn tự đọc ảnh từ `tokenURI`.
+- `category`: danh mục nội dung, suy ra từ thuộc tính `Danh mục` trong metadata on-chain lúc mint. Một trong `nghe-thuat-sinh` (Nghệ thuật sinh tự động), `nghe-thuat-so` (Nghệ thuật số), `game` (Vật phẩm game), `am-nhac` (Âm nhạc), `ve-su-kien` (Vé sự kiện, thẻ thành viên), `suu-tam` (Sưu tầm, ảnh đại diện), `dat-ao` (Đất ảo), `khac` (Khác).
+  - Không có thuộc tính `Danh mục` nhưng có `Bộ sưu tập` = `Địa hình` thì là `nghe-thuat-sinh`.
+  - Giá trị lạ, metadata hỏng hoặc `tokenURI` ngoài (ipfs://, https://) là `khac`: máy chủ không tải metadata từ địa chỉ bên ngoài (chống SSRF).
+  - NFT bị ẩn trả `null`.
 - `listing`: `null` nếu không có listing đang hiệu lực trong contract.
-- `listing.status`: `"active"` khi người bán vẫn là chủ NFT; `"stale"` khi NFT đã đổi chủ (listing còn trong contract nhưng không mua được). API **không** trả `"unapproved"` vì không theo dõi quyền approve; frontend tự kiểm khi cần.
+- `listing.status`: theo thứ tự ưu tiên `stale` > `suspended` > `unverified` > `active`. `"stale"` khi NFT đã đổi chủ (listing còn trong contract nhưng không mua được); `"suspended"` khi người bán vẫn là chủ NFT nhưng ví đó đang bị quản trị viên khóa (không mua được qua website); `"unverified"` khi KYC đang bật và người bán chưa được duyệt KYC (không mua được qua website); `"active"` khi hợp lệ và bán được. Khi `DISABLED_FEATURES` chứa `kyc` thì bỏ qua trạng thái `"unverified"`. API **không** trả `"unapproved"` vì không theo dõi quyền approve; frontend tự kiểm khi cần.
 - `lastSale`: lần bán gần nhất qua sàn; không có thì bỏ trường này.
 - `hidden`: chỉ có khi quản trị viên đã ẩn NFT, dạng `{ "reason": "Ảnh xâm phạm quyền tác giả", "hiddenAt": "2026-12-09T08:00:00.000Z" }`. Khi đó `tokenURI`, `name`, `description` là `null`; chủ sở hữu, `listing` và `lastSale` vẫn trả bình thường. Xem "NFT bị ẩn trong API đọc".
 
@@ -176,7 +208,7 @@ Cấu hình lúc chạy cho frontend. Đổi biến môi trường của backend
     { "name": "Google Cloud", "url": "https://cloud.google.com/application/web3/faucet/ethereum/sepolia" },
     { "name": "Alchemy", "url": "https://www.alchemy.com/faucets/ethereum-sepolia" }
   ],
-  "features": { "liveEvents": true, "walletLogin": true, "passwordLogin": true, "support": true, "reports": true },
+  "features": { "liveEvents": true, "walletLogin": true, "passwordLogin": true, "support": true, "reports": true, "kyc": true },
   "publicOrigin": "http://192.0.2.10:8080",
   "syncedToBlock": 12253671
 }
@@ -186,7 +218,7 @@ Cấu hình lúc chạy cho frontend. Đổi biến môi trường của backend
 - `contractsVerified`: lấy từ biến `CONTRACTS_VERIFIED`. Chỉ đặt `true` khi hai hợp đồng đã được xác minh thật trên Etherscan.
 - `market`: đọc từ `chain_state`; chưa đồng bộ lần nào thì `{ "paused": null, "feeBps": null }`.
 - `protection.mode`: chế độ IDS/IPS đang lưu trong `settings`.
-- `features`: tính năng đã có trong code **và** không nằm trong biến `DISABLED_FEATURES` (danh sách cách nhau bằng dấu phẩy). Tính năng chưa làm luôn là `false`.
+- `features`: tính năng đã có trong code **và** không nằm trong biến `DISABLED_FEATURES` (danh sách cách nhau bằng dấu phẩy). Tính năng chưa làm luôn là `false`. Đặt `DISABLED_FEATURES=kyc` để tắt toàn bộ xác minh KYC (`features.kyc: false`, các endpoint KYC trả 404 `FEATURE_DISABLED`, không chặn giao dịch và không có trạng thái `unverified`).
 - `syncedToBlock`: `sync_state.lastBlock`, chưa có thì `null`.
 - **Không bao giờ** trả `RPC_URL`, `MONGO_URL`, `ADMIN_KEY` hay giá trị bí mật nào.
 
@@ -199,10 +231,11 @@ Danh sách cho trang Phòng tranh: tìm kiếm, lọc, sắp xếp, phân trang.
 | Tham số | Kiểu | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- |
 | `q` | chuỗi ≤ 64 ký tự | | Xem cách hiểu `q` bên dưới |
-| `status` | `active` \| `invalid` \| `all` | `active` | `active`: có listing `active`. `invalid`: có listing `stale`. `all`: mọi NFT |
+| `status` | `active` \| `invalid` \| `all` | `active` | `active`: có listing `active` (không gồm `suspended` và `unverified`). `invalid`: chỉ gồm listing `stale`. `all`: mọi NFT (gồm cả `suspended` và `unverified`) |
 | `minWei`, `maxWei` | số nguyên ≥ 0 (chuỗi) | | Lọc theo giá listing. NFT không có listing bị loại khi có một trong hai tham số này |
 | `seller` | địa chỉ | | Chỉ NFT có listing của người bán này |
 | `owner` | địa chỉ | | Chỉ NFT của chủ này |
+| `category` | một id danh mục (xem `NftItem.category`) | | Chỉ NFT thuộc danh mục này. `khac` gồm cả NFT cũ chưa được gán danh mục. Id sai → 400 `VALIDATION_ERROR` |
 | `sort` | `lot` \| `price_asc` \| `price_desc` \| `recent` | `lot` | `lot`: tokenId tăng dần. `price_*`: theo giá, NFT không có listing xếp cuối. `recent`: block niêm yết giảm dần, không có listing xếp cuối. Hòa thì tokenId tăng dần |
 | `page` | số nguyên ≥ 1 | 1 | |
 | `limit` | 1–100 | 50 | |
@@ -234,6 +267,19 @@ Lịch sử của một NFT: mảng `ActivityEvent`, mới nhất trước. Tham
 
 Mọi NFT của một ví: mảng `NftItem`, theo tokenId tăng dần, tối đa 500. Địa chỉ sai định dạng → 400. Ví không có NFT → `[]`.
 
+### `GET /api/owners/:address/status`
+
+Trạng thái khóa và xác minh KYC của một địa chỉ ví. Địa chỉ sai định dạng → 400. Không nhận tham số query.
+
+```json
+{ "address": "0x…", "locked": false, "kycVerified": false, "kycRequired": true }
+```
+
+- `locked: true` khi ví có tài khoản đang bị quản trị viên khóa; ví chưa có tài khoản trả `false`.
+- `kycVerified: true` khi ví có tài khoản đã được duyệt KYC (`kyc.status === "approved"`); luôn trả giá trị thật trong CSDL kể cả khi KYC đang tắt.
+- `kycRequired: true` khi KYC đang bật (không có `kyc` trong `DISABLED_FEATURES`), `false` khi KYC đang tắt.
+- Không trả lý do, thời điểm hay người khóa/duyệt; lý do khóa chỉ hiện khi chủ ví đăng nhập bằng ví (403 `ACCOUNT_LOCKED` ở `POST /api/auth/siwe/verify`).
+
 ### `GET /api/activity`
 
 Hoạt động gần đây của sàn: mảng `ActivityEvent`.
@@ -263,7 +309,7 @@ Hoạt động gần đây của sàn: mảng `ActivityEvent`.
 }
 ```
 
-- `floorWei`: giá thấp nhất trong các listing `active`; `null` nếu không có.
+- `activeListings` và `floorWei`: chỉ tính các listing `active`, không tính niêm yết `suspended`, `unverified` (khi KYC đang bật) hoặc NFT bị ẩn; `floorWei` là `null` nếu không có.
 - `volumeWei`, `salesCount`: tổng giá và số lần của mọi `ItemSold`.
 - `feeBps`, `accumulatedFeesWei`, `paused`, `owner`: đọc từ contract sau mỗi vòng đồng bộ có event mới.
 
@@ -306,7 +352,7 @@ Mua bán NFT **không** cần đăng nhập: chỉ cần kết nối ví. Tài k
 
 ### Chống CSRF
 
-Mọi request `POST`, `PUT`, `PATCH`, `DELETE` tới `/api` phải có header `Origin` đúng bằng `PUBLIC_ORIGIN`. Thiếu hoặc khác thì trả 403 `CSRF_REJECTED`, trước khi đọc body. Trình duyệt luôn tự gửi `Origin` cho các request này; công cụ dòng lệnh phải tự thêm (ví dụ `curl -H "Origin: http://192.0.2.10:8080"`). Cookie `SameSite=Strict` là lớp bảo vệ thứ hai.
+Mọi request `POST`, `PUT`, `PATCH`, `DELETE` tới `/api` phải có header `Origin` đúng bằng `PUBLIC_ORIGIN`. Thiếu hoặc khác thì trả 403 `CSRF_REJECTED`, trước khi đọc body, và ghi cảnh báo `CSRF` (`sid: "CSRF-origin"`, bằng chứng gồm phương thức, đường dẫn và `Origin` đã gửi). Trình duyệt luôn tự gửi `Origin` cho các request này; công cụ dòng lệnh phải tự thêm (ví dụ `curl -H "Origin: http://192.0.2.10:8080"`). Cookie `SameSite=Strict` là lớp bảo vệ thứ hai.
 
 ### Kiểu `User`
 
@@ -318,12 +364,14 @@ Mọi request `POST`, `PUT`, `PATCH`, `DELETE` tới `/api` phải có header `O
   "address": null,
   "createdAt": "2026-12-09T08:00:00.000Z",
   "isAdmin": false,
+  "twoFactorEnabled": false,
   "consent": { "terms": 1, "privacy": 1, "at": "2026-12-09T08:00:00.000Z" }
 }
 ```
 
 - `username`: chỉ có với `kind = "password"`; `address` (chữ thường): chỉ có với `kind = "wallet"`. Trường còn lại là `null`.
 - `isAdmin`: `true` khi `kind = "wallet"` và `address` trùng `owner` của hợp đồng Marketplace (đọc từ `chain_state`). Tài khoản mật khẩu không bao giờ là quản trị viên.
+- `twoFactorEnabled`: `true` khi tài khoản (mật khẩu hoặc ví) đã bật xác thực hai lớp.
 - `consent`: phiên bản Điều khoản (`terms`) và Chính sách dữ liệu (`privacy`) người dùng đã đồng ý, và thời điểm đồng ý.
 
 ### Bài toán chống máy (proof-of-work)
@@ -364,6 +412,24 @@ Thay cho captcha hình ảnh: trình duyệt phải tìm một số sao cho kế
 - `captcha` (`purpose = login`) bắt buộc khi tên đăng nhập này **hoặc** IP này đã sai từ 3 lần trở lên. Bộ đếm sai tự xóa 15 phút sau lần sai gần nhất.
 - Sai lần thứ 5 với cùng một tên đăng nhập: khóa đăng nhập tên đó 15 phút và ghi cảnh báo `BRUTE_FORCE`. Trong thời gian khóa trả 429 `LOGIN_LOCKED` kèm header `Retry-After`, không kiểm mật khẩu. Tên không tồn tại cũng bị khóa như vậy.
 - Đúng: 200 `{ "user": User }`, đặt cookie phiên, xóa bộ đếm sai của tên đó. Bộ đếm theo IP **không** bị xóa (tránh việc kẻ tấn công đăng nhập tài khoản của chính mình để xóa dấu).
+- Mỗi lần sai ghi cảnh báo `LOGIN_FAILED` (`sid: "AUTH-password"`, bằng chứng là tên đăng nhập và số lần sai của IP, không bao giờ có mật khẩu).
+- Tài khoản đã bật 2FA: mật khẩu đúng thì **không** đặt cookie mà trả 200 `{ "twoFactorRequired": true, "ticket": "…", "expiresInSec": 300 }`. Bộ đếm sai của tên đó vẫn được xóa. Gửi tiếp `ticket` cùng mã ở `POST /api/auth/login/2fa`.
+- Tài khoản bị quản trị viên khóa: chỉ trả 403 `ACCOUNT_LOCKED` (kèm lý do nếu có) **khi mật khẩu đúng**; sai mật khẩu vẫn trả 401 `INVALID_CREDENTIALS` để không lộ trạng thái khóa. Khi bị khóa, mọi phiên của tài khoản bị xóa, phiên còn sót cũng bị bỏ qua.
+
+### `POST /api/auth/login/2fa`
+
+```json
+{ "ticket": "…", "code": "123456" }
+```
+
+- Dùng cho vé của cả đăng nhập mật khẩu và đăng nhập ví. Route chạy khi bật ít nhất một trong hai cách đăng nhập (`passwordLogin` hoặc `walletLogin`); nếu cách đăng nhập sinh ra vé đó đang tắt trong `DISABLED_FEATURES`, máy chủ xóa vé và trả 404 `FEATURE_DISABLED`.
+- `ticket`: 32 byte ngẫu nhiên (base64url) từ bước 1. Máy chủ chỉ lưu SHA-256 của nó trong `login_tickets`, hết hạn sau 5 phút, dùng một lần.
+- `code`: 6 chữ số của ứng dụng xác thực, hoặc một mã khôi phục dạng `xxxx-xxxx` (mỗi mã khôi phục chỉ dùng được một lần).
+- Mã 6 số theo chuẩn TOTP (RFC 6238, HMAC-SHA1, bước 30 giây), chấp nhận lệch một bước trước hoặc sau. Mỗi bước thời gian chỉ dùng được một lần, nên mã vừa dùng không dùng lại được.
+- Đúng: 200 `{ "user": User }` và đặt cookie phiên.
+- Sai: 401 `TWOFA_INVALID` và ghi cảnh báo `TWOFA_FAILED` (`sid: "AUTH-2fa"`). Một vé sai 5 lần thì bị hủy. Một tài khoản sai 5 lần trong 15 phút (tính cả các vé): 429 `TWOFA_LOCKED` kèm `Retry-After`, ghi cảnh báo `BRUTE_FORCE` (`sid: "BF-2fa"`).
+- Vé không tồn tại, đã dùng hoặc hết hạn: 401 `TWOFA_TICKET_EXPIRED` (`Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.`).
+- Tài khoản bị quản trị viên khóa: xóa vé đó và trả 403 `ACCOUNT_LOCKED` (khi khóa tài khoản, mọi phiên và vé đang chờ cũng bị xóa, phiên còn sót bị bỏ qua).
 
 ### `POST /api/auth/siwe/nonce`
 
@@ -387,9 +453,11 @@ Body `{ "address": "0x…" }`. Phản hồi:
 { "nonce": "Xr4M2kQe9TzL0bWc", "signature": "0x…", "consentTerms": true, "consentPrivacy": true }
 ```
 
-- Máy chủ lấy **và xóa ngay** bản ghi nonce, rồi khôi phục địa chỉ từ chữ ký trên đúng `message` đã phát. Nonce không có, hết hạn, hoặc địa chỉ khôi phục khác địa chỉ đã xin nonce: 401 `SIWE_INVALID`.
+- Máy chủ lấy **và xóa ngay** bản ghi nonce, rồi khôi phục địa chỉ từ chữ ký trên đúng `message` đã phát. Nonce không có, hết hạn, hoặc địa chỉ khôi phục khác địa chỉ đã xin nonce: 401 `SIWE_INVALID`. Nonce do `POST /api/me/2fa/disable/challenge` cấp không đăng nhập được.
 - Ví đăng nhập lần đầu cần `consentTerms` và `consentPrivacy` đều `true`; thiếu thì 400 `CONSENT_REQUIRED` (nonce đã bị xóa, phải xin nonce mới). Ví đã có tài khoản thì không cần hai trường này.
-- Thành công: 200 `{ "user": User }` và đặt cookie phiên.
+- Tài khoản ví bị quản trị viên khóa: sau khi xác minh chữ ký hợp lệ, trả 403 `ACCOUNT_LOCKED` (không tạo phiên và không cấp vé 2FA; khi bị khóa mọi phiên của tài khoản bị xóa, phiên còn sót cũng bị bỏ qua).
+- Tài khoản ví đã bật 2FA: chữ ký đúng thì **không** đặt cookie mà trả 200 `{ "twoFactorRequired": true, "ticket": "…", "expiresInSec": 300 }` như `POST /api/auth/login`; nhập mã ở `POST /api/auth/login/2fa`.
+- Thành công (chưa bật 2FA): 200 `{ "user": User }` và đặt cookie phiên.
 
 ### `GET /api/me`
 
@@ -403,9 +471,28 @@ Xóa phiên hiện tại (nếu có) và xóa cookie. Luôn trả 204.
 
 Body `{ "confirm": "<tên đăng nhập hoặc địa chỉ ví của tài khoản>" }`, so khớp không phân biệt hoa thường; sai thì 400 `VALIDATION_ERROR`. Xóa tài khoản, mọi phiên của tài khoản, bộ đếm đăng nhập sai của tên đăng nhập đó, mọi yêu cầu hỗ trợ và báo cáo NFT của tài khoản, rồi xóa cookie. Trả 204. Đây là cách thực hiện quyền xóa dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.
 
+### Xác thực hai lớp: `/api/me/2fa/*`
+
+Dùng được cho cả tài khoản mật khẩu và tài khoản ví. Cần phiên đăng nhập. Khóa bí mật lưu trong `users.twoFactor`, mã hóa AES-256-GCM bằng khóa `TWOFA_ENC_KEY`, gắn với mã tài khoản nên không chép sang tài khoản khác được. Mã khôi phục chỉ lưu dạng băm.
+
+| Phương thức | Đường dẫn | Body | Phản hồi |
+| --- | --- | --- | --- |
+| `POST` | `/api/me/2fa/setup` | không đọc body | `{ "secret": "<base32>", "otpauthUrl": "otpauth://totp/Atelier:<nhãn>?…", "qr": { "size", "modules": ["0101…"] } }` |
+| `POST` | `/api/me/2fa/enable` | `{ "code" }` | `{ "user": User, "recoveryCodes": ["abcd-efgh", …] }` (8 mã, chỉ trả **một lần**) |
+| `POST` | `/api/me/2fa/disable/challenge` | không đọc body | `{ "nonce", "message", "expiresAt" }` |
+| `POST` | `/api/me/2fa/disable` | `{ "password", "code" }` (tài khoản mật khẩu) hoặc `{ "nonce", "signature", "code" }` (tài khoản ví) | `{ "user": User }` |
+
+- `setup` dùng được cho cả hai loại tài khoản (nhãn `otpauth` là tên đăng nhập với tài khoản mật khẩu hoặc địa chỉ ví rút gọn `0x1234...abcd` với tài khoản ví), tạo khóa mới, giữ ở trạng thái chờ 10 phút; gọi lại thì thay khóa chờ cũ. `qr` là ma trận điểm của mã QR (mỗi chuỗi một hàng, `1` là ô đen) để giao diện tự vẽ, không cần thư viện hay ảnh từ máy chủ ngoài.
+- `enable` dùng được cho cả hai loại tài khoản, kiểm mã 6 số với khóa đang chờ. Hết 10 phút hoặc chưa gọi `setup`: 400 `TWOFA_NO_PENDING`. Sai mã: 401 `TWOFA_INVALID`. Đã bật: 409 `TWOFA_ALREADY_ENABLED`.
+- `disable/challenge`: chỉ tài khoản ví đã bật 2FA (tài khoản mật khẩu: 400 `WALLET_ACCOUNT_REQUIRED`; chưa bật 2FA: 400 `TWOFA_NOT_ENABLED`). Phát `nonce` dùng một lần, hết hạn sau 5 phút, cùng tin nhắn xác nhận tắt 2FA để ví ký.
+- `disable`:
+  - Tài khoản mật khẩu: gửi `{ "password", "code" }` (mật khẩu hiện tại và mã 6 số hoặc mã khôi phục). Sai mật khẩu: 401 `INVALID_CREDENTIALS`.
+  - Tài khoản ví: gửi `{ "nonce", "signature", "code" }`, trong đó `signature` là chữ ký `personal_sign` của `message` từ `disable/challenge` bằng đúng ví của tài khoản. Sai ví, sai tin nhắn, nonce đã dùng hoặc quá 5 phút: 401 `SIGNATURE_INVALID`.
+  - Sai mã (cả hai loại): 401 `TWOFA_INVALID`. Cả sai mật khẩu/chữ ký lẫn sai mã đều tính vào giới hạn 5 lần sai trong 15 phút, quá thì 429 `TWOFA_LOCKED`. Chưa bật: 400 `TWOFA_NOT_ENABLED`. Tắt xong thì xóa khóa bí mật và mọi mã khôi phục.
+
 ### Giới hạn riêng của phần đăng nhập
 
-- Nhóm `auth` (xem "Giới hạn tốc độ") áp dụng cho `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/siwe/verify`. Hai endpoint phát bài toán và nonce chỉ chịu nhóm `general`.
+- Nhóm `auth` (xem "Giới hạn tốc độ") áp dụng cho `POST /api/auth/login`, `POST /api/auth/login/2fa`, `POST /api/auth/register`, `POST /api/auth/siwe/verify`. Hai endpoint phát bài toán và nonce chỉ chịu nhóm `general`.
 - Máy chủ băm tối đa 2 mật khẩu cùng lúc (scrypt tốn nhiều bộ nhớ); quá 20 request đang chờ thì trả 503 `BUSY`.
 - Tắt từng cách đăng nhập bằng `DISABLED_FEATURES` (`walletLogin`, `passwordLogin`): endpoint tương ứng trả 404 `FEATURE_DISABLED`.
 
@@ -511,6 +598,77 @@ Quản trị viên là tài khoản có `isAdmin = true`: đăng nhập bằng v
 - `DELETE /api/admin/hidden/:tokenId`: NFT không bị ẩn → 404 `NFT_NOT_HIDDEN`. Báo cáo cũ giữ nguyên kết quả.
 - Endpoint quản trị chỉ chịu nhóm giới hạn `general`.
 
+### Quản lý người dùng (quản trị viên)
+
+Chỉ quản trị viên được gọi (chưa đăng nhập: 401 `UNAUTHENTICATED`; không phải quản trị viên: 403 `FORBIDDEN`). Chỉ chịu nhóm giới hạn `general`.
+
+| Phương thức | Đường dẫn | Tham số hoặc body | Phản hồi |
+| --- | --- | --- | --- |
+| `GET` | `/api/admin/users` | `q`, `status`, `kind`, `page`, `limit` | `{ "items": [AdminUser], "total", "page", "limit", "counts": { "all", "active", "locked" } }` |
+| `POST` | `/api/admin/users/:id/lock` | `{ "reason" }` | 200 `{ "user": AdminUser }` |
+| `POST` | `/api/admin/users/:id/unlock` | không đọc body | 200 `{ "user": AdminUser }` |
+| `DELETE` | `/api/admin/users/:id` | `{ "confirm" }` | 204 |
+
+Dạng `AdminUser`:
+
+```json
+{
+  "id": "665f...",
+  "kind": "password",
+  "username": "lan_anh",
+  "address": null,
+  "createdAt": "2026-12-08T10:00:00.000Z",
+  "lastLoginAt": "2026-12-09T08:00:00.000Z",
+  "twoFactorEnabled": true,
+  "isAdmin": false,
+  "locked": { "at": "2026-12-09T09:00:00.000Z", "reason": "Spam báo cáo" }
+}
+```
+
+- `username` chỉ có với `kind = "password"`, `address` chỉ có với `kind = "wallet"`; trường còn lại là `null`. `lastLoginAt`: chưa có thì `null`. `locked`: không bị khóa thì `null`. Không bao giờ trả `passwordHash`, dữ liệu bí mật 2FA hay địa chỉ quản trị viên đã khóa (`adminLock.by`).
+- Tham số `GET /api/admin/users`: `q` (chuỗi ≤ 64 ký tự, tìm theo tên đăng nhập hoặc địa chỉ ví, thoát ký tự đặc biệt trước khi đưa vào regex), `status` (`all` | `active` | `locked`, mặc định `all`), `kind` (`password` | `wallet`), `page` (1–10000, mặc định 1), `limit` (1–50, mặc định 20). Sắp xếp theo `createdAt` giảm dần. `counts` đếm trên mọi tài khoản, bỏ qua bộ lọc.
+- `POST /api/admin/users/:id/lock`: `reason` từ 3 đến 200 ký tự, một dòng. Xóa toàn bộ phiên và vé 2FA đang có của tài khoản để đăng xuất ngay trên mọi thiết bị, ghi nhật ký `user.lock`. Với tài khoản ví, khóa tài khoản làm niêm yết hợp lệ của ví đó chuyển sang `suspended` và website chặn đúc, niêm yết, mua (vẫn cho hủy niêm yết và rút tiền bán); hợp đồng trên blockchain không đổi nên giao dịch gọi thẳng vào hợp đồng không bị chặn.
+- `POST /api/admin/users/:id/unlock`: gỡ trạng thái khóa và ghi nhật ký `user.unlock`.
+- `DELETE /api/admin/users/:id`: `confirm` phải khớp tên đăng nhập (tài khoản mật khẩu) hoặc địa chỉ ví (tài khoản ví), so sánh chữ thường. Xóa tài khoản cùng phiên, vé 2FA, yêu cầu hỗ trợ, báo cáo và bộ đếm đăng nhập sai; ghi nhật ký `user.delete`.
+- Mã lỗi riêng: 404 `USER_NOT_FOUND` (không tìm thấy tài khoản), 400 `CANNOT_MODIFY_ADMIN` (không thể khóa hoặc xóa tài khoản quản trị viên), 409 `ALREADY_LOCKED` (tài khoản đang bị khóa), 409 `NOT_LOCKED` (tài khoản không bị khóa).
+
+## Xác minh KYC
+
+Đây là KYC **mô phỏng** phục vụ đồ án để xác minh người dùng đủ 18 tuổi trước khi giao dịch trên website Atelier (không dùng dịch vụ eKYC, không thu giấy tờ thật; giao diện yêu cầu dùng ảnh giấy tờ giả). Hợp đồng trên blockchain không đổi nên việc chặn đúc, niêm yết và mua chỉ áp dụng trên website, không chặn được giao dịch gọi thẳng vào hợp đồng (ví dụ qua Etherscan). Khi `DISABLED_FEATURES` chứa `kyc`, mọi endpoint dưới đây trả 404 `FEATURE_DISABLED`.
+
+### Endpoint KYC của người dùng: `/api/me/kyc*`
+
+Cần phiên đăng nhập và chỉ dành cho tài khoản ví (tài khoản mật khẩu trả 400 `KYC_WALLET_ONLY`). Các thao tác ghi (`PUT`, `POST`, `DELETE`) chịu giới hạn nhóm `auth` (10 yêu cầu / 15 phút) và kiểm tra `Origin`.
+
+| Phương thức | Đường dẫn | Body | Phản hồi |
+| --- | --- | --- | --- |
+| `GET` | `/api/me/kyc` | | `200 { "kyc": { "status", "submittedAt", "reviewedAt", "rejectReason", "draftUploaded" } }` |
+| `PUT` | `/api/me/kyc/document` | Dữ liệu nhị phân `image/jpeg` (tối đa 900 KB, tối thiểu 1 KB) | `200 { "uploaded": true, "size": <số byte> }` |
+| `POST` | `/api/me/kyc` | `{ "fullName", "birthDate", "confirmAdult": true, "consent": true }` | `200 { "kyc": { "status": "pending", "submittedAt", "reviewedAt": null, "rejectReason": null, "draftUploaded": false } }` |
+| `DELETE` | `/api/me/kyc` | không đọc body | `204` |
+
+- `status` là một trong `"none"`, `"pending"`, `"approved"`, `"rejected"`. `draftUploaded` là `true` khi có ảnh nháp trong `kyc_documents` chưa gửi hồ sơ và còn hạn. `GET /api/me/kyc` không trả ảnh.
+- `PUT /api/me/kyc/document`: chỉ nhận `Content-Type: image/jpeg` (sai kiểu → 415 `UNSUPPORTED_MEDIA_TYPE`), kiểm tra đầu/cuối JPEG (`FF D8 FF` … `FF D9`, tối thiểu 1 KB; sai → 400 `KYC_IMAGE_INVALID`), tối đa 900 KB (vượt → 413 `PAYLOAD_TOO_LARGE`). Ảnh nháp lưu trong `kyc_documents` và tự xóa sau 30 phút (TTL trên `expiresAt`). Nếu trạng thái đang `pending` → 409 `KYC_PENDING`; đã `approved` → 409 `KYC_ALREADY_VERIFIED`.
+- `POST /api/me/kyc`: `fullName` chuẩn hóa NFC, 2–80 ký tự chữ cái, khoảng trắng và dấu `. ' -`; `birthDate` dạng `YYYY-MM-DD`, là ngày có thật, không sau hôm nay, không quá 120 tuổi; `confirmAdult` và `consent` phải đúng bằng `true`. Máy chủ tự tính tuổi theo ngày hiện tại ở Việt Nam (UTC+7): dưới 18 tuổi thì xóa ngay bản ghi `kyc_documents` và trả 400 `KYC_UNDERAGE`. Thiếu ảnh nháp còn hạn → 400 `KYC_DOCUMENT_REQUIRED`. Thành công thì chuyển `users.kyc.status` sang `"pending"` và gỡ `expiresAt` khỏi `kyc_documents`.
+- `DELETE /api/me/kyc`: rút hồ sơ đang chờ duyệt (đưa trạng thái về `"none"`) và xóa bản ghi `kyc_documents`. Đã duyệt (`approved`) → 409 `KYC_ALREADY_VERIFIED`.
+- Xóa tài khoản (`DELETE /api/me` hoặc `DELETE /api/admin/users/:id`) cũng xóa ngay bản ghi `kyc_documents`.
+
+### Endpoint duyệt KYC của quản trị viên: `/api/admin/kyc*`
+
+Chỉ quản trị viên được gọi (chưa đăng nhập: 401 `UNAUTHENTICATED`; không phải quản trị viên: 403 `FORBIDDEN`). Chịu nhóm giới hạn `general`.
+
+| Phương thức | Đường dẫn | Tham số hoặc body | Phản hồi |
+| --- | --- | --- | --- |
+| `GET` | `/api/admin/kyc` | `status` (`pending` \| `approved` \| `rejected`, mặc định `pending`) | `200 { "items": [AdminKycItem] }` (tối đa 200) |
+| `GET` | `/api/admin/kyc/:userId/document` | | `200` ảnh `image/jpeg`, `Cache-Control: no-store`, `Content-Disposition: inline; filename="kyc.jpg"` |
+| `POST` | `/api/admin/kyc/:userId/approve` | không đọc body | `200 { "item": AdminKycItem }` |
+| `POST` | `/api/admin/kyc/:userId/reject` | `{ "reason" }` (3–200 ký tự, một dòng) | `200 { "item": AdminKycItem }` |
+
+- `AdminKycItem`: `{ "userId", "address", "status", "submittedAt", "reviewedAt", "reviewedBy", "rejectReason", "fullName", "birthDate", "age", "hasDocument" }`. Các trường `fullName`, `birthDate`, `age` chỉ có với `pending`; các trạng thái khác là `null`. Danh sách `pending` sắp theo `submittedAt` tăng dần; `approved` và `rejected` sắp theo `reviewedAt` giảm dần.
+- `GET /api/admin/kyc/:userId/document`: chỉ trả ảnh khi tài khoản là ví, trạng thái `pending` và còn bản ghi ảnh (thiếu → 404 `KYC_DOCUMENT_NOT_FOUND`). Mỗi lần xem ghi nhật ký `ADM-kyc.view`.
+- `POST /api/admin/kyc/:userId/approve`: kiểm lại tuổi từ `birthDate` (không đủ 18 → 409 `KYC_UNDERAGE`), chuyển trạng thái sang `"approved"`, **xóa ngay** bản ghi `kyc_documents` (ảnh, họ tên, ngày sinh), và ghi nhật ký `ADM-kyc.approve` (quản trị viên tự duyệt ví của mình thì ghi rõ `(tự duyệt)`).
+- `POST /api/admin/kyc/:userId/reject`: dùng cho cả từ chối hồ sơ `pending` lẫn thu hồi xác minh `approved` (trạng thái khác → 409 `KYC_NOT_REVIEWABLE`). Chuyển trạng thái sang `"rejected"`, lưu `rejectReason`, **xóa ngay** bản ghi `kyc_documents`, và ghi nhật ký `ADM-kyc.reject` (từ chối) hoặc `ADM-kyc.revoke` (thu hồi).
+
 ### Tắt tính năng
 
 `DISABLED_FEATURES` có `support`: mọi endpoint `/api/support/*` và `/api/admin/tickets*` trả 404 `FEATURE_DISABLED`. Có `reports`: `/api/reports` và `/api/admin/reports*` trả 404 `FEATURE_DISABLED`. Endpoint `/api/admin/hidden*` và việc ẩn NFT trong API đọc luôn hoạt động, để tắt báo cáo không làm NFT đã ẩn hiện lại.
@@ -532,6 +690,122 @@ Quản trị viên là tài khoản có `isAdmin = true`: đăng nhập bằng v
 - `reports`: người báo cáo, NFT, lý do, mô tả, kết quả xử lý.
 - `hidden_nfts`: NFT bị ẩn, lý do công khai, thời điểm, tài khoản quản trị đã ẩn.
 - `DELETE /api/me` xóa thêm mọi `tickets` và `reports` của tài khoản. NFT đã bị ẩn vẫn ẩn.
+
+## Tường lửa ứng dụng, chặn IP và giám sát an ninh
+
+Backend kiểm tra mọi request trước khi tới các route, theo thứ tự:
+
+1. Header của `/api`.
+2. **Chặn IP**: mọi đường dẫn do backend phục vụ.
+3. `POST /api/csp-report`.
+4. Giới hạn `general`.
+5. Chống CSRF.
+6. Đọc body JSON, tối đa 10 KB.
+7. **Tường lửa ứng dụng (WAF)**: mọi đường dẫn.
+8. Các route.
+
+Nginx không trả file ẩn. Lượt dò file ẩn (`/.env`, `/.git/…`) và trang quản trị phổ biến (`/wp-admin`, `/wp-login.php`, `/xmlrpc.php`, `/phpmyadmin`, `/pma`, `/adminer.php`, `/server-status`, `/actuator`) được Nginx chuyển cho backend để WAF ghi cảnh báo. Backend lỗi hoặc không chạy thì Nginx tự trả 404. Riêng `/.well-known/` là file tĩnh công khai (`security.txt`).
+
+### Chế độ IDS và IPS
+
+- Chế độ lưu ở `settings` (`_id: "mode"`). Giá trị ban đầu lấy từ biến `MODE`, mặc định `IDS`. Quản trị viên đổi chế độ bằng `POST /api/admin/security/mode`. Mỗi tiến trình đọc lại trong vòng 5 giây.
+- `IDS` (chỉ phát hiện): WAF ghi cảnh báo `action: "logged"` rồi cho request đi tiếp. Riêng lượt dò file nhận 404 `NOT_FOUND`. Ứng dụng vẫn an toàn nhờ kiểm tra tham số chặt (xem "Quy tắc kiểm tra tham số") và dữ liệu luôn được truyền tới MongoDB như chuỗi.
+- `IPS` (phát hiện và chặn): WAF ghi cảnh báo `action: "blocked"` và trả 403:
+
+  ```json
+  { "error": { "code": "WAF_BLOCKED", "message": "Yêu cầu bị tường lửa ứng dụng (WAF) chặn vì chứa mẫu tấn công: SQL Injection." } }
+  ```
+
+- Tự chặn IP (chỉ ở IPS): một IP bị WAF chặn 5 lần trong 10 phút thì được thêm vào `blocked_ips` trong 10 phút (`source: "auto"`) và ghi cảnh báo `IP_BLOCKED` (`sid: "IPS-autoblock"`). Bộ đếm nằm trong bộ nhớ của tiến trình.
+
+### WAF kiểm tra gì
+
+Theo thứ tự dưới đây, dừng ở luật khớp đầu tiên:
+
+1. `User-Agent` (300 ký tự đầu).
+2. Đường dẫn, xét cả dạng gốc và dạng đã giải mã URL.
+3. Query: tên tham số và giá trị (2000 ký tự đầu mỗi giá trị).
+4. Body JSON: tên trường và giá trị chuỗi, tối đa 6 tầng lồng nhau và 300 nút.
+
+WAF **không** xét giá trị của trường có tên chứa `pass`, `captcha`, `signature`, `secret`, `token`, `ticket`, `nonce`, `otp`, `recovery`, hay tên đúng bằng `code`, và toàn bộ body của `POST /api/auth/siwe/verify`. Nhờ vậy mật khẩu và mã bí mật không bao giờ bị chép vào cảnh báo.
+
+| Nhóm luật | Mã luật | Ví dụ bị bắt | `type` của cảnh báo |
+| --- | --- | --- | --- |
+| SQL Injection | `SQLI-1` … `SQLI-5` | `' OR 1=1 --`, `UNION SELECT`, `; DROP TABLE`, `SLEEP(5)`, `information_schema` | `WAF_SQLI` |
+| XSS | `XSS-1` … `XSS-5` | `<script>`, `javascript:`, `onerror=`, `<iframe`, `document.cookie` | `WAF_XSS` |
+| Duyệt thư mục | `TRAV-1`, `TRAV-2` | `../`, `%2e%2e%2f`, `/etc/passwd`, `win.ini` | `WAF_TRAVERSAL` |
+| NoSQL Injection | `NOSQL-1`, `NOSQL-2` | giá trị `{"$ne": …}`, tham số `owner[$ne]`, trường tên `$where` | `WAF_NOSQL` |
+| Dò file nhạy cảm | `PROBE-1`, `PROBE-2` | `/.env`, `/.git/config`, `/wp-login.php`, `/phpmyadmin/` | `WAF_PROBE` |
+| Công cụ quét | `SCAN-1` | `User-Agent` chứa `sqlmap`, `nikto`, `nmap`, `nuclei`… | `WAF_SCANNER` |
+
+`sid` của cảnh báo là `WAF-` cộng mã luật, ví dụ `WAF-SQLI-1`.
+
+### Chặn IP
+
+- IP có trong `blocked_ips` (chưa hết hạn) nhận 403 ở mọi đường dẫn do backend phục vụ:
+
+  ```json
+  { "error": { "code": "IP_BLOCKED", "message": "Địa chỉ IP của bạn đang bị chặn tạm thời do có dấu hiệu tấn công. Thử lại sau 10 phút." } }
+  ```
+
+  Chặn có thời hạn thì kèm `Retry-After` (giây). Chặn vĩnh viễn: thông báo "Địa chỉ IP của bạn đã bị quản trị viên chặn.", không có `Retry-After`.
+- Ngoại lệ: request có phiên của quản trị viên vẫn đi qua, để chủ sàn lỡ bị chặn vẫn mở được trang giám sát và bỏ chặn.
+- Bản ghi hết hạn tự xóa nhờ chỉ mục TTL trên `expiresAt`. Kết quả kiểm tra được lưu đệm 5 giây trong mỗi tiến trình.
+- Frontend gặp `IP_BLOCKED` hoặc `WAF_BLOCKED` thì hiện băng báo ở đầu trang. Với `IP_BLOCKED`, băng báo kèm đồng hồ đếm ngược theo `Retry-After`.
+
+### Bảng `alerts`
+
+- Mỗi cảnh báo có dạng `{ ts, ip, type, sid, message, evidence, action, mode }` và được giữ 90 ngày (chỉ mục TTL).
+- `evidence` của WAF chỉ gồm phương thức, đường dẫn, vị trí (`header`, `path`, `query`, `body`), tên trường và tối đa 120 ký tự của mẫu bị bắt.
+- Cảnh báo của WAF, chống CSRF, tự chặn IP và thao tác quản trị bị giới hạn 30 bản ghi mỗi phút cho mỗi IP và 300 mỗi phút cho toàn máy chủ, để kẻ tấn công không làm đầy cơ sở dữ liệu.
+
+| `type` | `sid` | Ghi khi |
+| --- | --- | --- |
+| `WAF_SQLI`, `WAF_XSS`, `WAF_TRAVERSAL`, `WAF_NOSQL`, `WAF_PROBE`, `WAF_SCANNER` | `WAF-<mã luật>` | WAF phát hiện mẫu tấn công |
+| `IP_BLOCKED` | `IPS-autoblock` | IPS tự chặn một IP |
+| `CSRF` | `CSRF-origin` | Request ghi dữ liệu có `Origin` lạ hoặc thiếu |
+| `RATE_LIMIT` | `RL-<nhóm>` | Lần đầu một IP vượt hạn mức trong một cửa sổ |
+| `LOGIN_FAILED` | `AUTH-password` | Đăng nhập sai mật khẩu |
+| `TWOFA_FAILED` | `AUTH-2fa` | Nhập sai mã 2FA (`evidence` là `{ username, failures }` với tài khoản mật khẩu, `{ address, failures }` với tài khoản ví) |
+| `BRUTE_FORCE` | `BF-login`, `BF-2fa` | Khóa tên đăng nhập sau 5 lần sai mật khẩu, hoặc khóa nhập mã 2FA sau 5 lần sai |
+| `CSP_VIOLATION` | xem "Báo cáo vi phạm CSP" | Trình duyệt báo vi phạm CSP |
+| `ADMIN_ACTION` | `ADM-<thao tác>` (`ADM-kyc.view`, `ADM-kyc.approve`, `ADM-kyc.reject`, `ADM-kyc.revoke`, …) | Quản trị viên thao tác (xem "Nhật ký thao tác quản trị") |
+| `BACKUP` | `OPS-backup` | Script sao lưu hằng ngày chạy xong |
+| `RESTORE_TEST` | `OPS-restore-test` | Script kiểm tra phục hồi chạy xong |
+
+`action` là một trong: `logged` (chỉ ghi lại), `blocked` (đã chặn), `throttled` (đã giới hạn), `locked` (đã khóa), `captcha` (bắt đầu đòi captcha), `browser-blocked` (trình duyệt đã chặn).
+
+### API giám sát: `/api/admin/security/*`
+
+Chỉ quản trị viên được gọi (như "Endpoint cho quản trị viên"); chỉ chịu nhóm giới hạn `general`.
+
+| Phương thức | Đường dẫn | Tham số hoặc body | Phản hồi |
+| --- | --- | --- | --- |
+| `GET` | `/api/admin/security/alerts` | `since` (ngày giờ ISO, lấy từ thời điểm này trở đi), `limit` 1–200, mặc định 50 | `{ "alerts": [Alert], "serverTime" }`, mới nhất trước |
+| `GET` | `/api/admin/security/summary` | | `{ "mode", "since", "total", "blocked", "byType": { "<type>": số }, "topIps": [{ "ip", "count" }], "blockedIps" }`, tính trong 24 giờ qua |
+| `GET` | `/api/admin/security/blocked-ips` | | `{ "items": [BlockedIp] }`, chặn gần nhất trước |
+| `POST` | `/api/admin/security/blocked-ips` | `{ "ip", "minutes", "reason" }` | 201 `{ "item": BlockedIp }` |
+| `DELETE` | `/api/admin/security/blocked-ips/:ip` | | `{ "ok": true }`; IP không bị chặn: 404 `IP_NOT_BLOCKED` |
+| `POST` | `/api/admin/security/mode` | `{ "mode": "IDS" \| "IPS" }` | `{ "mode" }` |
+
+- `Alert`: `{ "id", "ts", "ip", "type", "sid", "message", "action", "mode", "evidence" }`.
+- `BlockedIp`: `{ "ip", "reason", "source": "auto" | "manual", "createdAt", "expiresAt", "createdBy" }`. `expiresAt = null` nghĩa là chặn vĩnh viễn; `createdBy` là địa chỉ ví quản trị viên (chặn tự động thì `null`).
+- `ip`: địa chỉ IPv4 hoặc IPv6 hợp lệ. `minutes`: 0 (vĩnh viễn) hoặc 1–10080 (tối đa 7 ngày). `reason`: 1–200 ký tự, bỏ trống thì là "Quản trị viên chặn thủ công".
+- `summary.blocked`: số cảnh báo có `action` là `blocked`, `locked`, `throttled` hoặc `browser-blocked`.
+
+### Nhật ký thao tác quản trị
+
+Mỗi thao tác của quản trị viên ghi một cảnh báo `ADMIN_ACTION` (`action: "logged"`). `evidence` gồm `actor` (địa chỉ ví quản trị viên), `op` và mã của đối tượng bị tác động.
+
+| `op` | Thao tác |
+| --- | --- |
+| `ticket.reply`, `ticket.close` | Trả lời, đóng yêu cầu hỗ trợ |
+| `report.resolve` | Xử lý báo cáo NFT vi phạm |
+| `nft.hide`, `nft.unhide` | Ẩn, bỏ ẩn NFT |
+| `security.mode` | Đổi chế độ IDS/IPS |
+| `security.block`, `security.unblock` | Chặn, bỏ chặn IP |
+| `user.lock`, `user.unlock`, `user.delete` | Khóa, mở khóa, xóa tài khoản người dùng |
+| `kyc.view`, `kyc.approve`, `kyc.reject`, `kyc.revoke` | Xem ảnh giấy tờ KYC (`ADM-kyc.view`), duyệt (`ADM-kyc.approve`), từ chối (`ADM-kyc.reject`), thu hồi (`ADM-kyc.revoke`) |
 
 ## Báo cáo vi phạm CSP
 

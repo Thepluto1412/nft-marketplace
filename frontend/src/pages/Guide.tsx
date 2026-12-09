@@ -45,17 +45,17 @@ export default function Guide() {
           Mua NFT lần đầu
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Ba bước từ lúc cài ví tới khi tác phẩm nằm trong Danh mục của bạn. Mọi thứ chạy trên mạng thử Sepolia, không tốn tiền thật.
+          Ba bước từ lúc cài ví tới khi tác phẩm nằm trong mục NFT của tôi. Mọi thứ chạy trên mạng thử Sepolia, không tốn tiền thật.
         </p>
       </header>
 
-      {/* 1. Ba bước để mua */}
+      {/* 1. Bốn bước để mua */}
       <section className="panel-surface p-5 space-y-4">
         <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-          Ba bước để mua
+          Bốn bước để mua
         </h2>
 
-        <ol className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <ol className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {/* Bước 01 */}
           <li className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3.5 flex flex-col gap-2">
             <span
@@ -173,17 +173,38 @@ export default function Guide() {
               03
             </span>
             <h3 className="font-sans font-semibold text-sm text-[var(--text)]">
-              Mua và xem trong Danh mục
+              Xác minh KYC (đủ 18 tuổi)
             </h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Ở Phòng tranh, chọn một tác phẩm đang bán rồi bấm “Mua ngay”. MetaMask sẽ hiện số tiền cần trả — kiểm tra kỹ rồi xác nhận. Khi giao dịch được ghi vào khối (mỗi khối Sepolia khoảng 12 giây), tác phẩm sẽ xuất hiện trong mục Danh mục.
+              Atelier có nội dung dành cho người từ 18 tuổi trở lên. Đăng nhập bằng ví, mở trang Tài khoản và gửi hồ sơ xác minh gồm họ tên, ngày sinh và ảnh giấy tờ giả (đây là bản mô phỏng). Quản trị viên duyệt xong thì ví mới đúc, niêm yết hay mua NFT được trên website.
+            </p>
+            <div className="mt-auto pt-2">
+              <Link to="/account" className="btn-primary">
+                Mở trang Tài khoản
+              </Link>
+            </div>
+          </li>
+
+          {/* Bước 04 */}
+          <li className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3.5 flex flex-col gap-2">
+            <span
+              aria-hidden="true"
+              className="w-7 h-6 rounded-[6px] bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] tabular font-mono text-xs font-semibold flex items-center justify-center shrink-0"
+            >
+              04
+            </span>
+            <h3 className="font-sans font-semibold text-sm text-[var(--text)]">
+              Mua và xem trong NFT của tôi
+            </h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
+              Ở Phòng tranh, chọn một tác phẩm đang bán rồi bấm “Mua ngay”. MetaMask sẽ hiện số tiền cần trả — kiểm tra kỹ rồi xác nhận. Khi giao dịch được ghi vào khối (mỗi khối Sepolia khoảng 12 giây), tác phẩm sẽ xuất hiện trong mục NFT của tôi.
             </p>
             <div className="mt-auto pt-2 flex flex-wrap gap-2">
               <Link to="/" className="btn-primary">
                 Tới Phòng tranh
               </Link>
               <Link to="/portfolio" className="btn-secondary">
-                Mở Danh mục
+                Mở NFT của tôi
               </Link>
             </div>
           </li>
@@ -279,7 +300,7 @@ export default function Guide() {
 
         <ol className="space-y-2.5 text-xs text-[var(--muted)] leading-relaxed list-decimal pl-5">
           <li>
-            Ở mục Danh mục, chọn tác phẩm của bạn và bấm “Niêm yết”. Lần đầu, MetaMask sẽ hỏi cấp quyền để sàn chuyển NFT khi có người mua; sau đó bạn đặt giá. NFT vẫn nằm trong ví của bạn cho tới khi có người mua.
+            Ở mục NFT của tôi, chọn tác phẩm của bạn và bấm “Niêm yết”. Lần đầu, MetaMask sẽ hỏi cấp quyền để sàn chuyển NFT khi có người mua; sau đó bạn đặt giá. NFT vẫn nằm trong ví của bạn cho tới khi có người mua.
           </li>
           <li>
             Bạn có thể hủy niêm yết bất cứ lúc nào bằng “Hủy niêm yết”.
@@ -288,10 +309,10 @@ export default function Guide() {
             {displayFeePercent ? (
               <>
                 Khi tác phẩm được bán, tiền (đã trừ phí sàn{' '}
-                <span className="tabular font-mono text-[var(--text)]">{displayFeePercent}</span>) nằm ở mục “Tiền bán chờ rút” trong Danh mục. Bấm “Rút về ví” để chuyển về ví của bạn.
+                <span className="tabular font-mono text-[var(--text)]">{displayFeePercent}</span>) nằm ở mục “Tiền bán chờ rút” trong trang NFT của tôi. Bấm “Rút về ví” để chuyển về ví của bạn.
               </>
             ) : (
-              'Khi tác phẩm được bán, tiền (đã trừ phí sàn) nằm ở mục “Tiền bán chờ rút” trong Danh mục. Bấm “Rút về ví” để chuyển về ví của bạn.'
+              'Khi tác phẩm được bán, tiền (đã trừ phí sàn) nằm ở mục “Tiền bán chờ rút” trong trang NFT của tôi. Bấm “Rút về ví” để chuyển về ví của bạn.'
             )}
           </li>
         </ol>
@@ -315,7 +336,7 @@ export default function Guide() {
 
           <details className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px]">
             <summary className="cursor-pointer p-3.5 text-sm font-medium text-[var(--text)] rounded-[6px]">
-              Đã mua nhưng chưa thấy NFT trong Danh mục?
+              Đã mua nhưng chưa thấy tác phẩm trong NFT của tôi?
             </summary>
             <div className="px-3.5 pb-3.5 text-xs text-[var(--muted)] leading-relaxed space-y-2">
               <p>

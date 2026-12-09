@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bảng điều khiển demo tấn công</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title-group">
+      <h1>Bảng điều khiển demo tấn công</h1>
+      <p class="subtitle">Chỉ dùng cho đồ án: gửi tấn công thật tới web của chính nhóm để minh họa cách phòng thủ.</p>
+    </div>
+
+    <div class="topbar-controls">
+      <fieldset class="target-group">
+        <legend class="sr-only">Chọn đích tấn công</legend>
+        <div id="target-list" class="target-options"></div>
+      </fieldset>
+
+      <div class="mode-group">
+        <span id="mode-badge" class="mode-badge mode-unknown">Chế độ của web: không đọc được</span>
+        <button type="button" id="refresh-mode-btn" class="btn-secondary">Làm mới</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="connection-banner" class="connection-banner" role="alert" hidden></div>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Danh sách kịch bản">
+      <h2 class="sidebar-heading">Kịch bản tấn công</h2>
+      <div id="scenario-list" class="scenario-list"></div>
+    </aside>
+
+    <main class="main-panel">
+      <section class="scenario-header">
+        <div class="scenario-header-info">
+          <h2 id="scenario-title" class="scenario-title">Chọn một kịch bản</h2>
+          <p id="scenario-summary" class="scenario-summary"></p>
+        </div>
+        <button type="button" id="run-btn" class="btn-primary" disabled>Chạy tấn công</button>
+      </section>
+
+      <div id="run-error" class="run-error" role="alert" hidden></div>
+
+      <section id="ratelimit-panel" class="special-panel" hidden>
+        <h3 class="special-heading">Biểu đồ tần suất phản hồi</h3>
+        <div id="ratelimit-grid" class="ratelimit-grid" aria-label="Lưới phản hồi theo từng yêu cầu"></div>
+        <p id="ratelimit-note" class="special-note" hidden></p>
+      </section>
+
+      <section id="clickjacking-panel" class="special-panel" hidden>
+        <h3 class="special-heading">Thử nghiệm nhúng trang trong iframe</h3>
+        <div id="clickjacking-frame-box" class="clickjacking-box"></div>
+        <p class="special-note">Trình duyệt từ chối nhúng web vào trang này, nên khung để trống.</p>
+      </section>
+
+      <div id="run-summary" class="run-summary" hidden></div>
+
+      <section id="steps-list" class="steps-list" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

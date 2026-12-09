@@ -92,7 +92,8 @@ docker compose up -d
 docker compose restart web
 ```
 
-- `init-env.sh` chỉ thêm vào `.env` cũ những khóa bản mới cần mà còn thiếu (như `CAPTCHA_SECRET`), không đổi giá trị nào đã có và không in giá trị ra màn hình.
+- `init-env.sh` chỉ thêm vào `.env` cũ những khóa bản mới cần mà còn thiếu (như `CAPTCHA_SECRET`, `TWOFA_ENC_KEY`), không đổi giá trị nào đã có và không in giá trị ra màn hình.
+- `TWOFA_ENC_KEY` là khóa mã hóa bí mật 2FA của người dùng (AES-256-GCM). Không đổi và không xóa dòng này: mất khóa thì tài khoản đã bật 2FA không dùng được mã từ ứng dụng nữa, chỉ còn mã khôi phục.
 - Ở chế độ HTTPS (có `COMPOSE_FILE` trong `.env`), các lệnh cập nhật trên giữ nguyên.
 - Lệnh `nginx -t` kiểm tra cấu hình Nginx mới trong một container tạm, trước khi thay container web đang chạy. Nếu nó báo lỗi thì **dừng lại, không chạy `up -d`**: web cũ vẫn chạy bình thường trong lúc sửa.
 - `restart web` cần cho lần cập nhật chỉ đổi cấu hình Nginx. `tar` xóa rồi tạo lại từng file, còn container web gắn từng file cấu hình riêng lẻ, nên nếu image web không đổi thì `up -d` giữ nguyên container và Nginx vẫn đọc bản cũ.
@@ -113,6 +114,24 @@ curl -s http://127.0.0.1:8080/item/5 | grep og:title
 
 Link cũ dạng `http://192.0.2.10:8080/#/item/5` vẫn mở được: trang tự chuyển sang `/item/5`.
 
+## Sao lưu và phục hồi
+
+Chạy trong `/opt/nft-marketplace/deploy`, bằng quyền root.
+
+| Việc | Lệnh |
+|---|---|
+| Sao lưu ngay | `sh backup.sh` |
+| Thử phục hồi (vào CSDL tạm `nft_restore_test`, không đụng dữ liệu thật) | `sh restore-test.sh` |
+| Phục hồi thật khi có sự cố (dừng backend, **ghi đè** toàn bộ `nft_marketplace`) | `sh restore.sh /var/backups/nft-marketplace/<file>.archive.gz --yes-overwrite-live` |
+| Cài hoặc cài lại lịch tự động | `sh install-backup-cron.sh` |
+| Gỡ lịch tự động | `rm /etc/cron.d/nft-marketplace-backup` |
+
+- Bản sao lưu nằm ở `/var/backups/nft-marketplace` (chỉ root đọc được), mỗi file `atelier-<thời điểm UTC>.archive.gz` có kèm file `.sha256`. Giữ 7 bản mới nhất.
+- Lịch tự động (cài ngày 9/12/2026): sao lưu lúc 03:15 giờ Việt Nam mỗi ngày, thử phục hồi lúc 03:45 sáng Chủ nhật. Log ghi vào `/var/log/nft-marketplace-backup.log`.
+- Mỗi lần sao lưu hay thử phục hồi đều ghi một dòng vào bảng `alerts` (loại `BACKUP`, `RESTORE_TEST`), xem ở trang Giám sát an ninh, bộ lọc **Hệ thống**.
+- Kéo bản mới nhất về máy Windows (chạy ở thư mục gốc repo): `.\deploy\pull-backup.ps1`. File lưu ở thư mục `atelier-backups` cạnh thư mục repo (ngoài git), kiểm tra SHA-256 sau khi tải và giữ 14 bản.
+- Bản sao lưu không chứa `.env`. Muốn phục hồi sang máy khác thì cần mang theo cả `TWOFA_ENC_KEY` cũ (xem mục trên).
+
 ## Lệnh hay dùng (chạy trong `/opt/nft-marketplace/deploy`)
 
 | Việc | Lệnh |
@@ -130,14 +149,13 @@ Link cũ dạng `http://192.0.2.10:8080/#/item/5` vẫn mở được: trang t�
 - Không bật `ufw`: bật lên có thể khóa SSH và làm hỏng mạng Docker của người khác.
 - Không chạy `apt upgrade`, `do-release-upgrade` hay khởi động lại máy khi chưa hỏi chủ máy.
 - Không đổi cấu hình các dịch vụ khác đang cài trên máy.
-- Tấn công thử chỉ nhắm vào cổng 8080, không DoS, và chỉ khi chủ máy đã đồng ý.
-  - Ở chế độ HTTPS, cổng 8080 chỉ trả `301`, nên request tấn công thử không tới được backend. Trước khi chạy bài tấn công thử, hỏi lại chủ máy: quay tạm về chế độ HTTP, hay được nhắm vào `https://atalier.click`.
+- Tấn công thử chỉ nhắm vào web của nhóm (`https://atalier.click`, hoặc cổng 8443 của nhóm cho bài "đánh thẳng vào máy chủ gốc"), không DoS, và không đụng dịch vụ của người khác trên máy. Dùng bảng điều khiển `tools/attack-demo` (gửi tuần tự, tối đa 45 yêu cầu mỗi lượt); kịch bản demo ở `docs/SECURITY_DEMO.md`.
 - Không đưa `/etc/nft-marketplace/tls/origin.key` vào git, chat hay email.
 
 ## Còn thiếu
 
-- **Lớp bảo vệ mới làm một phần.**
-  - Đã có: giới hạn tốc độ theo từng nhóm đường dẫn (cảnh báo `RATE_LIMIT`), phát hiện dò mật khẩu (`BRUTE_FORCE`), kiểm tra `Origin` chống CSRF, header bảo mật, và báo cáo vi phạm CSP từ trình duyệt (`CSP_VIOLATION`).
-  - Chưa có: ghi log từng request (collection `request_logs` đã tạo nhưng chưa có gì ghi vào), phát hiện mẫu SQLi/XSS, tự chặn IP (`blocked_ips` chưa dùng).
-  - Chế độ IPS chưa có tác dụng: `MODE=IPS` được chấp nhận nhưng hiện chỉ được ghi vào từng cảnh báo, chưa đổi cách xử lý request.
-  - `TRUST_PROXY=uniquelocal` đã đặt sẵn để backend đọc đúng IP thật của người truy cập.
+- **Lớp bảo vệ.**
+  - Đã có: giới hạn tốc độ theo từng nhóm đường dẫn (cảnh báo `RATE_LIMIT`), phát hiện dò mật khẩu (`BRUTE_FORCE`), kiểm tra `Origin` chống CSRF, header bảo mật, báo cáo vi phạm CSP (`CSP_VIOLATION`), WAF tự viết (SQLi, XSS, NoSQL Injection, duyệt thư mục, dò file, công cụ quét), chế độ IDS/IPS đổi ngay trên trang Giám sát an ninh, IPS tự chặn IP 10 phút sau 5 yêu cầu tấn công trong 10 phút, chặn và bỏ chặn IP thủ công, nhật ký thao tác quản trị, xác thực hai lớp, sao lưu tự động. Chi tiết ở `docs/API.md`.
+  - `MODE` trong `.env` chỉ là chế độ lúc khởi động lần đầu; sau đó chế độ lưu trong bảng `settings` và đổi trên trang Giám sát an ninh.
+  - Chưa có: ghi log từng request (collection `request_logs` đã tạo nhưng chưa có gì ghi vào).
+  - `TRUST_PROXY=uniquelocal`: backend đọc đúng IP thật của người truy cập sau Cloudflare và Nginx (đã kiểm tra trên web thật ngày 9/12/2026: IP giả trong `X-Forwarded-For` không được tin).

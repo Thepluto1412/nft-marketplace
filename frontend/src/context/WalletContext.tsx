@@ -13,6 +13,8 @@ import { getInjectedEthereum } from '../chain/provider'
 import { decodeError, decodeErrorText } from '../chain/errors'
 import { formatEth } from '../lib/format'
 import { copyText } from '../lib/clipboard'
+import { loadRuntimeConfig } from '../lib/runtimeConfig'
+import { fetchWalletStatus } from '../lib/walletLockApi'
 
 interface WalletState {
   provider: BrowserProvider | null
@@ -30,6 +32,10 @@ interface WalletState {
   disconnect: () => void
   copyAddress: () => void
   copied: boolean
+  walletLocked: boolean
+  walletKycVerified: boolean | null
+  kycRequired: boolean
+  recheckWalletLock: () => Promise<boolean>
 }
 
 const WalletCtx = createContext<WalletState>({} as WalletState)
@@ -59,17 +65,67 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [isConnecting, setIsConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [walletLocked, setWalletLocked] = useState(false)
+  const [walletKycVerified, setWalletKycVerified] = useState<boolean | null>(null)
+  const [kycRequired, setKycRequired] = useState(false)
 
   const syncSeqRef = useRef(0)
+  const lockCheckSeqRef = useRef(0)
+  const addressRef = useRef<string | null>(null)
+  addressRef.current = address
+
+  useEffect(() => {
+    let mounted = true
+    void loadRuntimeConfig().then((rc) => {
+      if (mounted) {
+        setKycRequired(rc?.features?.kyc === true)
+      }
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const checkWalletLockFor = useCallback(async (targetAddress: string | null): Promise<boolean> => {
+    const seq = ++lockCheckSeqRef.current
+    if (!targetAddress) {
+      setWalletLocked(false)
+      setWalletKycVerified(null)
+      return false
+    }
+    try {
+      const status = await fetchWalletStatus(targetAddress)
+      if (lockCheckSeqRef.current !== seq || addressRef.current !== targetAddress) {
+        return status.locked
+      }
+      setWalletLocked(status.locked)
+      setWalletKycVerified(status.kycVerified)
+      return status.locked
+    } catch (err) {
+      console.warn('[WalletContext] Kiểm tra trạng thái ví lỗi:', err)
+      if (lockCheckSeqRef.current === seq && addressRef.current === targetAddress) {
+        setWalletLocked(false)
+        setWalletKycVerified(null)
+      }
+      return false
+    }
+  }, [])
+
+  const recheckWalletLock = useCallback(async (): Promise<boolean> => {
+    return checkWalletLockFor(addressRef.current)
+  }, [checkWalletLockFor])
 
   const disconnect = useCallback(() => {
     syncSeqRef.current += 1
+    lockCheckSeqRef.current += 1
     setProvider(null)
     setSigner(null)
     setAddress(null)
     setBalanceWei(null)
     setBalanceEth(null)
     setChainId(null)
+    setWalletLocked(false)
+    setWalletKycVerified(null)
   }, [])
 
   const updateBalance = useCallback(async (bp: BrowserProvider, addr: string, seq: number) => {
@@ -252,6 +308,35 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     void syncWallet(false)
   }, [syncWallet])
 
+  // Kiểm tra trạng thái khóa ví và KYC khi đổi ví, khi cửa sổ nhận focus hoặc tab hiện lại
+  useEffect(() => {
+    if (!address) {
+      lockCheckSeqRef.current += 1
+      setWalletLocked(false)
+      setWalletKycVerified(null)
+      return
+    }
+    setWalletLocked(false)
+    setWalletKycVerified(null)
+    void checkWalletLockFor(address)
+
+    const onFocus = () => {
+      void checkWalletLockFor(address)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkWalletLockFor(address)
+      }
+    }
+
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [address, checkWalletLockFor])
+
   const isWrongNetwork = Boolean(
     address && chainId !== null && chainId !== ACTIVE_NETWORK.chainId,
   )
@@ -276,6 +361,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         disconnect,
         copyAddress,
         copied,
+        walletLocked,
+        walletKycVerified,
+        kycRequired,
+        recheckWalletLock,
       }}
     >
       {children}

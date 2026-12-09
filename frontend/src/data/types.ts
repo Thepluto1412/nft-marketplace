@@ -1,4 +1,4 @@
-export type ListingStatus = 'active' | 'stale' | 'unapproved'
+export type ListingStatus = 'active' | 'stale' | 'unapproved' | 'suspended' | 'unverified'
 
 export interface Listing {
   seller: string

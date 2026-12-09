@@ -52,12 +52,14 @@
 // ---------------------------------------------------------------------------
 //
 // users          { kind: 'password'|'wallet', username?, address?, passwordHash?,
-//                  createdAt, lastLoginAt, consent: { terms: 1, privacy: 1, at } }
+//                  twoFactor?, adminLock?, createdAt, lastLoginAt, consent: { terms: 1, privacy: 1, at } }
 //   Trường không dùng bỏ hẳn (không ghi null) để chỉ số partial hoạt động.
+//   adminLock { at, reason, by }: quản trị viên khóa tài khoản; có trường này thì không đăng nhập được và mọi phiên bị bỏ qua.
 // sessions       { _id: <sha256 hex của token>, userId, createdAt, expiresAt }
 //   Không lưu IP hay user agent (tối thiểu hóa dữ liệu).
 // siwe_nonces    { _id: nonce, address (chữ thường), message, expiresAt }
 // login_attempts { _id: 'u:<tên>' | 'ip:<ip>', fails, firstAt, expiresAt, lockedUntil? }
+// login_tickets  { _id: <sha256 hex của ticket>, userId, createdAt, expiresAt, attempts }
 // captcha_used   { _id: <id của bài>, expiresAt }
 //
 // ---------------------------------------------------------------------------
@@ -86,10 +88,12 @@ const COLLECTIONS = Object.freeze({
   sessions: 'sessions',
   siweNonces: 'siwe_nonces',
   loginAttempts: 'login_attempts',
+  loginTickets: 'login_tickets',
   captchaUsed: 'captcha_used',
   tickets: 'tickets',
   reports: 'reports',
   hiddenNfts: 'hidden_nfts',
+  kycDocuments: 'kyc_documents',
 });
 
 const LOG_TTL_SECONDS = 30 * 24 * 3600;
@@ -150,6 +154,9 @@ async function ensureIndexes(db) {
     c(COLLECTIONS.loginAttempts).createIndexes([
       { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
     ]),
+    c(COLLECTIONS.loginTickets).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
     c(COLLECTIONS.captchaUsed).createIndexes([
       { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
     ]),
@@ -173,6 +180,9 @@ async function ensureIndexes(db) {
     c(COLLECTIONS.hiddenNfts).createIndexes([
       { key: { nft: 1, tokenId: 1 }, name: 'uniq_token', unique: true },
       { key: { hiddenAt: -1 }, name: 'hidden_desc' },
+    ]),
+    c(COLLECTIONS.kycDocuments).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
     ]),
   ]);
 }

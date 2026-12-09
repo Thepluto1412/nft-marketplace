@@ -6,6 +6,7 @@ const FEATURE_NAMES = Object.freeze([
   'passwordLogin',
   'support',
   'reports',
+  'kyc',
 ]);
 
 /**

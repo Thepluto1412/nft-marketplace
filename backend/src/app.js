@@ -7,6 +7,12 @@ const { ApiError } = require('./api/errors');
 const { createApiHeaders } = require('./security/headers');
 const { createRateLimiter } = require('./security/rateLimit');
 const { createOriginCheck } = require('./security/csrf');
+const { createAlertSink } = require('./security/alerts');
+const { createModeStore } = require('./security/modeStore');
+const { createBlockStore } = require('./security/blockStore');
+const { createIpBlock } = require('./security/ipBlock');
+const { createWaf } = require('./security/waf');
+const { createAudit } = require('./security/audit');
 const { createOgRenderer } = require('./og/renderer');
 const createCspReportRouter = require('./routes/cspReport');
 const createPublicRouter = require('./routes/public');
@@ -16,6 +22,9 @@ const createMeRouter = require('./routes/me');
 const createSupportRouter = require('./routes/support');
 const createReportsRouter = require('./routes/reports');
 const createAdminRouter = require('./routes/admin');
+const createAdminSecurityRouter = require('./routes/adminSecurity');
+const createAdminUsersRouter = require('./routes/adminUsers');
+const { createMeKycRouter, createAdminKycRouter } = require('./routes/kyc');
 const createNftsRouter = require('./routes/nfts');
 const createOwnersRouter = require('./routes/owners');
 const createActivityRouter = require('./routes/activity');
@@ -56,17 +65,24 @@ function createApp({
     publicOrigin: config?.publicOrigin ?? 'http://localhost:5173',
   };
 
+  const alerts = createAlertSink({ db });
+  const modeStore = createModeStore({ db, fallback: effectiveConfig.mode ?? 'IDS' });
+  const blockStore = createBlockStore({ db });
+  const audit = createAudit({ alerts, modeStore });
+
   app.disable('x-powered-by');
   app.set('trust proxy', effectiveConfig.trustProxy);
   app.use('/api', ...createApiHeaders(effectiveConfig));
+  app.use(createIpBlock({ db, blockStore }));
   app.use('/api/csp-report', createCspReportRouter({ db, config: effectiveConfig, rateLimits }));
   app.use(
     '/api',
     createRateLimiter('general', { db, overrides: rateLimits, mode: effectiveConfig.mode ?? 'IDS' }),
   );
   // Chặn CSRF trước khi đọc body JSON để request giả mạo không tiêu tốn bộ nhớ parse.
-  app.use('/api', createOriginCheck(effectiveConfig));
+  app.use('/api', createOriginCheck(effectiveConfig, { alerts, modeStore }));
   app.use(express.json({ limit: '10kb' }));
+  app.use(createWaf({ modeStore, blockStore, alerts }));
 
   app.get('/api/health', async (req, res) => {
     const ix = getIndexerStatus ? getIndexerStatus() : null;
@@ -101,10 +117,17 @@ function createApp({
 
   app.use('/api/config', createConfigRouter({ db, config: effectiveConfig }));
   app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits }));
-  app.use('/api/me', createMeRouter({ db, config: effectiveConfig }));
+  app.use('/api/me/kyc', createMeKycRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/me', createMeRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/support', createSupportRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/reports', createReportsRouter({ db, config: effectiveConfig, rateLimits }));
-  app.use('/api/admin', createAdminRouter({ db, config: effectiveConfig }));
+  app.use(
+    '/api/admin/security',
+    createAdminSecurityRouter({ db, modeStore, blockStore, audit }),
+  );
+  app.use('/api/admin/users', createAdminUsersRouter({ db, audit }));
+  app.use('/api/admin/kyc', createAdminKycRouter({ db, config: effectiveConfig, audit }));
+  app.use('/api/admin', createAdminRouter({ db, config: effectiveConfig, audit }));
   app.use('/api/nfts', createNftsRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/owners', createOwnersRouter({ db, config: effectiveConfig }));
   app.use('/api/activity', createActivityRouter({ db, config: effectiveConfig }));

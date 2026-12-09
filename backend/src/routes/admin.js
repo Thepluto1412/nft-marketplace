@@ -98,7 +98,7 @@ function buildReportPipeline(matchStage, tailStages = []) {
 /**
  * Router kiểm duyệt và hỗ trợ dành cho quản trị viên, gắn tại /api/admin.
  */
-function createAdminRouter({ db, config }) {
+function createAdminRouter({ db, config, audit = null }) {
   const router = express.Router();
 
   router.use('/tickets', featureGate(config, 'support'));
@@ -228,6 +228,9 @@ function createAdminRouter({ db, config }) {
       .collection(COLLECTIONS.users)
       .findOne({ _id: updated.userId }, { projection: USER_REF_PROJECTION });
 
+    audit?.log(req, 'ticket.reply', `Trả lời yêu cầu hỗ trợ ${_id.toHexString()}`, {
+      ticketId: _id.toHexString(),
+    });
     res.status(201).json({ ticket: toAdminTicket(updated, user) });
   });
 
@@ -249,6 +252,9 @@ function createAdminRouter({ db, config }) {
       .collection(COLLECTIONS.users)
       .findOne({ _id: doc.userId }, { projection: USER_REF_PROJECTION });
 
+    audit?.log(req, 'ticket.close', `Đóng yêu cầu hỗ trợ ${_id.toHexString()}`, {
+      ticketId: _id.toHexString(),
+    });
     res.status(200).json({ ticket: toAdminTicket(doc, user) });
   });
 
@@ -355,6 +361,12 @@ function createAdminRouter({ db, config }) {
       throw new ApiError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo');
     }
 
+    const actionLabel = body.action === 'hide' ? 'ẩn NFT' : 'bỏ qua';
+    audit?.log(req, 'report.resolve', `Xử lý báo cáo ${_id.toHexString()}: ${actionLabel}`, {
+      reportId: _id.toHexString(),
+      action: body.action,
+      tokenId: fresh.tokenId,
+    });
     res.json({ report: toAdminReport(fresh) });
   });
 
@@ -413,6 +425,7 @@ function createAdminRouter({ db, config }) {
       },
     );
 
+    audit?.log(req, 'nft.hide', `Ẩn NFT #${body.tokenId}`, { tokenId: body.tokenId });
     res.status(201).json({ hidden: toHiddenNft(hiddenDoc) });
   });
 
@@ -424,6 +437,7 @@ function createAdminRouter({ db, config }) {
     if (delRes.deletedCount === 0) {
       throw new ApiError(404, 'NFT_NOT_HIDDEN', 'NFT này không bị ẩn');
     }
+    audit?.log(req, 'nft.unhide', `Bỏ ẩn NFT #${tokenId}`, { tokenId });
     res.status(204).end();
   });
 

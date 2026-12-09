@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Wallet, ExternalLink, Loader2 } from 'lucide-react'
 import { dataSource, type NftItem } from '../data'
 import { getMyNftAddress, getWriteMarketContract } from '../chain/contracts'
@@ -6,9 +7,12 @@ import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, shortAddr } from '../lib/format'
+import { SUSPENDED_LABEL, SUSPENDED_NOTE } from '../lib/walletLockApi'
+import { UNVERIFIED_LABEL, UNVERIFIED_NOTE, UNVERIFIED_SELF_NOTE } from '../lib/kycApi'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
+import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx } from '../hooks/useTx'
 import TxStatusBanner from './TxStatusBanner'
 import ModalDialog from './ModalDialog'
@@ -23,6 +27,7 @@ interface ActionPanelProps {
 
 export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: ActionPanelProps) {
   const { address, signer, balanceWei, isWrongNetwork, connect, switchNetwork } = useWallet()
+  const gate = useTradeGate()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
   const { setCelebrationLot } = useToast()
   const tx = useTx()
@@ -70,7 +75,16 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
     const insufficient = Boolean(
       balanceWei !== null && token.listing && balanceWei < token.listing.priceWei,
     )
-    if (address && !isWrongNetwork && !paused && !token.hidden && isActive && !isSeller && !insufficient) {
+    if (
+      address &&
+      !isWrongNetwork &&
+      !paused &&
+      !gate.blocked &&
+      !token.hidden &&
+      isActive &&
+      !isSeller &&
+      !insufficient
+    ) {
       void openBuyDialog()
     }
   }, [buyTrigger])
@@ -81,6 +95,8 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
     address && listing && listing.seller.toLowerCase() === address.toLowerCase(),
   )
   const isActive = listing?.status === 'active'
+  const isSuspended = listing?.status === 'suspended'
+  const isUnverified = listing?.status === 'unverified'
   const isInvalid = listing?.status === 'stale' || listing?.status === 'unapproved'
   const insufficientBalance = Boolean(
     balanceWei !== null && listing && balanceWei < listing.priceWei,
@@ -96,7 +112,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
   // 1. Mua ngay
   const handleConfirmBuy = async () => {
     if (!signer || !activeBuyListing || activeBuyListing.status !== 'active') return
-    if (isWrongNetwork || paused || token.hidden) return
+    if (isWrongNetwork || paused || gate.blocked || token.hidden) return
     if (balanceWei !== null && balanceWei < activeBuyListing.priceWei) return
 
     const mkt = getWriteMarketContract(signer)
@@ -197,6 +213,81 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       )
     }
 
+    // 1b. Listing tạm ngừng bán (người bán bị khóa ví)
+    if (isSuspended && listing) {
+      return (
+        <div className="space-y-2">
+          <div className="w-full p-3 rounded-[6px] border border-[var(--warn-border)] bg-[var(--warn-soft)] text-xs text-[var(--warn)] space-y-1">
+            <div className="font-semibold">{SUSPENDED_LABEL}</div>
+            <p className="leading-relaxed">{SUSPENDED_NOTE}</p>
+          </div>
+          {isSeller && (
+            isWrongNetwork ? (
+              <button
+                type="button"
+                onClick={() => switchNetwork()}
+                className="btn-warn w-full py-2.5"
+              >
+                Chuyển sang {ACTIVE_NETWORK.name}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  tx.reset()
+                  setCancelOpen(true)
+                }}
+                className="btn-danger w-full py-2.5"
+              >
+                Hủy niêm yết
+              </button>
+            )
+          )}
+        </div>
+      )
+    }
+
+    // 1c. Listing chờ xác minh KYC
+    if (isUnverified && listing) {
+      return (
+        <div className="space-y-2">
+          <div className="w-full p-3 rounded-[6px] border border-[var(--warn-border)] bg-[var(--warn-soft)] text-xs text-[var(--warn)] space-y-1">
+            <div className="font-semibold">{UNVERIFIED_LABEL}</div>
+            <p className="leading-relaxed">
+              {isSeller ? UNVERIFIED_SELF_NOTE : UNVERIFIED_NOTE}
+            </p>
+          </div>
+          {isSeller && (
+            <div className="flex flex-wrap gap-2">
+              <Link to="/account" className="btn-primary flex-1 py-2.5">
+                Xác minh ngay
+              </Link>
+              {isWrongNetwork ? (
+                <button
+                  type="button"
+                  onClick={() => switchNetwork()}
+                  className="btn-warn flex-1 py-2.5"
+                >
+                  Chuyển sang {ACTIVE_NETWORK.name}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    tx.reset()
+                    setCancelOpen(true)
+                  }}
+                  className="btn-danger flex-1 py-2.5"
+                >
+                  Hủy niêm yết
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )
+    }
+
     // 2. Đang niêm yết hợp lệ (active)
     if (isActive && listing) {
       if (token.hidden && !isSeller) {
@@ -238,32 +329,39 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
 
       if (isSeller) {
         return (
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                tx.reset()
-                setCancelOpen(true)
-              }}
-              className="btn-danger py-2.5"
-            >
-              Hủy niêm yết
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(paused || token.hidden)}
-              title={
-                token.hidden
-                  ? 'NFT đã bị ẩn: không niêm yết lại được'
-                  : paused
-                  ? 'Sàn đang tạm dừng: không thể niêm yết lại'
-                  : undefined
-              }
-              onClick={() => void openListDialog('relist')}
-              className="btn-secondary py-2.5"
-            >
-              Đổi giá
-            </button>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  tx.reset()
+                  setCancelOpen(true)
+                }}
+                className="btn-danger py-2.5"
+              >
+                Hủy niêm yết
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(paused || token.hidden || gate.blocked)}
+                title={
+                  gate.blocked
+                    ? (gate.note ?? undefined)
+                    : token.hidden
+                    ? 'NFT đã bị ẩn: không niêm yết lại được'
+                    : paused
+                    ? 'Sàn đang tạm dừng: không thể niêm yết lại'
+                    : undefined
+                }
+                onClick={() => void openListDialog('relist')}
+                className="btn-secondary py-2.5"
+              >
+                Đổi giá
+              </button>
+            </div>
+            {gate.blocked && gate.note && (
+              <p className="text-xs text-[var(--down)] leading-relaxed">{gate.note}</p>
+            )}
           </div>
         )
       }
@@ -273,6 +371,24 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
           <button type="button" disabled className="btn-primary w-full py-2.5">
             Sàn đang tạm dừng
           </button>
+        )
+      }
+
+      if (gate.blocked) {
+        return (
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              disabled
+              title={gate.note ?? undefined}
+              className="btn-primary w-full py-2.5 relative overflow-hidden"
+            >
+              <span>Mua ngay · {formatEth(listing.priceWei)} ETH</span>
+            </button>
+            {gate.note && (
+              <p className="text-xs text-[var(--down)] leading-relaxed">{gate.note}</p>
+            )}
+          </div>
         )
       }
 
@@ -320,13 +436,20 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
         )
       }
       return (
-        <button
-          type="button"
-          onClick={() => void openListDialog('list')}
-          className="btn-primary w-full py-2.5"
-        >
-          Niêm yết
-        </button>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => void openListDialog('list')}
+            disabled={gate.blocked}
+            title={gate.blocked ? (gate.note ?? undefined) : undefined}
+            className="btn-primary w-full py-2.5"
+          >
+            Niêm yết
+          </button>
+          {gate.blocked && gate.note && (
+            <p className="text-xs text-[var(--down)] leading-relaxed">{gate.note}</p>
+          )}
+        </div>
       )
     }
 
@@ -435,6 +558,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 disabled={
                   tx.isBusy ||
                   Boolean(paused) ||
+                  gate.blocked ||
                   isWrongNetwork ||
                   activeBuyListing.status !== 'active' ||
                   (balanceWei !== null && balanceWei < activeBuyListing.priceWei)

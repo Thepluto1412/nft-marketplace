@@ -13,8 +13,14 @@ import {
   AlertCircle,
   Wallet,
   ExternalLink,
+  Sparkles,
+  Gamepad2,
+  Ticket,
+  Music,
+  Link as LinkIcon,
 } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
+import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { DATA_SOURCE_MODE, dataSource, type NftItem } from '../data'
@@ -29,6 +35,8 @@ import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { embeddedImageSrc, formatEth, formatEthExact, formatLot, shortAddr } from '../lib/format'
 import { copyText } from '../lib/clipboard'
+import { SUSPENDED_LABEL, SUSPENDED_NOTE } from '../lib/walletLockApi'
+import { UNVERIFIED_LABEL, UNVERIFIED_SELF_NOTE } from '../lib/kycApi'
 import GenerativeArt, {
   PATTERNS,
   type ArtPattern,
@@ -36,16 +44,105 @@ import GenerativeArt, {
   createNftMetadataDataUri,
   getByteSize,
 } from '../components/GenerativeArt'
+import {
+  GAME_ITEM_TYPES,
+  GAME_RARITIES,
+  MUSIC_GENRES,
+  TICKET_TIERS,
+  buildEventTicketMetadata,
+  buildGameItemMetadata,
+  buildMusicCoverMetadata,
+  createEventTicketMetadataUri,
+  createGameItemMetadataUri,
+  createMusicCoverMetadataUri,
+  isValidDuration,
+  ticketCodeFromSeed,
+  type GameItemType,
+  type GameRarity,
+  type MusicGenre,
+  type TemplateMetadata,
+  type TicketTier,
+} from '../lib/templateArt'
 import TxStatusBanner from '../components/TxStatusBanner'
 import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ModalDialog from '../components/ModalDialog'
 import ListingModal from '../components/ListingModal'
 
 type PortfolioTab = 'owned' | 'listed' | 'mint'
-type MintSourceMode = 'generative' | 'uri'
+type MintSourceMode = 'generative' | 'game' | 've-su-kien' | 'am-nhac' | 'uri'
+
+const GENERATIVE_CATEGORY_OPTIONS = [
+  'Nghệ thuật sinh tự động',
+  'Nghệ thuật số',
+  'Sưu tầm, ảnh đại diện',
+  'Đất ảo',
+] as const
+
+const MINT_CONTENT_OPTIONS: {
+  id: MintSourceMode
+  label: string
+  icon: typeof Sparkles
+}[] = [
+  { id: 'generative', label: 'Tranh sinh tự động', icon: Sparkles },
+  { id: 'game', label: 'Vật phẩm game', icon: Gamepad2 },
+  { id: 've-su-kien', label: 'Vé sự kiện', icon: Ticket },
+  { id: 'am-nhac', label: 'Bìa nhạc', icon: Music },
+  { id: 'uri', label: 'Đường dẫn tokenURI', icon: LinkIcon },
+]
 
 // Ngưỡng khuyến nghị cho tokenURI on-chain: metadata của bộ sưu tập Địa hình nằm trong 1.8–3.1 KB.
 const MAX_RECOMMENDED_BYTES = 4096
+
+function MetadataSizeCard({ byteSize }: { byteSize: number }) {
+  const isOversized = byteSize > MAX_RECOMMENDED_BYTES
+  return (
+    <>
+      <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[var(--muted)]">Kích thước metadata</span>
+          <span
+            className={`tabular font-mono font-semibold ${
+              isOversized ? 'text-[var(--warn)]' : 'text-[var(--up)]'
+            }`}
+          >
+            {byteSize.toLocaleString('vi-VN')} byte
+          </span>
+        </div>
+
+        <div
+          className="w-full h-1.5 rounded-full bg-[var(--panel)] overflow-hidden"
+          aria-hidden="true"
+        >
+          <div
+            className={`h-full transition-all duration-180 ${
+              isOversized ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'
+            }`}
+            style={{
+              width: `${Math.min(100, Math.round((byteSize / MAX_RECOMMENDED_BYTES) * 100))}%`,
+            }}
+          />
+        </div>
+
+        <p className="text-[var(--muted)]">
+          Ngưỡng khuyến nghị: ≤{' '}
+          <span className="tabular font-mono text-[var(--text)]">4 096</span> byte (4 KB).
+        </p>
+      </div>
+
+      {isOversized && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
+        >
+          <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Metadata vượt quá 4 KB nên phí gas khi mint sẽ cao. Rút ngắn mô tả hoặc bớt thuộc tính để giảm dung lượng.
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
 
 const TABS: { id: PortfolioTab; label: string }[] = [
   { id: 'owned', label: 'Đang sở hữu' },
@@ -94,6 +191,7 @@ export default function Mine() {
     connect,
     switchNetwork,
   } = useWallet()
+  const gate = useTradeGate()
   const { paused } = useMarketplaceConfig()
 
   const mintTx = useTx()
@@ -121,11 +219,43 @@ export default function Mine() {
   const [mintName, setMintName] = useState('')
   const [mintNameError, setMintNameError] = useState<string | null>(null)
   const [mintDesc, setMintDesc] = useState('')
+  const [generativeCategory, setGenerativeCategory] = useState<string>('Nghệ thuật sinh tự động')
   const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('vinh')
   const [mintSeed, setMintSeed] = useState<number>(1)
   const [customAttrs, setCustomAttrs] = useState<CustomArtAttribute[]>([])
   const [customUri, setCustomUri] = useState('')
   const [customUriError, setCustomUriError] = useState<string | null>(null)
+
+  // State mẫu Vật phẩm game
+  const [gameName, setGameName] = useState('')
+  const [gameNameError, setGameNameError] = useState<string | null>(null)
+  const [gameTitle, setGameTitle] = useState('Atelier Quest')
+  const [gameType, setGameType] = useState<GameItemType>('Vũ khí')
+  const [gameRarity, setGameRarity] = useState<GameRarity>('Hiếm')
+  const [gamePower, setGamePower] = useState<string>('50')
+  const [gamePowerError, setGamePowerError] = useState<string | null>(null)
+  const [gameSeed, setGameSeed] = useState<number>(1)
+
+  // State mẫu Vé sự kiện
+  const [eventName, setEventName] = useState('')
+  const [eventNameError, setEventNameError] = useState<string | null>(null)
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [eventDateError, setEventDateError] = useState<string | null>(null)
+  const [eventVenue, setEventVenue] = useState('')
+  const [eventVenueError, setEventVenueError] = useState<string | null>(null)
+  const [ticketTier, setTicketTier] = useState<TicketTier>('Phổ thông')
+  const [ticketCode, setTicketCode] = useState(() => ticketCodeFromSeed(1))
+  const [ticketCodeError, setTicketCodeError] = useState<string | null>(null)
+
+  // State mẫu Bìa nhạc
+  const [musicTitle, setMusicTitle] = useState('')
+  const [musicTitleError, setMusicTitleError] = useState<string | null>(null)
+  const [musicArtist, setMusicArtist] = useState('')
+  const [musicArtistError, setMusicArtistError] = useState<string | null>(null)
+  const [musicGenre, setMusicGenre] = useState<MusicGenre>('Pop')
+  const [musicDuration, setMusicDuration] = useState('3:45')
+  const [musicDurationError, setMusicDurationError] = useState<string | null>(null)
+  const [musicSeed, setMusicSeed] = useState<number>(1)
 
   const hasInjected = Boolean(getInjectedEthereum())
   const loadInFlightRef = useRef(false)
@@ -163,7 +293,7 @@ export default function Mine() {
   }, [address])
 
   useEffect(() => {
-    document.title = 'Danh mục — Atelier'
+    document.title = 'NFT của tôi — Atelier'
     if (address) {
       void load()
     }
@@ -207,8 +337,9 @@ export default function Mine() {
         mintSeed,
         selectedPattern,
         customAttrs,
+        generativeCategory,
       ),
-    [mintName, mintDesc, mintSeed, selectedPattern, customAttrs],
+    [mintName, mintDesc, mintSeed, selectedPattern, customAttrs, generativeCategory],
   )
 
   const selectedMotif = PATTERNS.find((p) => p.id === selectedPattern) ?? PATTERNS[0]
@@ -217,7 +348,124 @@ export default function Mine() {
     () => getByteSize(generatedDataUri),
     [generatedDataUri],
   )
-  const isOversizedMetadata = metadataByteSize > MAX_RECOMMENDED_BYTES
+
+  const parsedGamePower = useMemo(() => {
+    const n = Number(gamePower)
+    return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 50
+  }, [gamePower])
+
+  const templatePreviewMeta: TemplateMetadata | null = useMemo(() => {
+    if (mintMode === 'game') {
+      return buildGameItemMetadata({
+        name: gameName,
+        game: gameTitle,
+        type: gameType,
+        rarity: gameRarity,
+        power: parsedGamePower,
+        seed: gameSeed,
+        description: mintDesc,
+      })
+    }
+    if (mintMode === 've-su-kien') {
+      return buildEventTicketMetadata({
+        eventName,
+        date: eventDate,
+        venue: eventVenue,
+        tier: ticketTier,
+        ticketCode,
+        description: mintDesc,
+      })
+    }
+    if (mintMode === 'am-nhac') {
+      return buildMusicCoverMetadata({
+        title: musicTitle,
+        artist: musicArtist,
+        genre: musicGenre,
+        duration: musicDuration,
+        seed: musicSeed,
+        description: mintDesc,
+      })
+    }
+    return null
+  }, [
+    mintMode,
+    gameName,
+    gameTitle,
+    gameType,
+    gameRarity,
+    parsedGamePower,
+    gameSeed,
+    eventName,
+    eventDate,
+    eventVenue,
+    ticketTier,
+    ticketCode,
+    musicTitle,
+    musicArtist,
+    musicGenre,
+    musicDuration,
+    musicSeed,
+    mintDesc,
+  ])
+
+  const templateDataUri = useMemo(() => {
+    if (mintMode === 'game') {
+      return createGameItemMetadataUri({
+        name: gameName,
+        game: gameTitle,
+        type: gameType,
+        rarity: gameRarity,
+        power: parsedGamePower,
+        seed: gameSeed,
+        description: mintDesc,
+      })
+    }
+    if (mintMode === 've-su-kien') {
+      return createEventTicketMetadataUri({
+        eventName,
+        date: eventDate,
+        venue: eventVenue,
+        tier: ticketTier,
+        ticketCode,
+        description: mintDesc,
+      })
+    }
+    if (mintMode === 'am-nhac') {
+      return createMusicCoverMetadataUri({
+        title: musicTitle,
+        artist: musicArtist,
+        genre: musicGenre,
+        duration: musicDuration,
+        seed: musicSeed,
+        description: mintDesc,
+      })
+    }
+    return ''
+  }, [
+    mintMode,
+    gameName,
+    gameTitle,
+    gameType,
+    gameRarity,
+    parsedGamePower,
+    gameSeed,
+    eventName,
+    eventDate,
+    eventVenue,
+    ticketTier,
+    ticketCode,
+    musicTitle,
+    musicArtist,
+    musicGenre,
+    musicDuration,
+    musicSeed,
+    mintDesc,
+  ])
+
+  const templateByteSize = useMemo(
+    () => (templateDataUri ? getByteSize(templateDataUri) : 0),
+    [templateDataUri],
+  )
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx: number | null = null
@@ -245,11 +493,20 @@ export default function Mine() {
     }
   }, [])
 
+  const validateGamePower = (raw: string): string | null => {
+    if (!/^\d+$/.test(raw.trim())) return 'Sức mạnh phải là số nguyên từ 1 đến 100.'
+    const n = Number(raw.trim())
+    if (!Number.isInteger(n) || n < 1 || n > 100) {
+      return 'Sức mạnh phải là số nguyên từ 1 đến 100.'
+    }
+    return null
+  }
+
   // ==========================================
   // 1. Mint NFT mới (đọc tokenId từ event NFTMinted)
   // ==========================================
   const handleMint = async () => {
-    if (!signer || !address || isWrongNetwork) return
+    if (!signer || !address || isWrongNetwork || gate.blocked) return
 
     let finalUri = ''
     if (mintMode === 'generative') {
@@ -259,6 +516,37 @@ export default function Mine() {
       }
       setMintNameError(null)
       finalUri = generatedDataUri
+    } else if (mintMode === 'game') {
+      const nameErr = !gameName.trim() ? 'Vui lòng nhập tên vật phẩm.' : null
+      const powerErr = validateGamePower(gamePower)
+      setGameNameError(nameErr)
+      setGamePowerError(powerErr)
+      if (nameErr || powerErr) return
+      finalUri = templateDataUri
+    } else if (mintMode === 've-su-kien') {
+      const evNameErr = !eventName.trim() ? 'Vui lòng nhập tên sự kiện.' : null
+      const dateErr = !eventDate.trim() ? 'Vui lòng chọn ngày tổ chức.' : null
+      const venueErr = !eventVenue.trim() ? 'Vui lòng nhập địa điểm.' : null
+      const codeErr = !/^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(ticketCode.trim().toUpperCase())
+        ? 'Mã vé phải có dạng AT-XXXX-XXXX (chữ hoa, số).'
+        : null
+      setEventNameError(evNameErr)
+      setEventDateError(dateErr)
+      setEventVenueError(venueErr)
+      setTicketCodeError(codeErr)
+      if (evNameErr || dateErr || venueErr || codeErr) return
+      finalUri = templateDataUri
+    } else if (mintMode === 'am-nhac') {
+      const titleErr = !musicTitle.trim() ? 'Vui lòng nhập tên bài hát.' : null
+      const artistErr = !musicArtist.trim() ? 'Vui lòng nhập tên nghệ sĩ.' : null
+      const durErr = !isValidDuration(musicDuration)
+        ? 'Thời lượng phải đúng định dạng m:ss (ví dụ 3:45).'
+        : null
+      setMusicTitleError(titleErr)
+      setMusicArtistError(artistErr)
+      setMusicDurationError(durErr)
+      if (titleErr || artistErr || durErr) return
+      finalUri = templateDataUri
     } else {
       const uriErr = validateExternalTokenUri(customUri)
       if (uriErr) {
@@ -324,6 +612,21 @@ export default function Mine() {
           setCustomAttrs([])
           setCustomUri('')
           setCustomUriError(null)
+          setGameName('')
+          setGameNameError(null)
+          setGamePower('50')
+          setGamePowerError(null)
+          setEventName('')
+          setEventNameError(null)
+          setEventVenue('')
+          setEventVenueError(null)
+          setTicketCodeError(null)
+          setMusicTitle('')
+          setMusicTitleError(null)
+          setMusicArtist('')
+          setMusicArtistError(null)
+          setMusicDuration('3:45')
+          setMusicDurationError(null)
           setActiveTab('owned')
           void load()
         },
@@ -392,7 +695,7 @@ export default function Mine() {
     return (
       <div className="max-w-lg mx-auto px-4 py-20 text-center">
         <div className="panel-surface p-8 space-y-4">
-          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">Danh mục</h1>
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">NFT của tôi</h1>
           <p className="text-sm text-[var(--muted)] leading-relaxed">
             Nối ví để xem tác phẩm bạn đang sở hữu, quản lý niêm yết, rút tiền bán và mint tác phẩm mới.
           </p>
@@ -435,7 +738,7 @@ export default function Mine() {
       {/* Đầu trang */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">Danh mục</h1>
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">NFT của tôi</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
             Quản lý tác phẩm sở hữu, niêm yết, tiền bán chờ rút và mint tác phẩm mới.
           </p>
@@ -593,7 +896,7 @@ export default function Mine() {
 
       {/* Thanh Tab (role="tablist" chuẩn a11y, phím mũi tên) */}
       <div className="border-b border-[var(--hairline)]">
-        <div role="tablist" aria-label="Phân mục danh mục" className="flex flex-wrap gap-1">
+        <div role="tablist" aria-label="Các mục trong trang NFT của tôi" className="flex flex-wrap gap-1">
           {TABS.map((tab, idx) => {
             const count = getTabCount(tab.id)
             const selected = activeTab === tab.id
@@ -635,7 +938,7 @@ export default function Mine() {
         </div>
       </div>
 
-      {/* Lỗi tải danh mục */}
+      {/* Lỗi tải danh sách NFT của tôi */}
       {loadError && (
         <div
           role="alert"
@@ -643,7 +946,7 @@ export default function Mine() {
         >
           <div className="flex items-start gap-2 text-[var(--down)]">
             <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-            <span>Không đọc được danh mục: {loadError}</span>
+            <span>Không đọc được danh sách NFT của bạn: {loadError}</span>
           </div>
           <button type="button" onClick={() => void load()} className="btn-secondary shrink-0">
             <RefreshCw size={13} aria-hidden="true" />
@@ -708,6 +1011,10 @@ export default function Mine() {
                       )
                       const isActiveSelf =
                         isSelfSeller && token.listing?.status === 'active'
+                      const isSuspendedSelf =
+                        isSelfSeller && token.listing?.status === 'suspended'
+                      const isUnverifiedSelf =
+                        isSelfSeller && token.listing?.status === 'unverified'
                       const isInvalidSelf =
                         isSelfSeller &&
                         (token.listing?.status === 'stale' ||
@@ -745,6 +1052,14 @@ export default function Mine() {
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {isActiveSelf ? (
                               <span className="badge badge-accent">Đang bán</span>
+                            ) : isSuspendedSelf ? (
+                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                                {SUSPENDED_LABEL}
+                              </span>
+                            ) : isUnverifiedSelf ? (
+                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
+                                {UNVERIFIED_LABEL}
+                              </span>
                             ) : isInvalidSelf ? (
                               <span className="badge badge-warn">Không hợp lệ</span>
                             ) : (
@@ -766,9 +1081,11 @@ export default function Mine() {
                                 <>
                                   <button
                                     type="button"
-                                    disabled={Boolean(paused) || isWrongNetwork}
+                                    disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
                                     title={
-                                      paused
+                                      gate.blocked
+                                        ? (gate.note ?? undefined)
+                                        : paused
                                         ? 'Sàn đang tạm dừng: không thể đổi giá'
                                         : undefined
                                     }
@@ -777,6 +1094,38 @@ export default function Mine() {
                                   >
                                     Đổi giá
                                   </button>
+                                  <button
+                                    type="button"
+                                    disabled={isWrongNetwork}
+                                    onClick={() => {
+                                      cancelTx.reset()
+                                      setCancellingToken(token)
+                                    }}
+                                    className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
+                                  >
+                                    Hủy niêm yết
+                                  </button>
+                                </>
+                              ) : isSuspendedSelf ? (
+                                <button
+                                  type="button"
+                                  disabled={isWrongNetwork}
+                                  onClick={() => {
+                                    cancelTx.reset()
+                                    setCancellingToken(token)
+                                  }}
+                                  className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
+                                >
+                                  Hủy niêm yết
+                                </button>
+                              ) : isUnverifiedSelf ? (
+                                <>
+                                  <Link
+                                    to="/account"
+                                    className="btn-primary py-1 px-2.5 min-h-[32px] text-xs"
+                                  >
+                                    Xác minh ngay
+                                  </Link>
                                   <button
                                     type="button"
                                     disabled={isWrongNetwork}
@@ -804,9 +1153,11 @@ export default function Mine() {
                               ) : (
                                 <button
                                   type="button"
-                                  disabled={Boolean(paused) || isWrongNetwork}
+                                  disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
                                   title={
-                                    paused
+                                    gate.blocked
+                                      ? (gate.note ?? undefined)
+                                      : paused
                                       ? 'Sàn đang tạm dừng: không thể niêm yết'
                                       : undefined
                                   }
@@ -842,6 +1193,8 @@ export default function Mine() {
                       token.listing.seller.toLowerCase() === address.toLowerCase(),
                   )
                   const isActiveSelf = isSelfSeller && token.listing?.status === 'active'
+                  const isSuspendedSelf = isSelfSeller && token.listing?.status === 'suspended'
+                  const isUnverifiedSelf = isSelfSeller && token.listing?.status === 'unverified'
                   const isInvalidSelf =
                     isSelfSeller &&
                     (token.listing?.status === 'stale' ||
@@ -860,6 +1213,14 @@ export default function Mine() {
                             </span>
                             {isActiveSelf ? (
                               <span className="badge badge-accent">Đang bán</span>
+                            ) : isSuspendedSelf ? (
+                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                                {SUSPENDED_LABEL}
+                              </span>
+                            ) : isUnverifiedSelf ? (
+                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
+                                {UNVERIFIED_LABEL}
+                              </span>
                             ) : isInvalidSelf ? (
                               <span className="badge badge-warn">Không hợp lệ</span>
                             ) : (
@@ -889,12 +1250,48 @@ export default function Mine() {
                           <>
                             <button
                               type="button"
-                              disabled={Boolean(paused) || isWrongNetwork}
+                              disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
+                              title={
+                                gate.blocked
+                                  ? (gate.note ?? undefined)
+                                  : paused
+                                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                  : undefined
+                              }
                               onClick={() => setListingModal({ token, mode: 'relist' })}
                               className="btn-secondary flex-1 min-h-[44px]"
                             >
                               Đổi giá
                             </button>
+                            <button
+                              type="button"
+                              disabled={isWrongNetwork}
+                              onClick={() => {
+                                cancelTx.reset()
+                                setCancellingToken(token)
+                              }}
+                              className="btn-danger flex-1 min-h-[44px]"
+                            >
+                              Hủy niêm yết
+                            </button>
+                          </>
+                        ) : isSuspendedSelf ? (
+                          <button
+                            type="button"
+                            disabled={isWrongNetwork}
+                            onClick={() => {
+                              cancelTx.reset()
+                              setCancellingToken(token)
+                            }}
+                            className="btn-danger flex-1 min-h-[44px]"
+                          >
+                            Hủy niêm yết
+                          </button>
+                        ) : isUnverifiedSelf ? (
+                          <>
+                            <Link to="/account" className="btn-primary flex-1 min-h-[44px]">
+                              Xác minh ngay
+                            </Link>
                             <button
                               type="button"
                               disabled={isWrongNetwork}
@@ -922,7 +1319,14 @@ export default function Mine() {
                         ) : (
                           <button
                             type="button"
-                            disabled={Boolean(paused) || isWrongNetwork}
+                            disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
+                            title={
+                              gate.blocked
+                                ? (gate.note ?? undefined)
+                                : paused
+                                ? 'Sàn đang tạm dừng: không thể niêm yết'
+                                : undefined
+                            }
                             onClick={() => setListingModal({ token, mode: 'list' })}
                             className="btn-primary flex-1 min-h-[44px]"
                           >
@@ -986,6 +1390,8 @@ export default function Mine() {
                       const listing = token.listing!
                       const name = token.meta?.name || token.lot
                       const isActive = listing.status === 'active'
+                      const isSuspended = listing.status === 'suspended'
+                      const isUnverified = listing.status === 'unverified'
                       const isStale = listing.status === 'stale'
 
                       return (
@@ -1018,7 +1424,11 @@ export default function Mine() {
                                 </div>
                                 {!isActive && (
                                   <div className="text-xs text-[var(--warn)]">
-                                    {isStale
+                                    {isSuspended
+                                      ? SUSPENDED_NOTE
+                                      : isUnverified
+                                      ? UNVERIFIED_SELF_NOTE
+                                      : isStale
                                       ? 'NFT đã rời ví của bạn (StaleListing)'
                                       : 'Sàn chưa được cấp quyền chuyển NFT'}
                                   </div>
@@ -1029,6 +1439,14 @@ export default function Mine() {
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {isActive ? (
                               <span className="badge badge-accent">Đang bán</span>
+                            ) : isSuspended ? (
+                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                                {SUSPENDED_LABEL}
+                              </span>
+                            ) : isUnverified ? (
+                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
+                                {UNVERIFIED_LABEL}
+                              </span>
                             ) : (
                               <span className="badge badge-warn">Không hợp lệ</span>
                             )}
@@ -1044,9 +1462,11 @@ export default function Mine() {
                                 <>
                                   <button
                                     type="button"
-                                    disabled={Boolean(paused) || isWrongNetwork}
+                                    disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
                                     title={
-                                      paused
+                                      gate.blocked
+                                        ? (gate.note ?? undefined)
+                                        : paused
                                         ? 'Sàn đang tạm dừng: không thể đổi giá'
                                         : undefined
                                     }
@@ -1055,6 +1475,38 @@ export default function Mine() {
                                   >
                                     Đổi giá
                                   </button>
+                                  <button
+                                    type="button"
+                                    disabled={isWrongNetwork}
+                                    onClick={() => {
+                                      cancelTx.reset()
+                                      setCancellingToken(token)
+                                    }}
+                                    className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
+                                  >
+                                    Hủy niêm yết
+                                  </button>
+                                </>
+                              ) : isSuspended ? (
+                                <button
+                                  type="button"
+                                  disabled={isWrongNetwork}
+                                  onClick={() => {
+                                    cancelTx.reset()
+                                    setCancellingToken(token)
+                                  }}
+                                  className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
+                                >
+                                  Hủy niêm yết
+                                </button>
+                              ) : isUnverified ? (
+                                <>
+                                  <Link
+                                    to="/account"
+                                    className="btn-primary py-1 px-2.5 min-h-[32px] text-xs"
+                                  >
+                                    Xác minh ngay
+                                  </Link>
                                   <button
                                     type="button"
                                     disabled={isWrongNetwork}
@@ -1101,6 +1553,8 @@ export default function Mine() {
                   const listing = token.listing!
                   const name = token.meta?.name || token.lot
                   const isActive = listing.status === 'active'
+                  const isSuspended = listing.status === 'suspended'
+                  const isUnverified = listing.status === 'unverified'
                   const isStale = listing.status === 'stale'
 
                   return (
@@ -1116,6 +1570,14 @@ export default function Mine() {
                             </span>
                             {isActive ? (
                               <span className="badge badge-accent">Đang bán</span>
+                            ) : isSuspended ? (
+                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                                {SUSPENDED_LABEL}
+                              </span>
+                            ) : isUnverified ? (
+                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
+                                {UNVERIFIED_LABEL}
+                              </span>
                             ) : (
                               <span className="badge badge-warn">Không hợp lệ</span>
                             )}
@@ -1131,7 +1593,11 @@ export default function Mine() {
 
                       {!isActive && (
                         <p className="text-xs text-[var(--warn)]">
-                          {isStale
+                          {isSuspended
+                            ? SUSPENDED_NOTE
+                            : isUnverified
+                            ? UNVERIFIED_SELF_NOTE
+                            : isStale
                             ? 'NFT đã rời ví của bạn (StaleListing).'
                             : 'Sàn chưa được cấp quyền chuyển NFT.'}
                         </p>
@@ -1149,12 +1615,48 @@ export default function Mine() {
                           <>
                             <button
                               type="button"
-                              disabled={Boolean(paused) || isWrongNetwork}
+                              disabled={Boolean(paused) || gate.blocked || isWrongNetwork}
+                              title={
+                                gate.blocked
+                                  ? (gate.note ?? undefined)
+                                  : paused
+                                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                  : undefined
+                              }
                               onClick={() => setListingModal({ token, mode: 'relist' })}
                               className="btn-secondary flex-1 min-h-[44px]"
                             >
                               Đổi giá
                             </button>
+                            <button
+                              type="button"
+                              disabled={isWrongNetwork}
+                              onClick={() => {
+                                cancelTx.reset()
+                                setCancellingToken(token)
+                              }}
+                              className="btn-danger flex-1 min-h-[44px]"
+                            >
+                              Hủy niêm yết
+                            </button>
+                          </>
+                        ) : isSuspended ? (
+                          <button
+                            type="button"
+                            disabled={isWrongNetwork}
+                            onClick={() => {
+                              cancelTx.reset()
+                              setCancellingToken(token)
+                            }}
+                            className="btn-danger flex-1 min-h-[44px]"
+                          >
+                            Hủy niêm yết
+                          </button>
+                        ) : isUnverified ? (
+                          <>
+                            <Link to="/account" className="btn-primary flex-1 min-h-[44px]">
+                              Xác minh ngay
+                            </Link>
                             <button
                               type="button"
                               disabled={isWrongNetwork}
@@ -1195,30 +1697,47 @@ export default function Mine() {
           ========================================================= */}
       {activeTab === 'mint' && (
         <section id="panel-mint" role="tabpanel" aria-labelledby="tab-mint" className="space-y-5">
-          {/* Chuyển chế độ nguồn metadata */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMintMode('generative')}
-              className={`px-3.5 py-2 text-xs font-medium rounded-[6px] border transition-colors duration-180 cursor-pointer ${
-                mintMode === 'generative'
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)]'
-                  : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
+          {gate.blocked && gate.note && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)]"
             >
-              Trình tạo SVG nhúng on-chain
-            </button>
-            <button
-              type="button"
-              onClick={() => setMintMode('uri')}
-              className={`px-3.5 py-2 text-xs font-medium rounded-[6px] border transition-colors duration-180 cursor-pointer ${
-                mintMode === 'uri'
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)]'
-                  : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
+              <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{gate.note}</span>
+            </div>
+          )}
+
+          {/* Lựa chọn Loại nội dung dạng segmented có icon */}
+          <div className="space-y-2">
+            <span id="mint-content-type-label" className="block text-xs font-medium text-[var(--muted)]">
+              Loại nội dung
+            </span>
+            <div
+              role="group"
+              aria-labelledby="mint-content-type-label"
+              className="flex flex-wrap items-center gap-2"
             >
-              Dùng URI có sẵn
-            </button>
+              {MINT_CONTENT_OPTIONS.map((opt) => {
+                const Icon = opt.icon
+                const active = mintMode === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMintMode(opt.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[6px] border transition-colors duration-180 cursor-pointer ${
+                      active
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)]'
+                        : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {mintMode === 'generative' ? (
@@ -1259,6 +1778,24 @@ export default function Mine() {
                       {mintNameError}
                     </p>
                   )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="mint-gen-category" className="block font-medium text-[var(--text)]">
+                    Danh mục
+                  </label>
+                  <select
+                    id="mint-gen-category"
+                    value={generativeCategory}
+                    onChange={(e) => setGenerativeCategory(e.target.value)}
+                    className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+                  >
+                    {GENERATIVE_CATEGORY_OPTIONS.map((label) => (
+                      <option key={label} value={label}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1414,7 +1951,8 @@ export default function Mine() {
                   <button
                     type="button"
                     onClick={() => void handleMint()}
-                    disabled={mintTx.isBusy || isWrongNetwork || !mintName.trim()}
+                    disabled={mintTx.isBusy || isWrongNetwork || gate.blocked || !mintName.trim()}
+                    title={gate.blocked ? (gate.note ?? undefined) : undefined}
                     className="btn-primary w-full py-2.5"
                   >
                     {mintTx.isBusy ? (
@@ -1453,52 +1991,10 @@ export default function Mine() {
                   Cảm hứng từ {selectedMotif.region}
                 </p>
 
-                <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--muted)]">Kích thước metadata</span>
-                    <span
-                      className={`tabular font-mono font-semibold ${
-                        isOversizedMetadata ? 'text-[var(--warn)]' : 'text-[var(--up)]'
-                      }`}
-                    >
-                      {metadataByteSize.toLocaleString('vi-VN')} byte
-                    </span>
-                  </div>
-
-                  <div
-                    className="w-full h-1.5 rounded-full bg-[var(--panel)] overflow-hidden"
-                    aria-hidden="true"
-                  >
-                    <div
-                      className={`h-full transition-all duration-180 ${
-                        isOversizedMetadata ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'
-                      }`}
-                      style={{
-                        width: `${Math.min(100, Math.round((metadataByteSize / MAX_RECOMMENDED_BYTES) * 100))}%`,
-                      }}
-                    />
-                  </div>
-
-                  <p className="text-[var(--muted)]">
-                    Ngưỡng khuyến nghị: ≤{' '}
-                    <span className="tabular font-mono text-[var(--text)]">4 096</span> byte (4 KB).
-                  </p>
-                </div>
-
-                {isOversizedMetadata && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
-                  >
-                    <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>
-                      Metadata vượt quá 4 KB nên phí gas khi mint sẽ cao. Rút ngắn mô tả hoặc bớt thuộc tính tùy chọn để giảm dung lượng.
-                    </span>
-                  </div>
-                )}
+                <MetadataSizeCard byteSize={metadataByteSize} />
               </div>
             </div>
-          ) : (
+          ) : mintMode === 'uri' ? (
             <div className="max-w-xl panel-surface p-5 space-y-4 text-xs">
               <div className="space-y-1.5">
                 <label htmlFor="mint-custom-uri" className="block font-medium text-[var(--text)]">
@@ -1539,12 +2035,16 @@ export default function Mine() {
                   Token sẽ được mint trực tiếp về ví đang kết nối (
                   <span className="tabular font-mono text-[var(--text)]">{shortAddr(address)}</span>).
                 </p>
+                <p className="text-[var(--muted)] leading-relaxed">
+                  NFT dùng tokenURI ngoài được xếp vào danh mục Khác, vì máy chủ không tải metadata từ địa chỉ bên ngoài (chống tấn công SSRF).
+                </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => void handleMint()}
-                disabled={mintTx.isBusy || isWrongNetwork || !customUri.trim()}
+                disabled={mintTx.isBusy || isWrongNetwork || gate.blocked || !customUri.trim()}
+                title={gate.blocked ? (gate.note ?? undefined) : undefined}
                 className="btn-primary w-full py-2.5"
               >
                 {mintTx.isBusy ? (
@@ -1558,6 +2058,567 @@ export default function Mine() {
               </button>
 
               <TxStatusBanner state={mintTx.state} />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Cột trái: Biểu mẫu 3 mẫu on-chain mới */}
+              <div className="lg:col-span-7 panel-surface p-5 space-y-4 text-xs">
+                {mintMode === 'game' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <label htmlFor="game-name" className="block font-medium text-[var(--text)]">
+                        Tên vật phẩm <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                      </label>
+                      <input
+                        id="game-name"
+                        type="text"
+                        maxLength={40}
+                        required
+                        value={gameName}
+                        aria-invalid={Boolean(gameNameError)}
+                        aria-describedby={gameNameError ? 'game-name-error' : undefined}
+                        onChange={(e) => {
+                          setGameName(e.target.value)
+                          if (gameNameError && e.target.value.trim()) setGameNameError(null)
+                        }}
+                        onBlur={() => {
+                          if (!gameName.trim()) setGameNameError('Vui lòng nhập tên vật phẩm.')
+                        }}
+                        placeholder="Ví dụ: Kiếm ánh sáng"
+                        className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
+                          gameNameError
+                            ? 'border-[var(--down)] focus:border-[var(--down)]'
+                            : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                        }`}
+                      />
+                      {gameNameError && (
+                        <p id="game-name-error" role="alert" className="text-[var(--down)]">
+                          {gameNameError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="game-title" className="block font-medium text-[var(--text)]">
+                          Trò chơi
+                        </label>
+                        <input
+                          id="game-title"
+                          type="text"
+                          maxLength={30}
+                          value={gameTitle}
+                          onChange={(e) => setGameTitle(e.target.value)}
+                          placeholder="Atelier Quest"
+                          className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="game-type" className="block font-medium text-[var(--text)]">
+                          Loại
+                        </label>
+                        <select
+                          id="game-type"
+                          value={gameType}
+                          onChange={(e) => setGameType(e.target.value as GameItemType)}
+                          className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+                        >
+                          {GAME_ITEM_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="game-rarity" className="block font-medium text-[var(--text)]">
+                          Độ hiếm
+                        </label>
+                        <select
+                          id="game-rarity"
+                          value={gameRarity}
+                          onChange={(e) => setGameRarity(e.target.value as GameRarity)}
+                          className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+                        >
+                          {GAME_RARITIES.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="game-power" className="block font-medium text-[var(--text)]">
+                          Sức mạnh
+                        </label>
+                        <input
+                          id="game-power"
+                          type="number"
+                          min={1}
+                          max={100}
+                          step={1}
+                          value={gamePower}
+                          aria-invalid={Boolean(gamePowerError)}
+                          aria-describedby={gamePowerError ? 'game-power-error' : undefined}
+                          onChange={(e) => {
+                            setGamePower(e.target.value)
+                            setGamePowerError(validateGamePower(e.target.value))
+                          }}
+                          className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm tabular font-mono text-[var(--text)] ${
+                            gamePowerError
+                              ? 'border-[var(--down)] focus:border-[var(--down)]'
+                              : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {gamePowerError && (
+                          <p id="game-power-error" role="alert" className="text-[var(--down)]">
+                            {gamePowerError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="game-seed" className="block font-medium text-[var(--text)]">
+                        Hạt giống
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="game-seed"
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={gameSeed}
+                          onChange={(e) => {
+                            const n = Number(e.target.value)
+                            setGameSeed(Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0)
+                          }}
+                          className="w-36 h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm tabular font-mono text-[var(--text)] focus:border-[var(--accent)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setGameSeed(Math.floor(Math.random() * 10000))}
+                          className="btn-secondary h-10"
+                        >
+                          <Shuffle size={14} aria-hidden="true" />
+                          <span>Ngẫu nhiên</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {mintMode === 've-su-kien' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <label htmlFor="event-name" className="block font-medium text-[var(--text)]">
+                        Tên sự kiện <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                      </label>
+                      <input
+                        id="event-name"
+                        type="text"
+                        maxLength={40}
+                        required
+                        value={eventName}
+                        aria-invalid={Boolean(eventNameError)}
+                        aria-describedby={eventNameError ? 'event-name-error' : undefined}
+                        onChange={(e) => {
+                          setEventName(e.target.value)
+                          if (eventNameError && e.target.value.trim()) setEventNameError(null)
+                        }}
+                        onBlur={() => {
+                          if (!eventName.trim()) setEventNameError('Vui lòng nhập tên sự kiện.')
+                        }}
+                        placeholder="Ví dụ: Đêm nhạc Atelier"
+                        className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
+                          eventNameError
+                            ? 'border-[var(--down)] focus:border-[var(--down)]'
+                            : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                        }`}
+                      />
+                      {eventNameError && (
+                        <p id="event-name-error" role="alert" className="text-[var(--down)]">
+                          {eventNameError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="event-date" className="block font-medium text-[var(--text)]">
+                          Ngày <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        </label>
+                        <input
+                          id="event-date"
+                          type="date"
+                          required
+                          value={eventDate}
+                          aria-invalid={Boolean(eventDateError)}
+                          aria-describedby={eventDateError ? 'event-date-error' : undefined}
+                          onChange={(e) => {
+                            setEventDate(e.target.value)
+                            if (eventDateError && e.target.value.trim()) setEventDateError(null)
+                          }}
+                          onBlur={() => {
+                            if (!eventDate.trim()) setEventDateError('Vui lòng chọn ngày tổ chức.')
+                          }}
+                          className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm font-mono text-[var(--text)] ${
+                            eventDateError
+                              ? 'border-[var(--down)] focus:border-[var(--down)]'
+                              : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {eventDateError && (
+                          <p id="event-date-error" role="alert" className="text-[var(--down)]">
+                            {eventDateError}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="event-tier" className="block font-medium text-[var(--text)]">
+                          Hạng vé
+                        </label>
+                        <select
+                          id="event-tier"
+                          value={ticketTier}
+                          onChange={(e) => setTicketTier(e.target.value as TicketTier)}
+                          className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+                        >
+                          {TICKET_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {tier}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="event-venue" className="block font-medium text-[var(--text)]">
+                        Địa điểm <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                      </label>
+                      <input
+                        id="event-venue"
+                        type="text"
+                        maxLength={40}
+                        required
+                        value={eventVenue}
+                        aria-invalid={Boolean(eventVenueError)}
+                        aria-describedby={eventVenueError ? 'event-venue-error' : undefined}
+                        onChange={(e) => {
+                          setEventVenue(e.target.value)
+                          if (eventVenueError && e.target.value.trim()) setEventVenueError(null)
+                        }}
+                        onBlur={() => {
+                          if (!eventVenue.trim()) setEventVenueError('Vui lòng nhập địa điểm.')
+                        }}
+                        placeholder="Ví dụ: Nhà hát Lớn Hà Nội"
+                        className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
+                          eventVenueError
+                            ? 'border-[var(--down)] focus:border-[var(--down)]'
+                            : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                        }`}
+                      />
+                      {eventVenueError && (
+                        <p id="event-venue-error" role="alert" className="text-[var(--down)]">
+                          {eventVenueError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ticket-code" className="block font-medium text-[var(--text)]">
+                        Mã vé
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="ticket-code"
+                          type="text"
+                          maxLength={15}
+                          value={ticketCode}
+                          aria-invalid={Boolean(ticketCodeError)}
+                          aria-describedby={ticketCodeError ? 'ticket-code-error' : undefined}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase()
+                            setTicketCode(val)
+                            if (ticketCodeError && /^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(val.trim())) {
+                              setTicketCodeError(null)
+                            }
+                          }}
+                          className={`w-48 h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm tabular font-mono text-[var(--text)] ${
+                            ticketCodeError
+                              ? 'border-[var(--down)] focus:border-[var(--down)]'
+                              : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextSeed = Math.floor(Math.random() * 1_000_000)
+                            setTicketCode(ticketCodeFromSeed(nextSeed))
+                            setTicketCodeError(null)
+                          }}
+                          className="btn-secondary h-10"
+                        >
+                          <Shuffle size={14} aria-hidden="true" />
+                          <span>Đổi</span>
+                        </button>
+                      </div>
+                      {ticketCodeError && (
+                        <p id="ticket-code-error" role="alert" className="text-[var(--down)]">
+                          {ticketCodeError}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {mintMode === 'am-nhac' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <label htmlFor="music-title" className="block font-medium text-[var(--text)]">
+                        Tên bài hát <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                      </label>
+                      <input
+                        id="music-title"
+                        type="text"
+                        maxLength={40}
+                        required
+                        value={musicTitle}
+                        aria-invalid={Boolean(musicTitleError)}
+                        aria-describedby={musicTitleError ? 'music-title-error' : undefined}
+                        onChange={(e) => {
+                          setMusicTitle(e.target.value)
+                          if (musicTitleError && e.target.value.trim()) setMusicTitleError(null)
+                        }}
+                        onBlur={() => {
+                          if (!musicTitle.trim()) setMusicTitleError('Vui lòng nhập tên bài hát.')
+                        }}
+                        placeholder="Ví dụ: Chạng vạng"
+                        className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
+                          musicTitleError
+                            ? 'border-[var(--down)] focus:border-[var(--down)]'
+                            : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                        }`}
+                      />
+                      {musicTitleError && (
+                        <p id="music-title-error" role="alert" className="text-[var(--down)]">
+                          {musicTitleError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="music-artist" className="block font-medium text-[var(--text)]">
+                          Nghệ sĩ <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        </label>
+                        <input
+                          id="music-artist"
+                          type="text"
+                          maxLength={30}
+                          required
+                          value={musicArtist}
+                          aria-invalid={Boolean(musicArtistError)}
+                          aria-describedby={musicArtistError ? 'music-artist-error' : undefined}
+                          onChange={(e) => {
+                            setMusicArtist(e.target.value)
+                            if (musicArtistError && e.target.value.trim()) setMusicArtistError(null)
+                          }}
+                          onBlur={() => {
+                            if (!musicArtist.trim()) setMusicArtistError('Vui lòng nhập tên nghệ sĩ.')
+                          }}
+                          placeholder="Ví dụ: Minh Anh"
+                          className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
+                            musicArtistError
+                              ? 'border-[var(--down)] focus:border-[var(--down)]'
+                              : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {musicArtistError && (
+                          <p id="music-artist-error" role="alert" className="text-[var(--down)]">
+                            {musicArtistError}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="music-genre" className="block font-medium text-[var(--text)]">
+                          Thể loại
+                        </label>
+                        <select
+                          id="music-genre"
+                          value={musicGenre}
+                          onChange={(e) => setMusicGenre(e.target.value as MusicGenre)}
+                          className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
+                        >
+                          {MUSIC_GENRES.map((g) => (
+                            <option key={g} value={g}>
+                              {g}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="music-duration" className="block font-medium text-[var(--text)]">
+                          Thời lượng <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        </label>
+                        <input
+                          id="music-duration"
+                          type="text"
+                          value={musicDuration}
+                          aria-invalid={Boolean(musicDurationError)}
+                          aria-describedby={musicDurationError ? 'music-duration-error' : undefined}
+                          onChange={(e) => {
+                            setMusicDuration(e.target.value)
+                            setMusicDurationError(
+                              isValidDuration(e.target.value)
+                                ? null
+                                : 'Thời lượng phải đúng định dạng m:ss (ví dụ 3:45).',
+                            )
+                          }}
+                          placeholder="3:45"
+                          className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm tabular font-mono text-[var(--text)] placeholder-[var(--muted)] ${
+                            musicDurationError
+                              ? 'border-[var(--down)] focus:border-[var(--down)]'
+                              : 'border-[var(--edge)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {musicDurationError && (
+                          <p id="music-duration-error" role="alert" className="text-[var(--down)]">
+                            {musicDurationError}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="music-seed" className="block font-medium text-[var(--text)]">
+                          Hạt giống
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id="music-seed"
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={musicSeed}
+                            onChange={(e) => {
+                              const n = Number(e.target.value)
+                              setMusicSeed(Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0)
+                            }}
+                            className="w-32 h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm tabular font-mono text-[var(--text)] focus:border-[var(--accent)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setMusicSeed(Math.floor(Math.random() * 10000))}
+                            className="btn-secondary h-10"
+                          >
+                            <Shuffle size={14} aria-hidden="true" />
+                            <span>Ngẫu nhiên</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="space-y-1.5">
+                  <label htmlFor="template-desc" className="block font-medium text-[var(--text)]">
+                    Mô tả
+                  </label>
+                  <textarea
+                    id="template-desc"
+                    rows={2}
+                    value={mintDesc}
+                    onChange={(e) => setMintDesc(e.target.value)}
+                    placeholder="Để trống để tự sinh mô tả mặc định từ thông tin đã nhập"
+                    className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                  />
+                </div>
+
+                <div className="pt-2 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleMint()}
+                    disabled={mintTx.isBusy || isWrongNetwork || gate.blocked}
+                    title={gate.blocked ? (gate.note ?? undefined) : undefined}
+                    className="btn-primary w-full py-2.5"
+                  >
+                    {mintTx.isBusy ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                        <span>Đang mint…</span>
+                      </>
+                    ) : (
+                      <span>Mint</span>
+                    )}
+                  </button>
+                  <TxStatusBanner state={mintTx.state} />
+                </div>
+              </div>
+
+              {/* Cột phải: Xem trước SVG qua <img>, danh sách thuộc tính sẽ ghi, kích thước tokenURI */}
+              {templatePreviewMeta && (
+                <div className="lg:col-span-5 panel-surface p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--text)]">
+                      Xem trước tác phẩm
+                    </span>
+                    <span className="text-xs text-[var(--muted)]">
+                      {mintMode === 've-su-kien' ? (
+                        <span className="tabular font-mono text-[var(--text)]">{ticketCode}</span>
+                      ) : (
+                        <>
+                          Hạt giống{' '}
+                          <span className="tabular font-mono text-[var(--text)]">
+                            {mintMode === 'game' ? gameSeed : musicSeed}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="aspect-square w-full max-w-[300px] mx-auto bg-[var(--raised)] border border-[var(--line)] rounded-[10px] overflow-hidden">
+                    <img
+                      src={templatePreviewMeta.image}
+                      alt={`Xem trước: ${templatePreviewMeta.name || 'Mẫu on-chain'}`}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-xs font-medium text-[var(--text)]">
+                      Thuộc tính sẽ ghi
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {templatePreviewMeta.attributes.map((attr) => (
+                        <div
+                          key={attr.trait_type}
+                          className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-2 min-w-0"
+                        >
+                          <div className="text-[11px] text-[var(--muted)] truncate">
+                            {attr.trait_type}
+                          </div>
+                          <div className="text-xs font-medium text-[var(--text)] truncate">
+                            {String(attr.value)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <MetadataSizeCard byteSize={templateByteSize} />
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1587,7 +2648,10 @@ export default function Mine() {
         }}
         disableClose={cancelTx.isBusy}
         title={
-          cancellingToken?.listing?.status !== 'active' ? 'Hủy niêm yết cũ' : 'Hủy niêm yết'
+          cancellingToken?.listing?.status === 'stale' ||
+          cancellingToken?.listing?.status === 'unapproved'
+            ? 'Hủy niêm yết cũ'
+            : 'Hủy niêm yết'
         }
         subtitle={cancellingToken?.lot}
         maxWidthClass="max-w-sm"

@@ -17,6 +17,7 @@ import {
   Tag,
   TrendingUp,
   ArrowRight,
+  Layers,
 } from 'lucide-react'
 import {
   dataSource,
@@ -29,7 +30,16 @@ import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { splitFee } from '../lib/fee'
 import { embeddedImageSrc, formatEth, formatEthExact, formatLot, getAttr, shortAddr, timeAgo } from '../lib/format'
+import {
+  CATEGORIES,
+  categoryInfo,
+  categoryOf,
+  parseCategoryParam,
+  type CategoryId,
+} from '../lib/categories'
 import { dedupeSaleTransfers } from '../lib/activity'
+import { SUSPENDED_LABEL, SUSPENDED_NOTE } from '../lib/walletLockApi'
+import { UNVERIFIED_LABEL, UNVERIFIED_NOTE } from '../lib/kycApi'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useWallet } from '../context/WalletContext'
 import GenerativeArt from '../components/GenerativeArt'
@@ -145,6 +155,7 @@ export default function Explore() {
   const maxEthStr = searchParams.get('max') ?? ''
   const mineOnly = searchParams.get('mine') === '1'
   const query = searchParams.get('q') ?? ''
+  const categoryFilter = parseCategoryParam(searchParams.get('category'))
 
   const rawSort = searchParams.get('sort')
   const sortOption: SortOption =
@@ -284,7 +295,7 @@ export default function Explore() {
   const minWei = useMemo(() => parseSafeEthWei(minEthStr), [minEthStr])
   const maxWei = useMemo(() => parseSafeEthWei(maxEthStr), [maxEthStr])
 
-  const filteredTokens = useMemo(() => {
+  const tokensBeforeCategory = useMemo(() => {
     const qLower = query.trim().toLowerCase()
     const addrLower = address?.toLowerCase() ?? null
 
@@ -321,33 +332,51 @@ export default function Explore() {
           t.listing?.seller.toLowerCase().includes(qLower)
         )
       })
-      .sort((a, b) => {
-        if (sortOption === 'price_asc' || sortOption === 'price_desc') {
-          const pa = a.listing?.priceWei
-          const pb = b.listing?.priceWei
-          if (pa === undefined && pb === undefined) return a.tokenId - b.tokenId
-          if (pa === undefined) return 1
-          if (pb === undefined) return -1
-          if (pa !== pb) {
-            return sortOption === 'price_asc' ? (pa < pb ? -1 : 1) : pa > pb ? -1 : 1
-          }
-          return a.tokenId - b.tokenId
-        }
-        if (sortOption === 'recent' || sortOption === 'recent_asc') {
-          const ba = a.listing?.listedAtBlock ?? -1
-          const bb = b.listing?.listedAtBlock ?? -1
-          if (ba === -1 && bb === -1) return a.tokenId - b.tokenId
-          if (ba === -1) return 1
-          if (bb === -1) return -1
-          if (ba !== bb) return sortOption === 'recent' ? bb - ba : ba - bb
-          return a.tokenId - b.tokenId
-        }
-        if (sortOption === 'lot_desc') {
-          return b.tokenId - a.tokenId
+  }, [tokens, statusFilter, mineOnly, address, minWei, maxWei, query])
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<CategoryId, number>()
+    for (const c of CATEGORIES) counts.set(c.id, 0)
+    for (const t of tokensBeforeCategory) {
+      const cat = categoryOf(t.meta)
+      counts.set(cat, (counts.get(cat) ?? 0) + 1)
+    }
+    return counts
+  }, [tokensBeforeCategory])
+
+  const filteredTokens = useMemo(() => {
+    const base =
+      categoryFilter === null
+        ? tokensBeforeCategory
+        : tokensBeforeCategory.filter((t) => categoryOf(t.meta) === categoryFilter)
+
+    return [...base].sort((a, b) => {
+      if (sortOption === 'price_asc' || sortOption === 'price_desc') {
+        const pa = a.listing?.priceWei
+        const pb = b.listing?.priceWei
+        if (pa === undefined && pb === undefined) return a.tokenId - b.tokenId
+        if (pa === undefined) return 1
+        if (pb === undefined) return -1
+        if (pa !== pb) {
+          return sortOption === 'price_asc' ? (pa < pb ? -1 : 1) : pa > pb ? -1 : 1
         }
         return a.tokenId - b.tokenId
-      })
-  }, [tokens, statusFilter, mineOnly, address, minWei, maxWei, query, sortOption])
+      }
+      if (sortOption === 'recent' || sortOption === 'recent_asc') {
+        const ba = a.listing?.listedAtBlock ?? -1
+        const bb = b.listing?.listedAtBlock ?? -1
+        if (ba === -1 && bb === -1) return a.tokenId - b.tokenId
+        if (ba === -1) return 1
+        if (bb === -1) return -1
+        if (ba !== bb) return sortOption === 'recent' ? bb - ba : ba - bb
+        return a.tokenId - b.tokenId
+      }
+      if (sortOption === 'lot_desc') {
+        return b.tokenId - a.tokenId
+      }
+      return a.tokenId - b.tokenId
+    })
+  }, [tokensBeforeCategory, categoryFilter, sortOption])
 
   // Giữ selectedTokenId hợp lệ theo danh sách đang hiển thị
   useEffect(() => {
@@ -499,6 +528,7 @@ export default function Explore() {
 
   const hasActiveFilters =
     statusFilter !== 'active' ||
+    categoryFilter !== null ||
     Boolean(minEthStr) ||
     Boolean(maxEthStr) ||
     mineOnly ||
@@ -507,6 +537,7 @@ export default function Explore() {
 
   const activeFilterCount =
     (statusFilter !== 'active' ? 1 : 0) +
+    (categoryFilter !== null ? 1 : 0) +
     (minEthStr || maxEthStr ? 1 : 0) +
     (mineOnly ? 1 : 0) +
     (sortOption !== 'price_asc' ? 1 : 0)
@@ -560,6 +591,14 @@ export default function Explore() {
 
             {item.listing?.status === 'active' ? (
               <span className="badge badge-accent shrink-0">Đang bán</span>
+            ) : item.listing?.status === 'suspended' ? (
+              <span className="badge badge-warn shrink-0" title={SUSPENDED_NOTE}>
+                {SUSPENDED_LABEL}
+              </span>
+            ) : item.listing?.status === 'unverified' ? (
+              <span className="badge badge-warn shrink-0" title={UNVERIFIED_NOTE}>
+                {UNVERIFIED_LABEL}
+              </span>
             ) : item.listing ? (
               <span className="badge badge-warn shrink-0">Không hợp lệ</span>
             ) : (
@@ -762,6 +801,38 @@ export default function Explore() {
                   className="accent-[var(--accent)] cursor-pointer"
                 />
                 <span>{opt.label}</span>
+              </label>
+            ))}
+          </fieldset>
+
+          {/* Danh mục */}
+          <fieldset className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
+            <legend className="text-xs font-medium text-[var(--muted)] mb-1">Danh mục</legend>
+            <label className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer py-0.5">
+              <input
+                type="radio"
+                name="desk-category"
+                value=""
+                checked={categoryFilter === null}
+                onChange={() => updateQueryParam({ category: null })}
+                className="accent-[var(--accent)] cursor-pointer"
+              />
+              <span>Tất cả</span>
+            </label>
+            {CATEGORIES.map((cat) => (
+              <label
+                key={cat.id}
+                className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer py-0.5"
+              >
+                <input
+                  type="radio"
+                  name="desk-category"
+                  value={cat.id}
+                  checked={categoryFilter === cat.id}
+                  onChange={() => updateQueryParam({ category: cat.id })}
+                  className="accent-[var(--accent)] cursor-pointer shrink-0"
+                />
+                <span className="truncate">{cat.label}</span>
               </label>
             ))}
           </fieldset>
@@ -1039,6 +1110,59 @@ export default function Explore() {
             </div>
           </div>
 
+          {/* Hàng chip danh mục ngang (cuộn ngang trên màn hẹp) */}
+          <div
+            role="group"
+            aria-label="Lọc theo danh mục"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+          >
+            <button
+              type="button"
+              aria-pressed={categoryFilter === null}
+              onClick={() => updateQueryParam({ category: null })}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs border whitespace-nowrap shrink-0 transition-colors duration-180 cursor-pointer ${
+                categoryFilter === null
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
+                  : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span>Tất cả</span>
+              <span className="tabular font-mono text-[11px] opacity-80">
+                {tokensBeforeCategory.length}
+              </span>
+            </button>
+
+            {CATEGORIES.map((cat) => {
+              const Icon = cat.icon
+              const count = categoryCounts.get(cat.id) ?? 0
+              const active = categoryFilter === cat.id
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    updateQueryParam({ category: active ? null : cat.id })
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs border whitespace-nowrap shrink-0 transition-colors duration-180 cursor-pointer ${
+                    active
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text)] font-medium'
+                      : count === 0
+                      ? 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] opacity-45 hover:opacity-75'
+                      : 'bg-[var(--panel)] border-[var(--edge)] text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  <span>{cat.label}</span>
+                  <span className="tabular font-mono text-[11px] opacity-80">
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
           {/* Nội dung chính: Loading / Error / Empty / Gallery Grid / Table */}
           {loading ? (
             <div className="panel-surface p-4 space-y-4">
@@ -1104,7 +1228,7 @@ export default function Explore() {
               <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
                 {hasActiveFilters
                   ? 'Hãy thử xóa bớt điều kiện lọc hoặc mở rộng khoảng giá.'
-                  : 'Bạn có thể chuyển sang Danh mục để đúc hoặc niêm yết tác phẩm lên sàn.'}
+                  : 'Bạn có thể vào trang NFT của tôi để đúc hoặc niêm yết tác phẩm lên sàn.'}
               </p>
               <div className="pt-1 flex justify-center gap-2">
                 {hasActiveFilters && (
@@ -1114,7 +1238,7 @@ export default function Explore() {
                 )}
                 {address && (
                   <Link to="/portfolio" className="btn-primary text-xs">
-                    Vào Danh mục để niêm yết
+                    Vào NFT của tôi để niêm yết
                   </Link>
                 )}
               </div>
@@ -1132,10 +1256,14 @@ export default function Explore() {
                 {filteredTokens.map((token, idx) => {
                   const isSelected = selectedTokenId === token.tokenId
                   const isActive = token.listing?.status === 'active'
+                  const isSuspended = token.listing?.status === 'suspended'
+                  const isUnverified = token.listing?.status === 'unverified'
                   const isInvalid =
                     token.listing?.status === 'stale' || token.listing?.status === 'unapproved'
                   const name = token.meta?.name || token.lot
                   const region = getAttr(token.meta, 'Vùng cảm hứng')
+                  const cat = categoryInfo(categoryOf(token.meta))
+                  const CatIcon = cat.icon
 
                   return (
                     <button
@@ -1179,20 +1307,38 @@ export default function Explore() {
                           >
                             {name}
                           </span>
-                          <span className="order-2 sm:order-3 sm:col-span-2 text-xs text-[var(--muted)] truncate min-h-[16px]">
-                            {region ?? ''}
+                          <span className="order-2 sm:order-3 sm:col-span-2 inline-flex items-center gap-1 text-xs text-[var(--muted)] min-w-0">
+                            <CatIcon size={12} className="shrink-0" aria-hidden="true" />
+                            <span className="truncate">{cat.label}</span>
                           </span>
+                          {region && (
+                            <span className="order-3 sm:order-4 sm:col-span-2 text-xs text-[var(--muted)] truncate">
+                              {region}
+                            </span>
+                          )}
                           {isActive && token.listing && (
                             <span
                               title={`${token.listing.priceWei.toString()} wei`}
-                              className="order-3 sm:order-2 tabular font-mono text-xs font-medium text-[var(--text)] shrink-0"
+                              className="order-4 sm:order-2 tabular font-mono text-xs font-medium text-[var(--text)] shrink-0"
                             >
                               {formatEth(token.listing.priceWei)} ETH
                             </span>
                           )}
                         </div>
 
-                        {isInvalid ? (
+                        {isSuspended ? (
+                          <div className="pt-1">
+                            <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                              {SUSPENDED_LABEL}
+                            </span>
+                          </div>
+                        ) : isUnverified ? (
+                          <div className="pt-1">
+                            <span className="badge badge-warn" title={UNVERIFIED_NOTE}>
+                              {UNVERIFIED_LABEL}
+                            </span>
+                          </div>
+                        ) : isInvalid ? (
                           <div className="pt-1">
                             <span className="badge badge-warn">Không hợp lệ</span>
                           </div>
@@ -1271,6 +1417,8 @@ export default function Explore() {
                           address && partyAddr.toLowerCase() === address.toLowerCase(),
                         )
                         const partyHref = addrLink(partyAddr)
+                        const isSuspended = token.listing?.status === 'suspended'
+                        const isUnverified = token.listing?.status === 'unverified'
                         const isInvalid =
                           token.listing?.status === 'stale' ||
                           token.listing?.status === 'unapproved'
@@ -1410,7 +1558,15 @@ export default function Explore() {
                             {/* Trạng thái (ẩn khi bộ lọc đang là "Đang bán") */}
                             {statusFilter !== 'active' && (
                               <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">
-                                {token.listing?.status === 'active' ? null : isInvalid ? (
+                                {token.listing?.status === 'active' ? null : isSuspended ? (
+                                  <span className="badge badge-warn" title={SUSPENDED_NOTE}>
+                                    {SUSPENDED_LABEL}
+                                  </span>
+                                ) : isUnverified ? (
+                                  <span className="badge badge-warn" title={UNVERIFIED_NOTE}>
+                                    {UNVERIFIED_LABEL}
+                                  </span>
+                                ) : isInvalid ? (
                                   <span className="badge badge-warn">
                                     <AlertTriangle size={11} aria-hidden="true" />
                                     <span>Không hợp lệ</span>
@@ -1531,6 +1687,38 @@ export default function Explore() {
                 ))}
               </div>
             </div>
+
+            {/* Danh mục */}
+            <fieldset className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
+              <legend className="text-xs font-medium text-[var(--muted)] mb-1">Danh mục</legend>
+              <label className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer py-1">
+                <input
+                  type="radio"
+                  name="mobile-category"
+                  value=""
+                  checked={categoryFilter === null}
+                  onChange={() => updateQueryParam({ category: null })}
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+                <span>Tất cả</span>
+              </label>
+              {CATEGORIES.map((cat) => (
+                <label
+                  key={cat.id}
+                  className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer py-1"
+                >
+                  <input
+                    type="radio"
+                    name="mobile-category"
+                    value={cat.id}
+                    checked={categoryFilter === cat.id}
+                    onChange={() => updateQueryParam({ category: cat.id })}
+                    className="accent-[var(--accent)] cursor-pointer shrink-0"
+                  />
+                  <span>{cat.label}</span>
+                </label>
+              ))}
+            </fieldset>
 
             {/* Khoảng giá (ETH) */}
             <div className="space-y-2 pt-2 border-t border-[var(--hairline)]">

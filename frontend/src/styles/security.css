@@ -1,0 +1,60 @@
+@keyframes alertHighlightHigh {
+  0% {
+    background-color: var(--down-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes alertHighlightMedium {
+  0% {
+    background-color: var(--warn-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes alertHighlightInfo {
+  0% {
+    background-color: var(--accent-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.alert-row-new {
+  animation: alertHighlightInfo 4s var(--ease-terminal) forwards;
+}
+
+.alert-row-new[data-severity='high'] {
+  animation-name: alertHighlightHigh;
+}
+
+.alert-row-new[data-severity='medium'] {
+  animation-name: alertHighlightMedium;
+}
+
+.alert-row-new[data-severity='info'] {
+  animation-name: alertHighlightInfo;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert-row-new,
+  .alert-row-new[data-severity='info'] {
+    animation: none !important;
+    background-color: var(--accent-soft);
+  }
+
+  .alert-row-new[data-severity='high'] {
+    animation: none !important;
+    background-color: var(--down-soft);
+  }
+
+  .alert-row-new[data-severity='medium'] {
+    animation: none !important;
+    background-color: var(--warn-soft);
+  }
+}

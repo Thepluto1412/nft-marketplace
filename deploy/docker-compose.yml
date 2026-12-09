@@ -77,6 +77,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       # Khóa ký bài toán chống máy. Trống thì backend tự sinh mỗi lần khởi động (init-env.sh tạo sẵn).
       CAPTCHA_SECRET: ${CAPTCHA_SECRET:-}
+      # Khóa mã hóa bí mật 2FA (64 ký tự hex). Trống: dẫn xuất từ CAPTCHA_SECRET.
+      TWOFA_ENC_KEY: ${TWOFA_ENC_KEY:-}
       # Số bit 0 đầu cần tìm (10–24); tăng 1 thì thời gian giải tăng gấp đôi
       CAPTCHA_DIFFICULTY: ${CAPTCHA_DIFFICULTY:-18}
     # KHÔNG có "ports": backend chỉ nhận request đi qua Nginx

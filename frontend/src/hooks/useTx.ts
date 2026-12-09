@@ -9,7 +9,18 @@ import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { dataSource } from '../data'
 import { useToast, type ToastAction } from '../context/ToastContext'
+import { useWallet } from '../context/WalletContext'
 import { findConfigMismatch, loadRuntimeConfig } from '../lib/runtimeConfig'
+import { fetchWalletStatus, WALLET_LOCKED_TX_MESSAGE } from '../lib/walletLockApi'
+import { KYC_CHECK_FAILED_MESSAGE, KYC_TX_MESSAGE } from '../lib/kycApi'
+
+const LOCK_GUARDED_METHODS = new Set([
+  'mint',
+  'approve',
+  'setApprovalForAll',
+  'listItem',
+  'buyItem',
+])
 
 export type TxStatus =
   | 'idle'
@@ -89,6 +100,7 @@ function shortHash(hash: string): string {
 export function useTx() {
   const [state, setState] = useState<TxState>({ status: 'idle' })
   const { showToast, updateToast } = useToast()
+  const { recheckWalletLock } = useWallet()
   const busyRef = useRef(false)
 
   const reset = useCallback(() => {
@@ -119,6 +131,49 @@ export function useTx() {
           status: 'failed',
           reason:
             'Cấu hình máy chủ không khớp với giao diện, giao dịch đã bị khóa. Tải lại trang hoặc báo nhóm phát triển.',
+        }
+      }
+
+      // Kiểm tra trạng thái khóa ví và KYC mới mỗi lần trước khi mô phỏng/mở MetaMask.
+      if (LOCK_GUARDED_METHODS.has(spec.method)) {
+        const kycExplicitlyOff = rc !== null && rc.features.kyc === false
+        try {
+          const runner = spec.contract.runner as { getAddress?: () => Promise<string> } | null
+          const signerAddress =
+            runner && typeof runner.getAddress === 'function' ? await runner.getAddress() : null
+          if (!signerAddress) {
+            console.warn('[useTx] Không lấy được địa chỉ ví ký để kiểm tra trạng thái khóa/KYC.')
+            if (!kycExplicitlyOff) {
+              setState({ status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE })
+              showToast('error', 'Chưa kiểm tra được KYC', KYC_CHECK_FAILED_MESSAGE)
+              busyRef.current = false
+              return { ok: false, status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE }
+            }
+          } else {
+            const status = await fetchWalletStatus(signerAddress)
+            if (status.locked) {
+              setState({ status: 'failed', reason: WALLET_LOCKED_TX_MESSAGE })
+              showToast('error', 'Ví đang bị khóa', WALLET_LOCKED_TX_MESSAGE)
+              void recheckWalletLock?.()
+              busyRef.current = false
+              return { ok: false, status: 'failed', reason: WALLET_LOCKED_TX_MESSAGE }
+            }
+            if (status.kycRequired && !status.kycVerified) {
+              setState({ status: 'failed', reason: KYC_TX_MESSAGE })
+              showToast('error', 'Ví chưa xác minh KYC', KYC_TX_MESSAGE)
+              void recheckWalletLock?.()
+              busyRef.current = false
+              return { ok: false, status: 'failed', reason: KYC_TX_MESSAGE }
+            }
+          }
+        } catch (lockErr) {
+          console.warn('[useTx] Kiểm tra trạng thái ví lỗi:', lockErr)
+          if (!kycExplicitlyOff) {
+            setState({ status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE })
+            showToast('error', 'Chưa kiểm tra được KYC', KYC_CHECK_FAILED_MESSAGE)
+            busyRef.current = false
+            return { ok: false, status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE }
+          }
         }
       }
 
@@ -231,7 +286,7 @@ export function useTx() {
         busyRef.current = false
       }
     },
-    [showToast, updateToast],
+    [showToast, updateToast, recheckWalletLock],
   )
 
   const isBusy =

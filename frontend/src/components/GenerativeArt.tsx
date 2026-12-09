@@ -52,6 +52,7 @@ export function createNftMetadataDataUri(
   seed: number,
   pattern: ArtPattern,
   customAttributes?: CustomArtAttribute[],
+  categoryLabel = 'Nghệ thuật sinh tự động',
 ): string {
   const safeSeed = Number.isFinite(seed) ? Math.max(0, Math.floor(seed)) : 0
   const motif = MOTIFS.find((m) => m.id === pattern) ?? MOTIFS[0]
@@ -69,6 +70,7 @@ export function createNftMetadataDataUri(
       `Biến thể "${motif.name}" của bộ sưu tập Địa hình, sinh bằng thuật toán với hạt giống ${safeSeed}.`,
     image: `data:image/svg+xml;base64,${toBase64Utf8(svg)}`,
     attributes: [
+      { trait_type: 'Danh mục', value: categoryLabel },
       { trait_type: 'Bộ sưu tập', value: 'Địa hình' },
       { trait_type: 'Mô-típ', value: motif.name },
       { trait_type: 'Vùng cảm hứng', value: motif.region },

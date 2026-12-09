@@ -27,11 +27,14 @@ function toNftItem(doc) {
     tokenURI: isHidden ? null : (doc.tokenUri ?? null),
     name: isHidden ? null : (doc.name ?? null),
     description: isHidden ? null : (doc.description ?? null),
+    category: isHidden ? null : (doc.category ?? 'khac'),
     listing: doc.listing
       ? {
           seller: doc.listing.seller,
           priceWei: doc.listing.priceWei,
-          status: doc.listing.seller === doc.owner ? 'active' : 'stale',
+          status:
+            doc.listingStatus ||
+            (doc.listing.seller === doc.owner ? 'active' : 'stale'),
           listedAtBlock: doc.listing.listedBlock,
           txHash: doc.listing.listedTx,
         }

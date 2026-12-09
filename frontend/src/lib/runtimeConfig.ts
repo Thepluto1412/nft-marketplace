@@ -23,6 +23,7 @@ export interface RuntimeConfig {
     passwordLogin: boolean
     support: boolean
     reports: boolean
+    kyc: boolean
   }
   publicOrigin: string
   syncedToBlock: number | null
@@ -34,6 +35,7 @@ const FEATURE_KEYS = [
   'passwordLogin',
   'support',
   'reports',
+  'kyc',
 ] as const
 
 let cachedPromise: Promise<RuntimeConfig | null> | null = null

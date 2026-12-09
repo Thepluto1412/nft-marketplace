@@ -1,0 +1,5 @@
+Contact: https://atalier.click/support
+Policy: https://atalier.click/security
+Preferred-Languages: vi, en
+Canonical: https://atalier.click/.well-known/security.txt
+Expires: 2027-06-30T00:00:00.000Z

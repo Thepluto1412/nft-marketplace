@@ -38,8 +38,11 @@ import { decodeErrorText } from '../chain/errors'
 import { addrLink, txLink } from '../chain/networks'
 import { splitFee } from '../lib/fee'
 import { embeddedImageSrc, formatEth, formatEthExact, formatLot, getAttr, shortAddr, timeAgo } from '../lib/format'
+import { categoryInfo, categoryOf } from '../lib/categories'
 import { copyText } from '../lib/clipboard'
 import { dedupeSaleTransfers } from '../lib/activity'
+import { SUSPENDED_LABEL } from '../lib/walletLockApi'
+import { UNVERIFIED_LABEL } from '../lib/kycApi'
 import { adminHideNft, adminUnhideNft, formatDateTime } from '../lib/supportApi'
 import GenerativeArt from '../components/GenerativeArt'
 import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
@@ -314,10 +317,22 @@ export default function NftDetail() {
   const name = token.meta?.name || lotText
   const imageSrc = embeddedImageSrc(token.meta?.image)
   const region = getAttr(token.meta, 'Vùng cảm hứng')
+  const cat = categoryInfo(categoryOf(token.meta))
+  const CatIcon = cat.icon
   const isOwner = Boolean(address && token.owner.toLowerCase() === address.toLowerCase())
   const isListingActive = token.listing?.status === 'active'
   const isStaleListing = token.listing?.status === 'stale'
   const isUnapprovedListing = token.listing?.status === 'unapproved'
+  // Nhãn trạng thái ở đầu trang: tạm ngừng bán (ví bị khóa) và chờ xác minh KYC có nhãn riêng
+  const statusBadge = !token.listing
+    ? { className: 'badge', label: 'Chưa niêm yết' }
+    : isListingActive
+    ? { className: 'badge badge-accent', label: 'Đang bán' }
+    : token.listing.status === 'suspended'
+    ? { className: 'badge badge-warn', label: SUSPENDED_LABEL }
+    : token.listing.status === 'unverified'
+    ? { className: 'badge badge-warn', label: UNVERIFIED_LABEL }
+    : { className: 'badge badge-warn', label: 'Không hợp lệ' }
 
   const feeSplit =
     token.listing && feeBps !== null ? splitFee(token.listing.priceWei, feeBps) : null
@@ -444,26 +459,25 @@ export default function NftDetail() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs text-[var(--muted)]">{lotText}</span>
-              <span
-                className={
-                  isListingActive
-                    ? 'badge badge-accent'
-                    : token.listing
-                    ? 'badge badge-warn'
-                    : 'badge'
-                }
-              >
-                {isListingActive
-                  ? 'Đang bán'
-                  : token.listing
-                  ? 'Không hợp lệ'
-                  : 'Chưa niêm yết'}
-              </span>
+              <span className={statusBadge.className}>{statusBadge.label}</span>
             </div>
 
             <h1 className="font-sans font-bold text-[32px] leading-[1.2] tracking-[-0.01em] text-[var(--text)] break-words">
               {name}
             </h1>
+
+            {!token.hidden && (
+              <div>
+                <Link
+                  to={'/?category=' + cat.id}
+                  aria-label={`Xem các NFT cùng danh mục ${cat.label}`}
+                  className="badge hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors duration-180"
+                >
+                  <CatIcon size={12} aria-hidden="true" />
+                  <span>{cat.label}</span>
+                </Link>
+              </div>
+            )}
 
             {region && (
               <p className="text-sm text-[var(--muted)]">{region}</p>

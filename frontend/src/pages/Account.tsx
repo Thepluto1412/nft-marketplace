@@ -2,10 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Loader2, LogOut, Trash2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useWallet } from '../context/WalletContext'
 import ModalDialog from '../components/ModalDialog'
+import TwoFactorSection from '../components/TwoFactorSection'
+import KycSection from '../components/KycSection'
 
 export default function Account() {
   const { status, user, logout, deleteAccount } = useAuth()
+  const { address } = useWallet()
   const navigate = useNavigate()
 
   const [loggingOut, setLoggingOut] = useState(false)
@@ -132,6 +136,28 @@ export default function Account() {
             </p>
           </dl>
 
+          <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-1 text-xs">
+            <div className="text-[var(--muted)]">Ví MetaMask đang chọn</div>
+            <div className={address ? 'font-mono text-[var(--text)] break-all' : 'text-[var(--muted)]'}>
+              {address ?? 'Chưa nối ví'}
+            </div>
+            {user.kind === 'password' ? (
+              <p className="leading-relaxed text-[var(--muted)]">
+                Ví không gắn với tài khoản này. Mua, bán và niêm yết được ký bằng ví đang chọn trong MetaMask, kể cả khi bạn không đăng nhập. Tài khoản mật khẩu không chứng minh bạn sở hữu ví nào.
+              </p>
+            ) : address ? (
+              user.address && address.toLowerCase() === user.address.toLowerCase() ? (
+                <p className="leading-relaxed text-[var(--muted)]">
+                  Trùng với ví bạn dùng để đăng nhập.
+                </p>
+              ) : (
+                <p className="leading-relaxed text-[var(--warn)]">
+                  Khác ví bạn dùng để đăng nhập. Giao dịch sẽ được ký bằng ví đang chọn, còn quyền trên Atelier vẫn theo ví đăng nhập. Muốn dùng ví đang chọn thì đăng xuất rồi đăng nhập lại.
+                </p>
+              )
+            ) : null}
+          </div>
+
           <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
             <div className="font-medium text-[var(--text)]">Hỗ trợ và kiểm duyệt</div>
             <div className="flex flex-wrap gap-3">
@@ -182,6 +208,9 @@ export default function Account() {
           </p>
         </section>
       )}
+
+      {status === 'authenticated' && user && <TwoFactorSection />}
+      {status === 'authenticated' && user && <KycSection />}
 
       <ModalDialog
         open={deleteOpen}

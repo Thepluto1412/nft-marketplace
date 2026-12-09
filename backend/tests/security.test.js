@@ -267,6 +267,7 @@ describe('Endpoint GET /api/config', () => {
       passwordLogin: true,
       support: false,
       reports: true,
+      kyc: true,
     });
     assert.equal(body.publicOrigin, 'http://192.0.2.10:8080');
     assert.equal(body.syncedToBlock, 12253671);

@@ -285,6 +285,7 @@ describe('REST API đọc dữ liệu (/api/*)', () => {
       trustProxy: false,
       myNftAddress: NFT,
       marketAddress: MARKET,
+      disabledFeatures: ['kyc'],
     };
     const app = createApp({ db, config });
     await new Promise((resolve) => {
