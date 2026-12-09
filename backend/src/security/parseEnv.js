@@ -7,6 +7,9 @@ const FEATURE_NAMES = Object.freeze([
   'support',
   'reports',
   'kyc',
+  'email',
+  'oauthLogin',
+  'fiatSandbox',
 ]);
 
 /**

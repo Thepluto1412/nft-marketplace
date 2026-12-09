@@ -174,9 +174,9 @@ export default function AdminUsers() {
   }
 
   const expectedDeleteConfirm =
-    deleteTarget?.kind === 'password'
-      ? (deleteTarget.username ?? '')
-      : (deleteTarget?.address ?? '')
+    deleteTarget?.kind === 'wallet'
+      ? (deleteTarget.address ?? '')
+      : (deleteTarget?.username ?? '')
   const deleteConfirmMatched =
     expectedDeleteConfirm.length > 0 &&
     deleteConfirm.trim().toLowerCase() === expectedDeleteConfirm.toLowerCase()
@@ -340,6 +340,7 @@ export default function AdminUsers() {
                   <option value="">Tất cả</option>
                   <option value="password">Mật khẩu</option>
                   <option value="wallet">Ví</option>
+                  <option value="oauth">Liên kết (OAuth)</option>
                 </select>
               </div>
 
@@ -410,7 +411,7 @@ export default function AdminUsers() {
                       <tr key={u.id} className="align-top">
                         <td className="py-3 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {u.kind === 'password' ? (
+                            {u.kind !== 'wallet' ? (
                               <span className="font-medium text-[var(--text)] break-all">
                                 {u.username}
                               </span>
@@ -428,7 +429,11 @@ export default function AdminUsers() {
                           </div>
                         </td>
                         <td className="py-3 px-3 text-[var(--text)] whitespace-nowrap">
-                          {u.kind === 'password' ? 'Mật khẩu' : 'Ví'}
+                          {u.kind === 'password'
+                            ? 'Mật khẩu'
+                            : u.kind === 'oauth'
+                              ? 'Liên kết (OAuth)'
+                              : 'Ví'}
                         </td>
                         <td className="py-3 px-3 tabular font-mono text-[var(--muted)] whitespace-nowrap">
                           {formatDateTime(u.createdAt)}
@@ -509,7 +514,7 @@ export default function AdminUsers() {
                   >
                     <div className="flex flex-wrap items-center gap-1.5 break-words">
                       <span className="text-[var(--muted)]">Tài khoản:</span>
-                      {u.kind === 'password' ? (
+                      {u.kind !== 'wallet' ? (
                         <span className="font-medium text-[var(--text)] break-all">
                           {u.username}
                         </span>
@@ -528,7 +533,11 @@ export default function AdminUsers() {
 
                     <div className="text-[var(--text)]">
                       <span className="text-[var(--muted)]">Loại: </span>
-                      {u.kind === 'password' ? 'Mật khẩu' : 'Ví'}
+                      {u.kind === 'password'
+                        ? 'Mật khẩu'
+                        : u.kind === 'oauth'
+                          ? 'Liên kết (OAuth)'
+                          : 'Ví'}
                     </div>
 
                     <div className="text-[var(--text)]">
@@ -817,8 +826,8 @@ export default function AdminUsers() {
                 htmlFor="admin-delete-confirm-input"
                 className="block font-medium text-[var(--text)]"
               >
-                {deleteTarget.kind === 'password'
-                  ? `Gõ lại tên đăng nhập ${deleteTarget.username ?? ''} để xác nhận`
+                {deleteTarget.kind !== 'wallet'
+                  ? `Gõ lại tên/mã tài khoản ${deleteTarget.username ?? ''} để xác nhận`
                   : 'Gõ lại địa chỉ ví đầy đủ để xác nhận'}
               </label>
               <input

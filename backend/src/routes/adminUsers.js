@@ -12,7 +12,7 @@ const { confirmField, deleteUserData } = require('../auth/deleteUser');
 const LIST_QUERY_SPEC = {
   q: text(64),
   status: oneOf(['all', 'active', 'locked']),
-  kind: oneOf(['password', 'wallet']),
+  kind: oneOf(['password', 'wallet', 'oauth']),
   page: intInRange(1, 10000),
   limit: intInRange(1, 50),
 };
@@ -21,6 +21,8 @@ const USER_PROJECTION = {
   kind: 1,
   username: 1,
   address: 1,
+  displayName: 1,
+  emailVerified: 1,
   createdAt: 1,
   lastLoginAt: 1,
   'twoFactor.enabled': 1,
@@ -36,7 +38,7 @@ function isAdminUser(user, ownerAddress) {
 }
 
 function userLabel(user) {
-  return user.kind === 'password' ? user.username : user.address;
+  return user.kind === 'wallet' ? user.address : user.username;
 }
 
 function toIsoString(val) {
@@ -50,8 +52,10 @@ function toAdminUser(user, ownerAddress) {
   return {
     id: user._id.toHexString(),
     kind: user.kind,
-    username: user.kind === 'password' ? user.username ?? null : null,
+    username: user.kind === 'wallet' ? null : (user.username ?? null),
     address: user.kind === 'wallet' ? user.address ?? null : null,
+    displayName: user.displayName ?? null,
+    kycLevel1Verified: user.emailVerified === true,
     createdAt: toIsoString(user.createdAt),
     lastLoginAt: user.lastLoginAt ? toIsoString(user.lastLoginAt) : null,
     twoFactorEnabled: user.twoFactor?.enabled === true,
@@ -232,7 +236,7 @@ function createAdminUsersRouter({ db, audit = null }) {
       );
     }
 
-    const expected = user.kind === 'password' ? user.username : user.address;
+    const expected = user.kind === 'wallet' ? user.address : user.username;
     if (!expected || body.confirm !== expected.toLowerCase()) {
       throw validationError([
         {

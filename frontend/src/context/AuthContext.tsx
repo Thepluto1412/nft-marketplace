@@ -14,11 +14,24 @@ import { loadRuntimeConfig } from '../lib/runtimeConfig'
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated' | 'unavailable'
 
+export interface OAuthProviderLink {
+  linked: boolean
+  email: string | null
+  displayName: string | null
+  linkedAt: string | null
+}
+
 export interface AuthUser {
   id: string
-  kind: 'password' | 'wallet'
+  kind: 'password' | 'wallet' | 'oauth'
   username: string | null
   address: string | null
+  displayName?: string | null
+  email?: string | null
+  emailVerified?: boolean
+  emailVerifiedAt?: string | null
+  kycLevel1Verified?: boolean
+  oauthProviders?: Partial<Record<'google' | 'github', OAuthProviderLink>>
   createdAt: string
   isAdmin: boolean
   twoFactorEnabled: boolean
@@ -40,6 +53,8 @@ type LoginApiResponse =
 export interface AuthMethods {
   wallet: boolean
   password: boolean
+  google: boolean
+  github: boolean
 }
 
 export interface RegisterInput {
@@ -85,24 +100,32 @@ export const useAuth = () => useContext(AuthCtx)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<AuthUser | null>(null)
-  const [methods, setMethods] = useState<AuthMethods>({ wallet: false, password: false })
+  const [methods, setMethods] = useState<AuthMethods>({
+    wallet: false,
+    password: false,
+    google: false,
+    github: false,
+  })
 
   const refresh = useCallback(async () => {
     const rc = await loadRuntimeConfig()
     if (!rc) {
-      setMethods({ wallet: false, password: false })
+      setMethods({ wallet: false, password: false, google: false, github: false })
       setUser(null)
       setStatus('unavailable')
       return
     }
 
+    const oauthEnabled = rc.features.oauthLogin !== false
     const nextMethods = {
       wallet: Boolean(rc.features.walletLogin),
       password: Boolean(rc.features.passwordLogin),
+      google: oauthEnabled && Boolean(rc.oauth?.google),
+      github: oauthEnabled && Boolean(rc.oauth?.github),
     }
     setMethods(nextMethods)
 
-    if (!nextMethods.wallet && !nextMethods.password) {
+    if (!nextMethods.wallet && !nextMethods.password && !nextMethods.google && !nextMethods.github) {
       setUser(null)
       setStatus('unavailable')
       return

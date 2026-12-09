@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import FiatSandboxBox from '../components/FiatSandboxBox'
 import {
   DATA_SOURCE_MODE,
   dataSource,
@@ -116,7 +117,7 @@ export default function NftDetail() {
   const { status: authStatus, user: authUser } = useAuth()
   const { config: runtimeConfig } = useRuntimeConfig()
   const { showToast } = useToast()
-  const { feeBps, feePercent } = useMarketplaceConfig()
+  const { feeBps, feePercent, paused } = useMarketplaceConfig()
 
   const [token, setToken] = useState<NftItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -734,6 +735,15 @@ export default function NftDetail() {
 
             <ActionPanel token={token} onSuccess={() => void load()} />
           </section>
+
+          {token.listing && token.listing.status === 'active' && !token.hidden && (
+            <FiatSandboxBox
+              tokenId={token.tokenId}
+              priceWei={token.listing.priceWei}
+              seller={token.listing.seller}
+              disabled={paused === true}
+            />
+          )}
 
           {/* Thuộc tính (attributes) dạng lưới chip */}
           <section aria-labelledby="attributes-heading" className="panel-surface p-5 space-y-3">

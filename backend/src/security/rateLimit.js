@@ -11,6 +11,7 @@ const RATE_LIMIT_POLICIES = Object.freeze({
   stream: Object.freeze({ limit: 10, windowMs: 60_000 }),
   report: Object.freeze({ limit: 30, windowMs: 60_000 }),
   seo: Object.freeze({ limit: 60, windowMs: 60_000 }),
+  webhook: Object.freeze({ limit: 60, windowMs: 60_000 }),
 });
 
 /**

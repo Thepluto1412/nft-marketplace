@@ -60,3 +60,7 @@ export function disableTwoFactorWithWallet(
     code,
   })
 }
+
+export function disableTwoFactorWithCode(code: string): Promise<TwoFactorDisableResponse> {
+  return apiSend<TwoFactorDisableResponse>('POST', '/api/me/2fa/disable', { code })
+}

@@ -1,0 +1,342 @@
+'use strict';
+
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { Wallet } = require('ethers');
+
+const { createApp } = require('../src/app');
+const { COLLECTIONS } = require('../src/db/collections');
+const { solveChallenge } = require('../src/auth/captcha');
+const { openTestDb } = require('./helpers/mongo');
+
+const ORIGIN = 'http://localhost:5173';
+const CAPTCHA_SECRET = 'email-test-secret-with-at-least-32-characters-0001';
+
+function extractCookie(res, name = 'atelier_sid') {
+  const list = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  for (const raw of list) {
+    if (raw.startsWith(`${name}=`)) {
+      return raw.split(';')[0];
+    }
+  }
+  return '';
+}
+
+async function startServer({ db, config = {}, emailTransport = null, getNow }) {
+  const app = createApp({
+    db,
+    config: {
+      chainId: 11155111,
+      trustProxy: false,
+      publicOrigin: ORIGIN,
+      captchaSecret: CAPTCHA_SECRET,
+      captchaDifficulty: 10,
+      email: { provider: 'mock', from: 'Atelier <no-reply@example.com>', resendApiKey: '' },
+      ...config,
+    },
+    rateLimits: {
+      general: { limit: 500, windowMs: 60_000 },
+      auth: { limit: 100, windowMs: 60_000 },
+    },
+    emailTransport,
+    now: getNow,
+  });
+  let server;
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
+  return { server, baseUrl: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function getSolvedCaptcha(baseUrl, purpose) {
+  const res = await fetch(`${baseUrl}/api/auth/captcha?purpose=${purpose}`);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  const nonce = solveChallenge(data.challenge, data.difficulty);
+  return { challenge: data.challenge, nonce };
+}
+
+async function registerUser(baseUrl, username, password) {
+  const captcha = await getSolvedCaptcha(baseUrl, 'register');
+  const res = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: JSON.stringify({
+      username,
+      password,
+      consentTerms: true,
+      consentPrivacy: true,
+      captcha,
+    }),
+  });
+  assert.equal(res.status, 201);
+  return { cookie: extractCookie(res), body: await res.json() };
+}
+
+describe('Email OTP (KYC mức 1) & Quên mật khẩu', () => {
+  let t;
+  let server;
+  let baseUrl;
+  let fakeNow = Date.now();
+  const sentEmails = [];
+
+  before(async () => {
+    t = await openTestDb();
+    if (t.unavailable) return;
+    ({ server, baseUrl } = await startServer({
+      db: t.db,
+      emailTransport: async (msg) => sentEmails.push(msg),
+      getNow: () => fakeNow,
+    }));
+  });
+
+  after(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    if (t && !t.unavailable) await t.drop();
+  });
+
+  it('1. Tài khoản mật khẩu xác minh OTP 6 số thành công (chế độ mô phỏng) và nhận huy hiệu KYC mức 1', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const { cookie } = await registerUser(baseUrl, 'alice_mail', 'StrongPass123!');
+
+    const reqRes = await fetch(`${baseUrl}/api/me/email/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'Alice@Example.com' }),
+    });
+    assert.equal(reqRes.status, 200);
+    const reqBody = await reqRes.json();
+    assert.equal(reqBody.simulated, true);
+    assert.equal(reqBody.email, 'alice@example.com');
+    assert.match(reqBody.previewCode, /^\d{6}$/);
+
+    // Yêu cầu gửi lại ngay trong 30 giây bị chặn bởi cooldown
+    const rapidRes = await fetch(`${baseUrl}/api/me/email/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'alice@example.com' }),
+    });
+    assert.equal(rapidRes.status, 429);
+    assert.equal((await rapidRes.json()).error.code, 'OTP_COOLDOWN');
+
+    // Nhập sai mã OTP trả 400
+    const wrongCode = reqBody.previewCode === '000000' ? '111111' : '000000';
+    const badRes = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'alice@example.com', code: wrongCode }),
+    });
+    assert.equal(badRes.status, 400);
+
+    // Nhập đúng mã OTP trả user có emailVerified + kycLevel1Verified
+    const okRes = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'alice@example.com', code: reqBody.previewCode }),
+    });
+    assert.equal(okRes.status, 200);
+    const okBody = await okRes.json();
+    assert.equal(okBody.user.email, 'alice@example.com');
+    assert.equal(okBody.user.emailVerified, true);
+    assert.equal(okBody.user.kycLevel1Verified, true);
+
+    // Dùng lại mã OTP đã tiêu thụ phải thất bại
+    const replayRes = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'alice@example.com', code: reqBody.previewCode }),
+    });
+    assert.equal(replayRes.status, 400);
+  });
+
+  it('2. Không cho tài khoản khác chiếm email đã xác minh', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const { cookie } = await registerUser(baseUrl, 'bob_mail', 'StrongPass123!');
+    const res = await fetch(`${baseUrl}/api/me/email/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'alice@example.com' }),
+    });
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error.code, 'EMAIL_IN_USE');
+  });
+
+  it('3. Nhập sai OTP 5 lần liên tiếp sẽ tự hủy mã', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const { cookie } = await registerUser(baseUrl, 'carol_mail', 'StrongPass123!');
+    const reqBody = await (
+      await fetch(`${baseUrl}/api/me/email/request-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+        body: JSON.stringify({ email: 'carol@example.com' }),
+      })
+    ).json();
+    const wrong = reqBody.previewCode === '999999' ? '888888' : '999999';
+    for (let i = 0; i < 4; i += 1) {
+      const r = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+        body: JSON.stringify({ email: 'carol@example.com', code: wrong }),
+      });
+      assert.equal(r.status, 400);
+    }
+    const r5 = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'carol@example.com', code: wrong }),
+    });
+    assert.equal(r5.status, 429);
+    assert.equal((await r5.json()).error.code, 'OTP_TOO_MANY_ATTEMPTS');
+
+    // Mã đúng lúc này cũng không còn hiệu lực
+    const rRight = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'carol@example.com', code: reqBody.previewCode }),
+    });
+    assert.equal(rRight.status, 400);
+  });
+
+  it('4. Tài khoản ví cũng xác minh được KYC mức 1 bằng OTP email', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const wallet = Wallet.createRandom();
+    const nonceRes = await fetch(`${baseUrl}/api/auth/siwe/nonce`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ address: wallet.address }),
+    });
+    const { nonce, message } = await nonceRes.json();
+    const signature = await wallet.signMessage(message);
+    const verifyRes = await fetch(`${baseUrl}/api/auth/siwe/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ nonce, signature, consentTerms: true, consentPrivacy: true }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const cookie = extractCookie(verifyRes);
+
+    const reqBody = await (
+      await fetch(`${baseUrl}/api/me/email/request-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+        body: JSON.stringify({ email: 'walletuser@example.com' }),
+      })
+    ).json();
+    const okRes = await fetch(`${baseUrl}/api/me/email/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ email: 'walletuser@example.com', code: reqBody.previewCode }),
+    });
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.user.kycLevel1Verified, true);
+  });
+
+  it('5. Quên mật khẩu: token dùng một lần, thu hồi phiên cũ và đổi mật khẩu thành công', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const loginBefore = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ username: 'alice_mail', password: 'StrongPass123!' }),
+    });
+    const oldCookie = extractCookie(loginBefore);
+
+    // Yêu cầu với email chưa tồn tại vẫn trả 200 chung
+    const capMiss = await getSolvedCaptcha(baseUrl, 'forgot');
+    const missRes = await fetch(`${baseUrl}/api/auth/password/forgot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ email: 'khongtontai@example.com', captcha: capMiss }),
+    });
+    assert.equal(missRes.status, 200);
+    const missBody = await missRes.json();
+    assert.equal(missBody.previewToken, undefined);
+
+    // Yêu cầu với email đã xác minh
+    const capHit = await getSolvedCaptcha(baseUrl, 'forgot');
+    const hitRes = await fetch(`${baseUrl}/api/auth/password/forgot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ email: 'alice@example.com', captcha: capHit }),
+    });
+    assert.equal(hitRes.status, 200);
+    const hitBody = await hitRes.json();
+    assert.equal(hitBody.message, missBody.message);
+    assert.ok(hitBody.previewToken);
+
+    // Đổi mật khẩu thành công
+    const resetRes = await fetch(`${baseUrl}/api/auth/password/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ token: hitBody.previewToken, newPassword: 'NewStrongPass456!' }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    // Phiên cũ bị thu hồi
+    const meOld = await fetch(`${baseUrl}/api/me`, { headers: { Cookie: oldCookie } });
+    assert.equal(meOld.status, 401);
+
+    // Dùng lại token cũ thất bại
+    const replay = await fetch(`${baseUrl}/api/auth/password/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ token: hitBody.previewToken, newPassword: 'AnotherPass789!' }),
+    });
+    assert.equal(replay.status, 400);
+
+    // Đăng nhập bằng mật khẩu mới thành công
+    const loginAfter = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ username: 'alice_mail', password: 'NewStrongPass456!' }),
+    });
+    assert.equal(loginAfter.status, 200);
+    assert.ok(sentEmails.length >= 2);
+  });
+
+  it('6. Chế độ resend trả phản hồi đồng nhất tuyệt đối cho email có và không có tài khoản', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const delivered = [];
+    const realSrv = await startServer({
+      db: t.db,
+      config: {
+        email: {
+          provider: 'resend',
+          from: 'Atelier <no-reply@example.com>',
+          resendApiKey: 're_test_key_123456',
+        },
+      },
+      emailTransport: async (msg) => delivered.push(msg),
+      getNow: () => fakeNow,
+    });
+    try {
+      const cap1 = await getSolvedCaptcha(realSrv.baseUrl, 'forgot');
+      const r1 = await (
+        await fetch(`${realSrv.baseUrl}/api/auth/password/forgot`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+          body: JSON.stringify({ email: 'alice@example.com', captcha: cap1 }),
+        })
+      ).json();
+      const cap2 = await getSolvedCaptcha(realSrv.baseUrl, 'forgot');
+      const r2 = await (
+        await fetch(`${realSrv.baseUrl}/api/auth/password/forgot`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+          body: JSON.stringify({ email: 'nobody@example.com', captcha: cap2 }),
+        })
+      ).json();
+      assert.deepEqual(r1, r2);
+      assert.equal(r1.simulated, false);
+      assert.equal(r1.previewToken, undefined);
+      assert.equal(delivered.length, 1);
+      // Xác nhận chỉ lưu mã băm trong DB, không lưu raw token
+      const tokenDoc = await t.db
+        .collection(COLLECTIONS.emailTokens)
+        .findOne({ email: 'alice@example.com', purpose: 'reset-password' });
+      assert.ok(tokenDoc && /^[0-9a-f]{64}$/.test(tokenDoc._id));
+    } finally {
+      await new Promise((resolve) => realSrv.server.close(resolve));
+    }
+  });
+});

@@ -4,8 +4,18 @@ import { Eye, EyeOff, Loader2, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ApiRequestError } from '../lib/http'
 import ConsentCheckboxes from '../components/ConsentCheckboxes'
+import {
+  OAUTH_ERROR_MESSAGES,
+  OAUTH_PROVIDER_LABELS,
+  completeOAuthSignup,
+  fetchPendingOAuthSignup,
+  fetchPendingOAuthTwoFactor,
+  oauthStartUrl,
+  type PendingOAuthSignup,
+} from '../lib/oauthApi'
 
 type LoginTab = 'wallet' | 'password'
+type TwoFactorMethod = LoginTab | 'oauth'
 
 // Chỉ nhận đường dẫn nội bộ: chặn //host, /\host, ký tự điều khiển (trình duyệt hiểu \ như /)
 function getSafeNext(raw: string | null): string {
@@ -22,9 +32,16 @@ function getSafeNext(raw: string | null): string {
 }
 
 export default function Login() {
-  const { status, methods, loginWithWallet, loginWithPassword, completeTwoFactorLogin } = useAuth()
+  const {
+    status,
+    methods,
+    loginWithWallet,
+    loginWithPassword,
+    completeTwoFactorLogin,
+    setAuthUser,
+  } = useAuth()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const safeNext = getSafeNext(searchParams.get('next'))
 
   const [tab, setTab] = useState<LoginTab>('wallet')
@@ -41,7 +58,11 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const [twoFactorTicket, setTwoFactorTicket] = useState<string | null>(null)
-  const [twoFactorMethod, setTwoFactorMethod] = useState<LoginTab>('password')
+  const [twoFactorMethod, setTwoFactorMethod] = useState<TwoFactorMethod>('password')
+  const [pendingOAuthSignup, setPendingOAuthSignup] = useState<PendingOAuthSignup | null>(null)
+  const [oauthTerms, setOauthTerms] = useState(false)
+  const [oauthPrivacy, setOauthPrivacy] = useState(false)
+  const [oauthConsentInvalid, setOauthConsentInvalid] = useState(false)
   const [twoFactorExpiresAtMs, setTwoFactorExpiresAtMs] = useState<number>(0)
   const [twoFactorSecondsLeft, setTwoFactorSecondsLeft] = useState<number>(0)
   const [twoFactorCode, setTwoFactorCode] = useState('')
@@ -52,6 +73,66 @@ export default function Login() {
   useEffect(() => {
     document.title = 'Đăng nhập — Atelier'
   }, [])
+
+  useEffect(() => {
+    const oauthErr = searchParams.get('oauth_error')
+    const oauth2fa = searchParams.get('oauth_2fa')
+    const oauthConsent = searchParams.get('oauth_consent')
+    if (!oauthErr && !oauth2fa && !oauthConsent) return
+
+    const clearOAuthParams = () => {
+      const next = new URLSearchParams(searchParams)
+      next.delete('oauth_error')
+      next.delete('oauth_2fa')
+      next.delete('oauth_consent')
+      next.delete('provider')
+      setSearchParams(next, { replace: true })
+    }
+
+    if (oauthErr) {
+      setErrorMsg(OAUTH_ERROR_MESSAGES[oauthErr] ?? 'Đăng nhập liên kết thất bại. Hãy thử lại.')
+      clearOAuthParams()
+      return
+    }
+
+    if (oauth2fa === '1') {
+      clearOAuthParams()
+      void fetchPendingOAuthTwoFactor()
+        .then(({ ticket, expiresInSec }) => {
+          setTwoFactorMethod('oauth')
+          setTwoFactorTicket(ticket)
+          setTwoFactorExpiresAtMs(Date.now() + expiresInSec * 1000)
+          setTwoFactorSecondsLeft(expiresInSec)
+          setTwoFactorCode('')
+          setUseRecoveryCode(false)
+          setTwoFactorError(null)
+        })
+        .catch((err) => {
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : 'Phiên xác thực hai lớp đã hết hạn. Hãy đăng nhập lại.',
+          )
+        })
+      return
+    }
+
+    if (oauthConsent === '1') {
+      clearOAuthParams()
+      void fetchPendingOAuthSignup()
+        .then((pending) => {
+          setPendingOAuthSignup(pending)
+          setOauthTerms(false)
+          setOauthPrivacy(false)
+          setOauthConsentInvalid(false)
+        })
+        .catch((err) => {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'Phiên đăng ký đã hết hạn. Hãy thử lại.',
+          )
+        })
+    }
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (tab === 'wallet' && !methods.wallet && methods.password) {
@@ -75,7 +156,9 @@ export default function Login() {
         setErrorMsg(
           twoFactorMethod === 'wallet'
             ? 'Phiên đăng nhập đã hết hạn. Hãy ký lại bằng ví.'
-            : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.',
+            : twoFactorMethod === 'oauth'
+              ? 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại bằng Google hoặc GitHub.'
+              : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.',
         )
       }
     }
@@ -94,7 +177,7 @@ export default function Login() {
     return <Navigate to={safeNext} replace />
   }
 
-  const startTwoFactorStep = (method: LoginTab, ticket: string, expiresInSec: number) => {
+  const startTwoFactorStep = (method: TwoFactorMethod, ticket: string, expiresInSec: number) => {
     setTwoFactorMethod(method)
     setTwoFactorTicket(ticket)
     setTwoFactorExpiresAtMs(Date.now() + expiresInSec * 1000)
@@ -121,6 +204,28 @@ export default function Login() {
     setStageText(null)
     resetTwoFactorState()
   }
+
+  const handleCompleteOAuthSignup = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!oauthTerms || !oauthPrivacy) {
+      setOauthConsentInvalid(true)
+      return
+    }
+    setErrorMsg(null)
+    setSubmitting(true)
+    try {
+      const res = await completeOAuthSignup({ consentTerms: true, consentPrivacy: true })
+      setAuthUser(res.user)
+      setPendingOAuthSignup(null)
+      navigate(getSafeNext(res.next), { replace: true })
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể hoàn tất tạo tài khoản.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const hasOAuth = methods.google || methods.github
 
   const handleWalletLogin = async () => {
     setErrorMsg(null)
@@ -299,7 +404,53 @@ export default function Login() {
             </div>
           )}
 
-          {tab === 'wallet' && methods.wallet && !twoFactorTicket && (
+          {pendingOAuthSignup && !twoFactorTicket && (
+            <form onSubmit={(e) => void handleCompleteOAuthSignup(e)} className="space-y-4 text-xs">
+              <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1">
+                <p className="font-medium text-[var(--text)]">
+                  Hoàn tất tạo tài khoản bằng {OAUTH_PROVIDER_LABELS[pendingOAuthSignup.provider]}
+                </p>
+                {(pendingOAuthSignup.displayName || pendingOAuthSignup.emailMasked) && (
+                  <p className="text-[var(--muted)]">
+                    {[pendingOAuthSignup.displayName, pendingOAuthSignup.emailMasked]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </div>
+
+              <ConsentCheckboxes
+                termsChecked={oauthTerms}
+                privacyChecked={oauthPrivacy}
+                invalid={oauthConsentInvalid}
+                disabled={submitting}
+                onChange={({ terms, privacy }) => {
+                  setOauthTerms(terms)
+                  setOauthPrivacy(privacy)
+                  if (terms && privacy) setOauthConsentInvalid(false)
+                }}
+              />
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setPendingOAuthSignup(null)}
+                  className="btn-secondary flex-1"
+                >
+                  Hủy
+                </button>
+                <button type="submit" disabled={submitting} className="btn-primary flex-1">
+                  {submitting ? (
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  ) : null}
+                  <span>Tạo tài khoản</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {tab === 'wallet' && methods.wallet && !twoFactorTicket && !pendingOAuthSignup && (
             <div
               role="tabpanel"
               id="panel-wallet"
@@ -446,7 +597,7 @@ export default function Login() {
             </form>
           )}
 
-          {tab === 'password' && methods.password && !twoFactorTicket && (
+          {tab === 'password' && methods.password && !twoFactorTicket && !pendingOAuthSignup && (
             <form
               role="tabpanel"
               id="panel-password"
@@ -474,12 +625,20 @@ export default function Login() {
               </div>
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="login-password"
-                  className="block text-xs font-medium text-[var(--text)]"
-                >
-                  Mật khẩu
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-medium text-[var(--text)]"
+                  >
+                    Mật khẩu
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs text-[var(--accent)] hover:underline"
+                  >
+                    Quên mật khẩu?
+                  </Link>
+                </div>
                 <div className="relative">
                   <input
                     id="login-password"
@@ -524,6 +683,32 @@ export default function Login() {
                 </Link>
               </p>
             </form>
+          )}
+
+          {hasOAuth && !twoFactorTicket && !pendingOAuthSignup && (
+            <div className="pt-4 border-t border-[var(--line)] space-y-2.5">
+              <p className="text-xs text-[var(--muted)] text-center">
+                Hoặc tiếp tục với tài khoản liên kết
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                {methods.google && (
+                  <a
+                    href={oauthStartUrl('google', { mode: 'login', next: safeNext })}
+                    className="btn-secondary flex-1 justify-center"
+                  >
+                    Google
+                  </a>
+                )}
+                {methods.github && (
+                  <a
+                    href={oauthStartUrl('github', { mode: 'login', next: safeNext })}
+                    className="btn-secondary flex-1 justify-center"
+                  >
+                    GitHub
+                  </a>
+                )}
+              </div>
+            </div>
           )}
         </section>
       )}

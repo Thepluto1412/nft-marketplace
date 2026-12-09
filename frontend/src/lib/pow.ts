@@ -56,7 +56,7 @@ export function solveChallenge(challenge: string, difficulty: number): Promise<s
 }
 
 export async function getCaptcha(
-  purpose: 'login' | 'register',
+  purpose: 'login' | 'register' | 'forgot',
 ): Promise<{ challenge: string; nonce: string }> {
   const data = await apiGet<CaptchaChallengeResponse>(`/api/auth/captcha?purpose=${purpose}`)
   const nonce = await solveChallenge(data.challenge, data.difficulty)

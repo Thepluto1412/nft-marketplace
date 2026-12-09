@@ -53,14 +53,16 @@ export default function Navbar() {
   // hoặc tài khoản đăng nhập là quản trị viên (kiểm duyệt)
   const showAdminLink = isOwner || Boolean(authUser?.isAdmin)
   const authLabel =
-    authUser?.kind === 'password'
-      ? (authUser.username ?? '')
+    authUser && authUser.kind !== 'wallet'
+      ? (authUser.displayName || authUser.username || '')
       : authUser?.address
       ? shortAddr(authUser.address)
       : ''
   const authTitle =
     authUser?.kind === 'password'
       ? `Tài khoản Atelier: ${authUser.username ?? ''}. Tài khoản mật khẩu không gắn với ví nào.`
+      : authUser?.kind === 'oauth'
+      ? `Tài khoản liên kết Atelier: ${authUser.displayName || authUser.username || ''}. Không gắn với ví nào.`
       : authUser?.kind === 'wallet'
       ? `Tài khoản Atelier đăng nhập bằng ví ${authUser.address ?? ''}`
       : ''

@@ -2,13 +2,15 @@ import { shortAddr } from './format'
 import { apiGet, apiSend } from './http'
 
 export type AdminUserStatusFilter = 'all' | 'active' | 'locked'
-export type AdminUserKind = 'password' | 'wallet'
+export type AdminUserKind = 'password' | 'wallet' | 'oauth'
 
 export interface AdminUser {
   id: string
   kind: AdminUserKind
   username: string | null
   address: string | null
+  displayName?: string | null
+  kycLevel1Verified?: boolean
   createdAt: string
   lastLoginAt: string | null
   twoFactorEnabled: boolean
@@ -62,6 +64,6 @@ export function adminDeleteUser(id: string, confirm: string): Promise<void> {
 }
 
 export function adminUserLabel(u: AdminUser): string {
-  if (u.kind === 'password' && u.username) return u.username
+  if (u.kind !== 'wallet' && u.username) return u.username
   return shortAddr(u.address ?? '')
 }

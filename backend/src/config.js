@@ -34,6 +34,21 @@ const DEFAULTS = {
   CAPTCHA_SECRET: '',
   CAPTCHA_DIFFICULTY: '18',
   TWOFA_ENC_KEY: '',
+  EMAIL_PROVIDER: 'mock',
+  EMAIL_FROM: 'Atelier <no-reply@atalier.click>',
+  RESEND_API_KEY: '',
+  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_SECRET: '',
+  GITHUB_CLIENT_ID: '',
+  GITHUB_CLIENT_SECRET: '',
+  VNPAY_TMN_CODE: '',
+  VNPAY_HASH_SECRET: '',
+  VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+  MOMO_PARTNER_CODE: '',
+  MOMO_ACCESS_KEY: '',
+  MOMO_SECRET_KEY: '',
+  MOMO_ENDPOINT: 'https://test-payment.momo.vn/v2/gateway/api/create',
+  FIAT_VND_PER_ETH: '80000000',
 };
 
 /**
@@ -211,6 +226,116 @@ function parseTwoFactorKey(raw, captchaSecretInfo, errors) {
   return { key: Buffer.from(derived), source: 'derived' };
 }
 
+/**
+ * Kiểm tra URL cổng thanh toán thử nghiệm (bắt buộc https và đúng tên miền sandbox).
+ */
+function parseSandboxUrl(raw, name, allowedHost, errors) {
+  const trimmed = String(raw ?? '').trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== allowedHost) {
+      errors.push(`${name} phải dùng https:// và đúng máy chủ thử nghiệm ${allowedHost}`);
+      return '';
+    }
+    return trimmed;
+  } catch {
+    errors.push(`${name} không phải URL hợp lệ`);
+    return '';
+  }
+}
+
+/**
+ * Kiểm tra cấu hình gửi email (mock mô phỏng hoặc resend qua HTTP API).
+ */
+function parseEmailConfig(env, errors) {
+  const provider = String(env.EMAIL_PROVIDER ?? DEFAULTS.EMAIL_PROVIDER).trim().toLowerCase();
+  if (provider !== 'mock' && provider !== 'resend') {
+    errors.push('EMAIL_PROVIDER phải là mock hoặc resend');
+  }
+  const from = String(env.EMAIL_FROM ?? DEFAULTS.EMAIL_FROM).trim();
+  if (!from || from.length > 160 || /[\r\n]/.test(from)) {
+    errors.push('EMAIL_FROM không hợp lệ (1..160 ký tự, không xuống dòng)');
+  }
+  const resendApiKey = String(env.RESEND_API_KEY ?? DEFAULTS.RESEND_API_KEY).trim();
+  if (provider === 'resend' && resendApiKey.length < 10) {
+    errors.push('RESEND_API_KEY là bắt buộc khi EMAIL_PROVIDER=resend');
+  }
+  return Object.freeze({
+    provider: provider === 'resend' ? 'resend' : 'mock',
+    from,
+    resendApiKey,
+  });
+}
+
+/**
+ * Kiểm tra cặp khóa OAuth (hoặc cả hai trống, hoặc cả hai cùng có giá trị).
+ */
+function parseOAuthPair(idRaw, secretRaw, label, errors) {
+  const clientId = String(idRaw ?? '').trim();
+  const clientSecret = String(secretRaw ?? '').trim();
+  if ((clientId === '') !== (clientSecret === '')) {
+    errors.push(`Cần khai báo đủ cả ${label}_CLIENT_ID và ${label}_CLIENT_SECRET (hoặc để trống cả hai)`);
+    return Object.freeze({ clientId: '', clientSecret: '' });
+  }
+  return Object.freeze({ clientId, clientSecret });
+}
+
+/**
+ * Kiểm tra cấu hình cổng thanh toán VND sandbox (VNPay và MoMo).
+ */
+function parseFiatConfig(env, errors) {
+  const vnpTmn = String(env.VNPAY_TMN_CODE ?? DEFAULTS.VNPAY_TMN_CODE).trim();
+  const vnpSecret = String(env.VNPAY_HASH_SECRET ?? DEFAULTS.VNPAY_HASH_SECRET).trim();
+  if ((vnpTmn === '') !== (vnpSecret === '')) {
+    errors.push('Cần khai báo đủ cả VNPAY_TMN_CODE và VNPAY_HASH_SECRET (hoặc để trống cả hai)');
+  }
+  const vnpPaymentUrl = parseSandboxUrl(
+    env.VNPAY_PAYMENT_URL ?? DEFAULTS.VNPAY_PAYMENT_URL,
+    'VNPAY_PAYMENT_URL',
+    'sandbox.vnpayment.vn',
+    errors,
+  );
+
+  const momoPartner = String(env.MOMO_PARTNER_CODE ?? DEFAULTS.MOMO_PARTNER_CODE).trim();
+  const momoAccess = String(env.MOMO_ACCESS_KEY ?? DEFAULTS.MOMO_ACCESS_KEY).trim();
+  const momoSecret = String(env.MOMO_SECRET_KEY ?? DEFAULTS.MOMO_SECRET_KEY).trim();
+  const momoFilled = [momoPartner, momoAccess, momoSecret].filter(Boolean).length;
+  if (momoFilled > 0 && momoFilled < 3) {
+    errors.push(
+      'Cần khai báo đủ MOMO_PARTNER_CODE, MOMO_ACCESS_KEY và MOMO_SECRET_KEY (hoặc để trống cả ba)',
+    );
+  }
+  const momoEndpoint = parseSandboxUrl(
+    env.MOMO_ENDPOINT ?? DEFAULTS.MOMO_ENDPOINT,
+    'MOMO_ENDPOINT',
+    'test-payment.momo.vn',
+    errors,
+  );
+
+  const vndPerEth = parseInteger(
+    env.FIAT_VND_PER_ETH ?? DEFAULTS.FIAT_VND_PER_ETH,
+    'FIAT_VND_PER_ETH',
+    errors,
+    { min: 1000, max: 100_000_000_000 },
+  );
+
+  return Object.freeze({
+    vnpay: Object.freeze({
+      tmnCode: vnpTmn && vnpSecret ? vnpTmn : '',
+      hashSecret: vnpTmn && vnpSecret ? vnpSecret : '',
+      paymentUrl: vnpPaymentUrl,
+    }),
+    momo: Object.freeze({
+      partnerCode: momoFilled === 3 ? momoPartner : '',
+      accessKey: momoFilled === 3 ? momoAccess : '',
+      secretKey: momoFilled === 3 ? momoSecret : '',
+      endpoint: momoEndpoint,
+    }),
+    vndPerEth,
+    fulfillmentMode: 'sandbox_hold',
+  });
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
 
@@ -246,6 +371,12 @@ function loadConfig(env = process.env) {
     captchaSecretInfo,
     errors,
   );
+  const email = parseEmailConfig(env, errors);
+  const oauth = Object.freeze({
+    google: parseOAuthPair(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, 'GOOGLE', errors),
+    github: parseOAuthPair(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET, 'GITHUB', errors),
+  });
+  const fiat = parseFiatConfig(env, errors);
 
   if (errors.length > 0) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
@@ -276,6 +407,9 @@ function loadConfig(env = process.env) {
     captchaDifficulty,
     twoFactorKey: twoFactorKeyInfo.key,
     twoFactorKeySource: twoFactorKeyInfo.source,
+    email,
+    oauth,
+    fiat,
   });
 }
 

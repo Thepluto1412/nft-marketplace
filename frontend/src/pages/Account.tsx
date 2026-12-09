@@ -6,6 +6,9 @@ import { useWallet } from '../context/WalletContext'
 import ModalDialog from '../components/ModalDialog'
 import TwoFactorSection from '../components/TwoFactorSection'
 import KycSection from '../components/KycSection'
+import EmailKycLevel1Section from '../components/EmailKycLevel1Section'
+import OAuthLinksSection from '../components/OAuthLinksSection'
+import FiatOrdersSection from '../components/FiatOrdersSection'
 
 export default function Account() {
   const { status, user, logout, deleteAccount } = useAuth()
@@ -41,7 +44,7 @@ export default function Account() {
   }
 
   const expectedConfirm =
-    user?.kind === 'password' ? (user.username ?? '') : (user?.address ?? '')
+    user?.kind === 'wallet' ? (user.address ?? '') : (user?.username ?? '')
   const confirmMatched =
     expectedConfirm.length > 0 &&
     confirmInput.trim().toLowerCase() === expectedConfirm.toLowerCase()
@@ -107,13 +110,19 @@ export default function Account() {
               <dd className="font-medium text-[var(--text)]">
                 {user.kind === 'wallet'
                   ? 'Ví (đăng nhập bằng chữ ký)'
-                  : 'Tên đăng nhập và mật khẩu'}
+                  : user.kind === 'oauth'
+                    ? 'Tài khoản liên kết (Google / GitHub)'
+                    : 'Tên đăng nhập và mật khẩu'}
               </dd>
             </div>
 
             <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-1">
               <dt className="text-[var(--muted)]">
-                {user.kind === 'wallet' ? 'Địa chỉ ví' : 'Tên đăng nhập'}
+                {user.kind === 'wallet'
+                  ? 'Địa chỉ ví'
+                  : user.kind === 'oauth'
+                    ? 'Mã tài khoản'
+                    : 'Tên đăng nhập'}
               </dt>
               <dd className="font-mono text-[var(--text)] break-all">
                 {user.kind === 'wallet' ? user.address : user.username}
@@ -141,9 +150,9 @@ export default function Account() {
             <div className={address ? 'font-mono text-[var(--text)] break-all' : 'text-[var(--muted)]'}>
               {address ?? 'Chưa nối ví'}
             </div>
-            {user.kind === 'password' ? (
+            {user.kind !== 'wallet' ? (
               <p className="leading-relaxed text-[var(--muted)]">
-                Ví không gắn với tài khoản này. Mua, bán và niêm yết được ký bằng ví đang chọn trong MetaMask, kể cả khi bạn không đăng nhập. Tài khoản mật khẩu không chứng minh bạn sở hữu ví nào.
+                Ví không gắn với tài khoản này. Mua, bán và niêm yết trên chuỗi được ký bằng ví đang chọn trong MetaMask, kể cả khi bạn không đăng nhập. Loại tài khoản này không chứng minh bạn sở hữu ví nào.
               </p>
             ) : address ? (
               user.address && address.toLowerCase() === user.address.toLowerCase() ? (
@@ -209,8 +218,11 @@ export default function Account() {
         </section>
       )}
 
+      {status === 'authenticated' && user && <EmailKycLevel1Section />}
+      {status === 'authenticated' && user && <OAuthLinksSection />}
       {status === 'authenticated' && user && <TwoFactorSection />}
       {status === 'authenticated' && user && <KycSection />}
+      {status === 'authenticated' && user && <FiatOrdersSection />}
 
       <ModalDialog
         open={deleteOpen}

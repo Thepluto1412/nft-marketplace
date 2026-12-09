@@ -5,6 +5,7 @@ import {
   ShieldAlert,
   Users,
   BadgeCheck,
+  CreditCard,
   Pause,
   Play,
   Percent,
@@ -436,6 +437,18 @@ export default function Admin() {
                 </p>
               </Link>
             )}
+            <Link
+              to="/admin/fiat-orders"
+              className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+            >
+              <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text)]">
+                <CreditCard size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>Đơn VND (thử nghiệm)</span>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Theo dõi đơn thanh toán VNPay / MoMo sandbox và đánh dấu hoàn tiền khi giao NFT không thành công.
+              </p>
+            </Link>
           </div>
         ) : (
           <div className="panel-surface p-4 space-y-2">

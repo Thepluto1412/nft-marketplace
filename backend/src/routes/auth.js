@@ -195,15 +195,15 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
 
   const needPassword = requireFeature(config, 'passwordLogin');
   const needWallet = requireFeature(config, 'walletLogin');
-  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin']);
+  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin', 'oauthLogin']);
 
   router.get('/captcha', needPassword, (req, res) => {
     const query = parseQuery(req.query, {
-      purpose: oneOf(['login', 'register']),
+      purpose: oneOf(['login', 'register', 'forgot']),
     });
     if (!query.purpose) {
       throw validationError([
-        { field: 'purpose', message: 'phải là một trong: login, register' },
+        { field: 'purpose', message: 'phải là một trong: login, register, forgot' },
       ]);
     }
     res.json(captcha.issue(query.purpose));
@@ -410,18 +410,27 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
       );
     }
 
-    const method = ticketDoc.method === 'wallet' ? 'wallet' : 'password';
+    const method =
+      ticketDoc.method === 'wallet'
+        ? 'wallet'
+        : ticketDoc.method === 'oauth'
+          ? 'oauth'
+          : 'password';
     const disabled = config?.disabledFeatures ?? [];
     if (
       (method === 'wallet' && disabled.includes('walletLogin')) ||
-      (method === 'password' && disabled.includes('passwordLogin'))
+      (method === 'password' && disabled.includes('passwordLogin')) ||
+      (method === 'oauth' && disabled.includes('oauthLogin'))
     ) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(404, 'FEATURE_DISABLED', 'Tính năng này đang tắt');
     }
 
     const user = await db.collection(COLLECTIONS.users).findOne({ _id: ticketDoc.userId });
-    if (!user || user.kind !== method || user.twoFactor?.enabled !== true) {
+    const hasLinkedOAuth = Boolean(user?.oauth?.google?.sub || user?.oauth?.github?.sub);
+    const methodMatches = method === 'oauth' ? hasLinkedOAuth : user?.kind === method;
+    if (!user || !methodMatches || user.twoFactor?.enabled !== true) {
+      await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(
         401,
         'TWOFA_TICKET_EXPIRED',
@@ -500,17 +509,22 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
     }
 
     const loginAt = new Date(nowMs);
-    const [, updatedUser] = await Promise.all([
-      db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId }),
-      db.collection(COLLECTIONS.users).findOneAndUpdate(
-        { _id: user._id },
-        {
-          $unset: { 'twoFactor.failures': '' },
-          $set: { lastLoginAt: loginAt },
-        },
-        { returnDocument: 'after' },
-      ),
-    ]);
+    const delResult = await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
+    if (delResult.deletedCount !== 1) {
+      throw new ApiError(
+        401,
+        'TWOFA_TICKET_EXPIRED',
+        'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+      );
+    }
+    const updatedUser = await db.collection(COLLECTIONS.users).findOneAndUpdate(
+      { _id: user._id },
+      {
+        $unset: { 'twoFactor.failures': '' },
+        $set: { lastLoginAt: loginAt },
+      },
+      { returnDocument: 'after' },
+    );
 
     const token = await createSession(db, user._id);
     setSessionCookie(res, token, config);

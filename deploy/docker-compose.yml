@@ -81,6 +81,24 @@ services:
       TWOFA_ENC_KEY: ${TWOFA_ENC_KEY:-}
       # Số bit 0 đầu cần tìm (10–24); tăng 1 thì thời gian giải tăng gấp đôi
       CAPTCHA_DIFFICULTY: ${CAPTCHA_DIFFICULTY:-18}
+      # Email, quên mật khẩu & KYC mức 1 (OTP qua email)
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
+      EMAIL_FROM: ${EMAIL_FROM:-Atelier <no-reply@atalier.click>}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      # Đăng nhập liên kết OAuth 2.0 (để trống để ẩn nút)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # Thanh toán VND thử nghiệm (chỉ sandbox; để trống để ẩn nút)
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
+      MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
+      FIAT_VND_PER_ETH: ${FIAT_VND_PER_ETH:-80000000}
     # KHÔNG có "ports": backend chỉ nhận request đi qua Nginx
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

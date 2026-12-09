@@ -25,6 +25,13 @@ const createAdminRouter = require('./routes/admin');
 const createAdminSecurityRouter = require('./routes/adminSecurity');
 const createAdminUsersRouter = require('./routes/adminUsers');
 const { createMeKycRouter, createAdminKycRouter } = require('./routes/kyc');
+const { createMeEmailRouter, createPasswordResetRouter } = require('./routes/email');
+const { createOAuthRouter, createMeOAuthRouter } = require('./routes/oauth');
+const {
+  createMomoIpnRouter,
+  createPaymentsRouter,
+  createAdminFiatOrdersRouter,
+} = require('./routes/payments');
 const createNftsRouter = require('./routes/nfts');
 const createOwnersRouter = require('./routes/owners');
 const createActivityRouter = require('./routes/activity');
@@ -41,6 +48,11 @@ function createApp({
   rateLimits = {},
   liveHub = null,
   ogRenderer = null,
+  emailTransport = null,
+  oauthFetcher = null,
+  fiatFetcher = null,
+  fiatFulfillOrder = null,
+  now = Date.now,
 }) {
   const app = express();
   let lazyRenderer = ogRenderer;
@@ -75,6 +87,19 @@ function createApp({
   app.use('/api', ...createApiHeaders(effectiveConfig));
   app.use(createIpBlock({ db, blockStore }));
   app.use('/api/csp-report', createCspReportRouter({ db, config: effectiveConfig, rateLimits }));
+  // Webhook server-to-server của MoMo sandbox không mang header Origin của trình duyệt; bảo vệ bằng chữ ký HMAC-SHA256.
+  app.use(
+    '/api/payments/momo/ipn',
+    createMomoIpnRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      fulfillOrder: fiatFulfillOrder,
+      now,
+    }),
+  );
   app.use(
     '/api',
     createRateLimiter('general', { db, overrides: rateLimits, mode: effectiveConfig.mode ?? 'IDS' }),
@@ -116,9 +141,43 @@ function createApp({
   });
 
   app.use('/api/config', createConfigRouter({ db, config: effectiveConfig }));
+  app.use(
+    '/api/auth/oauth',
+    createOAuthRouter({ db, config: effectiveConfig, rateLimits, oauthFetcher, now }),
+  );
+  app.use(
+    '/api/auth/password',
+    createPasswordResetRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      emailTransport,
+      now,
+    }),
+  );
   app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use(
+    '/api/me/email',
+    createMeEmailRouter({ db, config: effectiveConfig, rateLimits, emailTransport, now }),
+  );
+  app.use('/api/me/oauth', createMeOAuthRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/me/kyc', createMeKycRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/me', createMeRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use(
+    '/api/payments',
+    createPaymentsRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      fiatFetcher,
+      fulfillOrder: fiatFulfillOrder,
+      now,
+    }),
+  );
   app.use('/api/support', createSupportRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/reports', createReportsRouter({ db, config: effectiveConfig, rateLimits }));
   app.use(
@@ -127,6 +186,10 @@ function createApp({
   );
   app.use('/api/admin/users', createAdminUsersRouter({ db, audit }));
   app.use('/api/admin/kyc', createAdminKycRouter({ db, config: effectiveConfig, audit }));
+  app.use(
+    '/api/admin/fiat-orders',
+    createAdminFiatOrdersRouter({ db, config: effectiveConfig, audit, now }),
+  );
   app.use('/api/admin', createAdminRouter({ db, config: effectiveConfig, audit }));
   app.use('/api/nfts', createNftsRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/owners', createOwnersRouter({ db, config: effectiveConfig }));

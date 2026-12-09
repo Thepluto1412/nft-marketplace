@@ -12,6 +12,9 @@ const IMPLEMENTED_FEATURES = Object.freeze({
   support: true,
   reports: true,
   kyc: true,
+  email: true,
+  oauthLogin: true,
+  fiatSandbox: true,
 });
 
 const DEFAULT_FAUCETS = Object.freeze([
@@ -66,6 +69,24 @@ function createConfigRouter({ db, config }) {
       },
       faucets: DEFAULT_FAUCETS,
       features,
+      email: {
+        mode: config.email?.provider === 'resend' ? 'resend' : 'mock',
+        simulated: config.email?.provider !== 'resend',
+      },
+      oauth: {
+        google: Boolean(config.oauth?.google?.clientId && config.oauth?.google?.clientSecret),
+        github: Boolean(config.oauth?.github?.clientId && config.oauth?.github?.clientSecret),
+      },
+      fiatSandbox: {
+        vnpay: Boolean(config.fiat?.vnpay?.tmnCode && config.fiat?.vnpay?.hashSecret),
+        momo: Boolean(
+          config.fiat?.momo?.partnerCode &&
+            config.fiat?.momo?.accessKey &&
+            config.fiat?.momo?.secretKey,
+        ),
+        vndPerEth: config.fiat?.vndPerEth ?? 80_000_000,
+        fulfillmentMode: 'sandbox_hold',
+      },
       publicOrigin: config.publicOrigin ?? 'http://localhost:5173',
       syncedToBlock: syncDoc?.lastBlock ?? null,
     });

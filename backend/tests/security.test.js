@@ -230,6 +230,17 @@ describe('Endpoint GET /api/config', () => {
         mongoUrl: SECRET_MONGO,
         rpcUrl: SECRET_RPC,
         adminKey: SECRET_ADMIN,
+        email: { provider: 'resend', from: 'Atelier <no-reply@example.com>', resendApiKey: 're_secret_123456' },
+        oauth: {
+          google: { clientId: 'gid', clientSecret: 'gsecret_123' },
+          github: { clientId: 'ghid', clientSecret: 'ghsecret_456' },
+        },
+        fiat: {
+          vnpay: { tmnCode: 'TMN1', hashSecret: 'vnp_secret_789', paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html' },
+          momo: { partnerCode: 'MOMO1', accessKey: 'momo_acc_123', secretKey: 'momo_sec_456', endpoint: 'https://test-payment.momo.vn/v2/gateway/api/create' },
+          vndPerEth: 80_000_000,
+          fulfillmentMode: 'sandbox_hold',
+        },
       },
     }));
   });
@@ -248,6 +259,12 @@ describe('Endpoint GET /api/config', () => {
     assert.ok(!raw.includes(SECRET_MONGO));
     assert.ok(!raw.includes(SECRET_RPC));
     assert.ok(!raw.includes(SECRET_ADMIN));
+    assert.ok(!raw.includes('re_secret_123456'));
+    assert.ok(!raw.includes('gsecret_123'));
+    assert.ok(!raw.includes('ghsecret_456'));
+    assert.ok(!raw.includes('vnp_secret_789'));
+    assert.ok(!raw.includes('momo_acc_123'));
+    assert.ok(!raw.includes('momo_sec_456'));
 
     const body = JSON.parse(raw);
     assert.equal(body.chainId, 11155111);
@@ -268,6 +285,17 @@ describe('Endpoint GET /api/config', () => {
       support: false,
       reports: true,
       kyc: true,
+      email: true,
+      oauthLogin: true,
+      fiatSandbox: true,
+    });
+    assert.deepEqual(body.email, { mode: 'resend', simulated: false });
+    assert.deepEqual(body.oauth, { google: true, github: true });
+    assert.deepEqual(body.fiatSandbox, {
+      vnpay: true,
+      momo: true,
+      vndPerEth: 80_000_000,
+      fulfillmentMode: 'sandbox_hold',
     });
     assert.equal(body.publicOrigin, 'http://192.0.2.10:8080');
     assert.equal(body.syncedToBlock, 12253671);

@@ -36,6 +36,8 @@ const Moderation = lazy(() => import('./pages/Moderation'))
 const SecurityMonitor = lazy(() => import('./pages/SecurityMonitor'))
 const AdminUsers = lazy(() => import('./pages/AdminUsers'))
 const AdminKyc = lazy(() => import('./pages/AdminKyc'))
+const AdminFiatOrders = lazy(() => import('./pages/AdminFiatOrders'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const SecurityPolicy = lazy(() => import('./pages/SecurityPolicy'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -273,6 +275,7 @@ function AppContent() {
             <Route path="/admin" element={<Admin />} />
             <Route path="/about" element={<About />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/register" element={<Register />} />
             <Route path="/account" element={<Account />} />
             <Route path="/terms" element={<Terms />} />
@@ -284,6 +287,7 @@ function AppContent() {
             <Route path="/admin/security" element={<SecurityMonitor />} />
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/kyc" element={<AdminKyc />} />
+            <Route path="/admin/fiat-orders" element={<AdminFiatOrders />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

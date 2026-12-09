@@ -28,6 +28,9 @@ async function deleteUserData(db, user) {
     db.collection(COLLECTIONS.tickets).deleteMany({ userId: user._id }),
     db.collection(COLLECTIONS.reports).deleteMany({ userId: user._id }),
     db.collection(COLLECTIONS.kycDocuments).deleteOne({ _id: user._id }),
+    db.collection(COLLECTIONS.emailTokens).deleteMany({ userId: user._id }),
+    db.collection(COLLECTIONS.oauthStates).deleteMany({ userId: user._id }),
+    db.collection(COLLECTIONS.fiatOrders).deleteMany({ userId: user._id }),
   ];
   if (user.kind === 'password' && user.username) {
     deletes.push(

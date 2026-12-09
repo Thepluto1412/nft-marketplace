@@ -7,6 +7,7 @@ import { copyText } from '../lib/clipboard'
 import { shortAddr } from '../lib/format'
 import {
   disableTwoFactor,
+  disableTwoFactorWithCode,
   disableTwoFactorWithWallet,
   enableTwoFactor,
   requestDisableChallenge,
@@ -124,6 +125,24 @@ export default function TwoFactorSection() {
       } finally {
         setSubmitting(false)
         setDisableStage(null)
+      }
+      return
+    }
+
+    if (user.kind === 'oauth') {
+      if (submitting || !disableCode.trim()) return
+      setErrorMsg(null)
+      setSubmitting(true)
+      try {
+        const res = await disableTwoFactorWithCode(disableCode.trim())
+        setAuthUser(res.user)
+        setDisableOpen(false)
+        setDisableCode('')
+        setEnabledAtText(null)
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Không thể tắt xác thực hai lớp.')
+      } finally {
+        setSubmitting(false)
       }
       return
     }
@@ -400,7 +419,7 @@ export default function TwoFactorSection() {
                 <button
                   type="submit"
                   disabled={
-                    user.kind === 'wallet'
+                    user.kind !== 'password'
                       ? submitting || !disableCode.trim()
                       : submitting || !disablePassword || !disableCode.trim()
                   }

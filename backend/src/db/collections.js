@@ -94,6 +94,11 @@ const COLLECTIONS = Object.freeze({
   reports: 'reports',
   hiddenNfts: 'hidden_nfts',
   kycDocuments: 'kyc_documents',
+  emailTokens: 'email_tokens',
+  oauthStates: 'oauth_states',
+  oauthPending: 'oauth_pending',
+  fiatOrders: 'fiat_orders',
+  paymentWebhooks: 'payment_webhooks',
 });
 
 const LOG_TTL_SECONDS = 30 * 24 * 3600;
@@ -143,6 +148,24 @@ async function ensureIndexes(db) {
         unique: true,
         partialFilterExpression: { address: { $type: 'string' } },
       },
+      {
+        key: { email: 1 },
+        name: 'uniq_verified_email',
+        unique: true,
+        partialFilterExpression: { emailVerified: true },
+      },
+      {
+        key: { 'oauth.google.sub': 1 },
+        name: 'uniq_oauth_google',
+        unique: true,
+        partialFilterExpression: { 'oauth.google.sub': { $type: 'string' } },
+      },
+      {
+        key: { 'oauth.github.sub': 1 },
+        name: 'uniq_oauth_github',
+        unique: true,
+        partialFilterExpression: { 'oauth.github.sub': { $type: 'string' } },
+      },
     ]),
     c(COLLECTIONS.sessions).createIndexes([
       { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
@@ -183,6 +206,31 @@ async function ensureIndexes(db) {
     ]),
     c(COLLECTIONS.kycDocuments).createIndexes([
       { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.emailTokens).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+      { key: { userId: 1, purpose: 1 }, name: 'user_purpose' },
+    ]),
+    c(COLLECTIONS.oauthStates).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+      { key: { userId: 1 }, name: 'user' },
+    ]),
+    c(COLLECTIONS.oauthPending).createIndexes([
+      { key: { expiresAt: 1 }, name: 'ttl_expires', expireAfterSeconds: 0 },
+    ]),
+    c(COLLECTIONS.fiatOrders).createIndexes([
+      { key: { userId: 1, createdAt: -1 }, name: 'user_created' },
+      { key: { status: 1, createdAt: -1 }, name: 'status_created' },
+      { key: { nft: 1, tokenId: 1, status: 1 }, name: 'token_status' },
+      {
+        key: { nft: 1, tokenId: 1 },
+        name: 'uniq_active_fiat_lock',
+        unique: true,
+        partialFilterExpression: { settlementLock: true },
+      },
+    ]),
+    c(COLLECTIONS.paymentWebhooks).createIndexes([
+      { key: { receivedAt: 1 }, name: 'ttl_received', expireAfterSeconds: ALERT_TTL_SECONDS },
     ]),
   ]);
 }

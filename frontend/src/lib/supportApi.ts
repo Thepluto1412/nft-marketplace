@@ -13,7 +13,7 @@ export interface TicketMessage {
 }
 
 export interface UserRef {
-  kind: 'password' | 'wallet'
+  kind: 'password' | 'wallet' | 'oauth'
   username: string | null
   address: string | null
 }
@@ -129,7 +129,9 @@ export function userRefLabel(u: UserRef | null): string {
 /** Cách người gửi đăng nhập: mật khẩu không chứng minh sở hữu ví nào, còn ví đã ký xác nhận lúc đăng nhập. */
 export function userRefKindLabel(u: UserRef | null): string {
   if (!u) return ''
-  return u.kind === 'wallet' ? 'ví đã ký xác nhận' : 'tài khoản mật khẩu'
+  if (u.kind === 'wallet') return 'ví đã ký xác nhận'
+  if (u.kind === 'oauth') return 'tài khoản liên kết (OAuth)'
+  return 'tài khoản mật khẩu'
 }
 
 export function formatDateTime(iso: string): string {

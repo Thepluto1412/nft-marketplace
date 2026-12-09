@@ -71,7 +71,7 @@ export default function Privacy() {
               Giới hạn tốc độ: số yêu cầu theo IP, chỉ giữ trong bộ nhớ máy chủ và mất khi khởi động lại.
             </li>
             <li>
-              Bản sao lưu: máy chủ tự sao lưu cơ sở dữ liệu mỗi ngày và chỉ giữ 7 bản mới nhất. Nhóm có thể chép các bản này về máy tính của nhóm và giữ ở đó tối đa 14 bản. Dữ liệu đã xóa, kể cả ảnh giấy tờ KYC của hồ sơ từng chờ duyệt, vẫn có thể còn trong các bản sao lưu cũ cho tới khi chúng bị thay bằng bản mới hơn.
+              Bản sao lưu: máy chủ tự sao lưu cơ sở dữ liệu mỗi ngày và chỉ giữ 7 bản mới nhất. Nhóm có thể chép các bản này về máy tính của nhóm và giữ ở đó tối đa 14 bản. Bảng ảnh và hồ sơ KYC đang chờ duyệt (kyc_documents) được loại khỏi bản sao lưu kể từ phiên bản script sao lưu mới; nếu hệ thống phải khôi phục từ bản sao lưu thì các hồ sơ đang chờ duyệt tại thời điểm đó cần gửi lại. Dữ liệu khác đã xóa vẫn có thể còn trong các bản sao lưu cũ (bao gồm các bản tạo trước khi áp dụng thay đổi này) cho tới khi chúng bị thay bằng bản mới hơn.
             </li>
           </ul>
         </section>
@@ -81,7 +81,7 @@ export default function Privacy() {
             3. Chúng tôi không thu thập
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Email hay số điện thoại. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC (mục 2). Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
+            Số điện thoại. Email chỉ được lưu nếu bạn chủ động thêm và xác minh bằng mã OTP (KYC mức 1 / khôi phục mật khẩu) hoặc đăng nhập bằng tài khoản Google/GitHub có chia sẻ email; bạn có thể gỡ email bất cứ lúc nào trong trang Tài khoản. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC 18+ (mục 2). Atelier không dùng công cụ quảng cáo hay theo dõi hành vi.
           </p>
         </section>
 

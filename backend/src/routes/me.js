@@ -105,7 +105,7 @@ function createMeRouter({ db, config, rateLimits = {} }) {
       confirm: confirmField,
     });
 
-    const expected = req.user.kind === 'password' ? req.user.username : req.user.address;
+    const expected = req.user.kind === 'wallet' ? req.user.address : req.user.username;
     if (!expected || body.confirm !== expected.toLowerCase()) {
       throw validationError([
         {
@@ -259,10 +259,14 @@ function createMeRouter({ db, config, rateLimits = {} }) {
             signature: siweSignatureField,
             code: twoFactorCodeField,
           })
-        : parseJsonBody(req.body, {
-            password: currentPasswordField,
-            code: twoFactorCodeField,
-          });
+        : req.user.kind === 'oauth'
+          ? parseJsonBody(req.body, {
+              code: twoFactorCodeField,
+            })
+          : parseJsonBody(req.body, {
+              password: currentPasswordField,
+              code: twoFactorCodeField,
+            });
 
     if (req.user.twoFactor?.enabled !== true) {
       throw new ApiError(400, 'TWOFA_NOT_ENABLED', 'Xác thực hai lớp đang tắt.');
@@ -303,7 +307,7 @@ function createMeRouter({ db, config, rateLimits = {} }) {
           'Chữ ký xác nhận không hợp lệ hoặc đã hết hạn. Hãy thử lại.',
         );
       }
-    } else {
+    } else if (req.user.kind === 'password') {
       const passOk = await withHashSlot(() => verifyPassword(body.password, req.user.passwordHash));
       if (!passOk) {
         await recordTwoFaFailure(db, config, req, req.user, nowMs, { emitCodeAlert: false });

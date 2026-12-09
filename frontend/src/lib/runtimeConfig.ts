@@ -24,6 +24,23 @@ export interface RuntimeConfig {
     support: boolean
     reports: boolean
     kyc: boolean
+    email?: boolean
+    oauthLogin?: boolean
+    fiatSandbox?: boolean
+  }
+  email?: {
+    mode: 'mock' | 'resend'
+    simulated: boolean
+  }
+  oauth?: {
+    google: boolean
+    github: boolean
+  }
+  fiatSandbox?: {
+    vnpay: boolean
+    momo: boolean
+    vndPerEth: number
+    fulfillmentMode: string
   }
   publicOrigin: string
   syncedToBlock: number | null
