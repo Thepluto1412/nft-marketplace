@@ -5,6 +5,7 @@ const path = require('node:path');
 const dotenv = require('dotenv');
 const { isAddress } = require('ethers');
 const { parsePublicOrigin, parseDisabledFeatures } = require('./security/parseEnv');
+const { resolveBank } = require('./payments/vietqr');
 
 const BACKEND_DIR = path.resolve(__dirname, '..');
 
@@ -49,6 +50,11 @@ const DEFAULTS = {
   MOMO_SECRET_KEY: '',
   MOMO_ENDPOINT: 'https://test-payment.momo.vn/v2/gateway/api/create',
   FIAT_VND_PER_ETH: '80000000',
+  SEPAY_BANK_CODE: '',
+  SEPAY_BANK_NAME: '',
+  SEPAY_ACCOUNT_NUMBER: '',
+  SEPAY_ACCOUNT_NAME: '',
+  SEPAY_WEBHOOK_API_KEY: '',
 };
 
 /**
@@ -319,6 +325,32 @@ function parseFiatConfig(env, errors) {
     { min: 1000, max: 100_000_000_000 },
   );
 
+  const sepayBankCode = String(env.SEPAY_BANK_CODE ?? DEFAULTS.SEPAY_BANK_CODE).trim();
+  const sepayBankName = String(env.SEPAY_BANK_NAME ?? DEFAULTS.SEPAY_BANK_NAME).trim();
+  const sepayAccountNumber = String(env.SEPAY_ACCOUNT_NUMBER ?? DEFAULTS.SEPAY_ACCOUNT_NUMBER).trim();
+  const sepayAccountName = String(env.SEPAY_ACCOUNT_NAME ?? DEFAULTS.SEPAY_ACCOUNT_NAME).trim();
+  const sepayWebhookApiKey = String(env.SEPAY_WEBHOOK_API_KEY ?? DEFAULTS.SEPAY_WEBHOOK_API_KEY).trim();
+  const sepayFilled = [sepayBankCode, sepayAccountNumber, sepayAccountName, sepayWebhookApiKey].filter(
+    Boolean,
+  ).length;
+  let sepayResolved = null;
+  if (sepayFilled > 0 && sepayFilled < 4) {
+    errors.push(
+      'Cần khai báo đủ SEPAY_BANK_CODE, SEPAY_ACCOUNT_NUMBER, SEPAY_ACCOUNT_NAME và SEPAY_WEBHOOK_API_KEY (hoặc để trống cả bốn)',
+    );
+  } else if (sepayFilled === 4) {
+    sepayResolved = resolveBank(sepayBankCode, sepayBankName);
+    if (!sepayResolved) {
+      errors.push('SEPAY_BANK_CODE không hợp lệ (ví dụ MBBank, VCB, TCB, ACB, BIDV hoặc mã BIN 6 số)');
+    }
+    if (!/^[A-Za-z0-9]{4,24}$/.test(sepayAccountNumber)) {
+      errors.push('SEPAY_ACCOUNT_NUMBER phải gồm 4..24 ký tự chữ/số');
+    }
+    if (sepayWebhookApiKey.length < 12) {
+      errors.push('SEPAY_WEBHOOK_API_KEY phải có ít nhất 12 ký tự');
+    }
+  }
+
   return Object.freeze({
     vnpay: Object.freeze({
       tmnCode: vnpTmn && vnpSecret ? vnpTmn : '',
@@ -330,6 +362,13 @@ function parseFiatConfig(env, errors) {
       accessKey: momoFilled === 3 ? momoAccess : '',
       secretKey: momoFilled === 3 ? momoSecret : '',
       endpoint: momoEndpoint,
+    }),
+    sepay: Object.freeze({
+      bankBin: sepayResolved?.bin ?? '',
+      bankName: sepayResolved?.name ?? '',
+      accountNumber: sepayFilled === 4 && sepayResolved ? sepayAccountNumber : '',
+      accountName: sepayFilled === 4 && sepayResolved ? sepayAccountName.toUpperCase() : '',
+      webhookApiKey: sepayFilled === 4 && sepayResolved ? sepayWebhookApiKey : '',
     }),
     vndPerEth,
     fulfillmentMode: 'sandbox_hold',

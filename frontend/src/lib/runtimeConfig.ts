@@ -39,6 +39,7 @@ export interface RuntimeConfig {
   fiatSandbox?: {
     vnpay: boolean
     momo: boolean
+    bankTransfer?: boolean
     vndPerEth: number
     fulfillmentMode: string
   }

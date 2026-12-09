@@ -4,8 +4,9 @@ const crypto = require('node:crypto');
 const { ApiError } = require('../api/errors');
 const { formatLot } = require('../api/format');
 const { toUserRef } = require('../api/supportFormat');
+const { buildVietQrPayload, renderQrSvgDataUri } = require('./vietqr');
 
-const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo', 'demo', 'demo_vietqr']);
+const FIAT_PROVIDERS = Object.freeze(['vnpay', 'momo', 'bank_transfer', 'demo', 'demo_vietqr']);
 const FIAT_SIMULATED_PROVIDERS = Object.freeze(['demo', 'demo_vietqr']);
 const ORDER_TTL_MS = 15 * 60_000;
 const MIN_AMOUNT_VND = 10_000;
@@ -42,6 +43,19 @@ function getFiatProviderConfig(config, provider) {
         accessKey: m.accessKey,
         secretKey: m.secretKey,
         endpoint: m.endpoint || 'https://test-payment.momo.vn/v2/gateway/api/create',
+      };
+    }
+    return null;
+  }
+  if (provider === 'bank_transfer') {
+    const s = config?.fiat?.sepay;
+    if (s?.bankBin && s?.accountNumber && s?.accountName && s?.webhookApiKey) {
+      return {
+        bankBin: s.bankBin,
+        bankName: s.bankName,
+        accountNumber: s.accountNumber,
+        accountName: s.accountName,
+        webhookApiKey: s.webhookApiKey,
       };
     }
     return null;
@@ -284,6 +298,35 @@ async function createMomoSandboxPayment({ config, order, fetcher = null }) {
   return data.payUrl;
 }
 
+function verifySepayApiKey(authHeader, expectedKey) {
+  if (typeof authHeader !== 'string' || typeof expectedKey !== 'string' || !expectedKey) {
+    return false;
+  }
+  const m = authHeader.trim().match(/^(?:Apikey|Bearer)\s+(.+)$/i);
+  if (!m) return false;
+  const suppliedHash = crypto.createHash('sha256').update(m[1].trim(), 'utf8').digest();
+  const expectedHash = crypto.createHash('sha256').update(expectedKey, 'utf8').digest();
+  return crypto.timingSafeEqual(suppliedHash, expectedHash);
+}
+
+function buildBankTransferDetails({ cfg, order }) {
+  const payload = buildVietQrPayload({
+    bankBin: cfg.bankBin,
+    accountNumber: cfg.accountNumber,
+    amountVnd: order.amountVnd,
+    description: order._id,
+  });
+  return {
+    bankBin: cfg.bankBin,
+    bankName: cfg.bankName,
+    accountNumber: cfg.accountNumber,
+    accountName: cfg.accountName,
+    transferCode: order._id,
+    qrPayload: payload,
+    qrDataUri: renderQrSvgDataUri(payload),
+  };
+}
+
 function toIso(d) {
   if (!d) return null;
   return d instanceof Date ? d.toISOString() : String(d);
@@ -309,6 +352,7 @@ function toPublicFiatOrder(doc) {
     refundReason: doc.refundReason ?? null,
     refundNote: doc.refundNote ?? null,
     settlementTxHash: doc.settlementTxHash ?? null,
+    bankTransfer: doc.bankTransfer ?? null,
     createdAt: toIso(doc.createdAt),
     expiresAt: toIso(doc.expiresAt),
     paidAt: toIso(doc.paidAt),
@@ -344,6 +388,8 @@ module.exports = {
   buildMomoIpnRawSignature,
   verifyMomoSignature,
   createMomoSandboxPayment,
+  verifySepayApiKey,
+  buildBankTransferDetails,
   toPublicFiatOrder,
   toAdminFiatOrder,
 };

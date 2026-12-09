@@ -235,7 +235,9 @@ async function settleVndShopOrder({
     ? 'Thanh toán thử nghiệm (mô phỏng — 0 ₫ thật). Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
     : txHash
       ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-      : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
+      : locked.provider === 'bank_transfer'
+        ? 'Đã nhận chuyển khoản ngân hàng qua VietQR / SePay. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+        : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
 
   const completed = await ordersCol.findOneAndUpdate(
     { _id: orderId },
@@ -287,6 +289,7 @@ function toPublicVndOrder(doc) {
     payToAddress: doc.payToAddress ?? null,
     expectedWei: doc.expectedWei ?? null,
     txHash: doc.txHash ?? null,
+    bankTransfer: doc.bankTransfer ?? null,
     status: doc.status,
     claimCode: doc.claimCode ?? null,
     statusNote: doc.statusNote ?? null,

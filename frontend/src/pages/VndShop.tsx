@@ -38,6 +38,7 @@ import {
   createVndShopOrder,
   fetchMyVndOrders,
   fetchVndShopItems,
+  getVndShopOrder,
   simulateVndShopOrder,
   verifyVndShopEthOrder,
   type VndItemArt,
@@ -48,6 +49,7 @@ import {
 } from '../lib/shopApi'
 import GenerativeArt from '../components/GenerativeArt'
 import ModalDialog from '../components/ModalDialog'
+import RealBankQrCard from '../components/RealBankQrCard'
 import SimulatedQrCard from '../components/SimulatedQrCard'
 
 const FILTER_CATEGORIES = [
@@ -114,6 +116,7 @@ export default function VndShop() {
   const [methods, setMethods] = useState<VndShopMethods>({
     demo: true,
     vietqrDemo: true,
+    bankTransfer: false,
     vnpay: false,
     momo: false,
     sepoliaEth: false,
@@ -165,6 +168,48 @@ export default function VndShop() {
   useEffect(() => {
     void loadAll()
   }, [loadAll])
+
+  // Tự động kiểm tra trạng thái đơn chuyển khoản ngân hàng mỗi 5 giây khi đang mở hộp thoại.
+  useEffect(() => {
+    if (!activeOrder || activeOrder.provider !== 'bank_transfer' || activeOrder.status !== 'pending') {
+      return
+    }
+    let cancelled = false
+    const id = window.setInterval(() => {
+      void getVndShopOrder(activeOrder.id)
+        .then((latest) => {
+          if (cancelled) return
+          setActiveOrder(latest)
+          setOrders((prev) => prev.map((o) => (o.id === latest.id ? latest : o)))
+          if (latest.status !== 'pending') {
+            void loadAll()
+          }
+        })
+        .catch(() => {})
+    }, 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [activeOrder?.id, activeOrder?.provider, activeOrder?.status, loadAll])
+
+  const handleRefreshBankOrder = async () => {
+    if (!activeOrder || busyAction) return
+    setModalError(null)
+    setBusyAction(true)
+    try {
+      const latest = await getVndShopOrder(activeOrder.id)
+      setActiveOrder(latest)
+      setOrders((prev) => prev.map((o) => (o.id === latest.id ? latest : o)))
+      if (latest.status !== 'pending') {
+        await loadAll()
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái đơn.')
+    } finally {
+      setBusyAction(false)
+    }
+  }
 
   const returnedOrder = useMemo(
     () => (returnOrderId ? orders.find((o) => o.id === returnOrderId) ?? null : null),
@@ -335,15 +380,13 @@ export default function VndShop() {
         </div>
 
         <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed">
-          Đồ án môn học — không trừ tiền thật. Cổng{' '}
-          {methods.vnpay && methods.momo
-            ? 'VNPay & MoMo đang dùng sandbox thật'
-            : methods.vnpay
-              ? 'VNPay đang dùng sandbox thật; MoMo & VietQR chạy chế độ mô phỏng 0 ₫'
-              : methods.momo
-                ? 'MoMo đang dùng sandbox thật; VNPay & VietQR chạy chế độ mô phỏng 0 ₫'
-                : 'VNPay, MoMo & VietQR đang chạy chế độ mô phỏng 0 ₫ (tự chuyển sang cổng sandbox thật khi máy chủ có khóa)'}
-          . Tỷ giá quy đổi sang ETH thử nghiệm: {vndPerEth.toLocaleString('vi-VN')} ₫ / ETH.
+          {methods.bankTransfer
+            ? 'Chuyển khoản ngân hàng VietQR đang bật chế độ NHẬN TIỀN THẬT qua SePay — kiểm tra kỹ số tiền và nội dung trước khi chuyển. '
+            : 'Chế độ mô phỏng / thử nghiệm (0 ₫ thật). '}
+          {methods.vnpay || methods.momo
+            ? 'Cổng sandbox đã cấu hình khóa.'
+            : 'VNPay / MoMo sẽ tự chuyển sang sandbox thật khi cấu hình khóa.'}{' '}
+          Tỷ giá quy đổi ETH Sepolia: {vndPerEth.toLocaleString('vi-VN')} ₫ / ETH.
         </div>
 
         {(returnResult || returnOrderId) && (
@@ -499,7 +542,9 @@ export default function VndShop() {
                 const badge = SHOP_ORDER_BADGE[order.status]
                 const canContinue =
                   order.status === 'pending' &&
-                  (isSimulatedShopProvider(order.provider) || order.provider === 'sepolia_eth')
+                  (isSimulatedShopProvider(order.provider) ||
+                    order.provider === 'sepolia_eth' ||
+                    order.provider === 'bank_transfer')
                 return (
                   <div
                     key={order.id}
@@ -650,6 +695,28 @@ export default function VndShop() {
                   <p className="text-[var(--muted)] leading-relaxed">{activeOrder.statusNote}</p>
                 )}
               </div>
+
+              {activeOrder.status === 'pending' &&
+                activeOrder.provider === 'bank_transfer' &&
+                activeOrder.bankTransfer && (
+                  <div className="space-y-3">
+                    <RealBankQrCard
+                      amountVnd={activeOrder.amountVnd}
+                      bankTransfer={activeOrder.bankTransfer}
+                      expiresAt={activeOrder.expiresAt}
+                      checking={busyAction}
+                      onRefresh={() => void handleRefreshBankOrder()}
+                    />
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => void handleCancelOrder(activeOrder.id)}
+                      className="btn-secondary w-full"
+                    >
+                      Hủy đơn
+                    </button>
+                  </div>
+                )}
 
               {activeOrder.status === 'pending' && isSimulatedShopProvider(activeOrder.provider) && (
                 <div className="space-y-3">
@@ -855,11 +922,34 @@ export default function VndShop() {
               </p>
 
               <div className="space-y-2">
+                {methods.bankTransfer && (
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleCreateOrder('bank_transfer')}
+                    className="btn-primary w-full justify-between"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {busyAction ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <QrCode size={14} aria-hidden="true" />
+                      )}
+                      <span>Chuyển khoản ngân hàng (VietQR thật)</span>
+                    </span>
+                    <span className="font-mono text-[11px]">QR động</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={busyAction}
                   onClick={() => void handleCreateOrder(methods.vnpay ? 'vnpay' : 'demo_vnpay')}
-                  className="btn-primary w-full justify-between"
+                  className={
+                    methods.bankTransfer
+                      ? 'btn-secondary w-full justify-between'
+                      : 'btn-primary w-full justify-between'
+                  }
                 >
                   <span className="inline-flex items-center gap-2">
                     {busyAction ? (

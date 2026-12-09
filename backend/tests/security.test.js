@@ -294,6 +294,7 @@ describe('Endpoint GET /api/config', () => {
     assert.deepEqual(body.fiatSandbox, {
       vnpay: true,
       momo: true,
+      bankTransfer: false,
       vndPerEth: 80_000_000,
       fulfillmentMode: 'sandbox_hold',
     });

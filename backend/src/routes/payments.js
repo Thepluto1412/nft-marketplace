@@ -24,6 +24,8 @@ const {
   buildVnpayPaymentUrl,
   verifyMomoSignature,
   createMomoSandboxPayment,
+  verifySepayApiKey,
+  buildBankTransferDetails,
   toPublicFiatOrder,
   toAdminFiatOrder,
 } = require('../payments/fiat');
@@ -441,6 +443,111 @@ function createMomoIpnRouter({
   return router;
 }
 
+function extractSepayOrderId(body) {
+  if (!body || typeof body !== 'object') return '';
+  if (typeof body.code === 'string' && ORDER_ID_RE.test(body.code.trim().toUpperCase())) {
+    return body.code.trim().toUpperCase();
+  }
+  const haystack = `${String(body.content ?? '')} ${String(body.description ?? '')}`;
+  const m = haystack.match(/(ATS?\d{10,16}[A-F0-9]{6,12})/i);
+  return m ? m[1].toUpperCase() : '';
+}
+
+/**
+ * Router riêng cho Webhook SePay (POST server-to-server, không có header Origin của trình duyệt).
+ * Bảo vệ bằng Authorization: Apikey <SEPAY_WEBHOOK_API_KEY> với so sánh constant-time.
+ */
+function createSepayWebhookRouter({
+  db,
+  config,
+  rateLimits = {},
+  alerts = null,
+  modeStore = null,
+  fulfillOrder = null,
+  now = Date.now,
+}) {
+  const router = express.Router();
+  const mode = config?.mode ?? 'IDS';
+  const webhookLimiter = createRateLimiter('webhook', { db, overrides: rateLimits, mode });
+
+  router.post(
+    '/',
+    featureGate(config, 'fiatSandbox'),
+    webhookLimiter,
+    express.json({ limit: '10kb' }),
+    async (req, res) => {
+      const cfg = getFiatProviderConfig(config, 'bank_transfer');
+      if (!cfg) {
+        res.status(404).json({ success: false, message: 'Chuyển khoản SePay chưa được cấu hình' });
+        return;
+      }
+      if (!verifySepayApiKey(req.get('authorization') || '', cfg.webhookApiKey)) {
+        await recordFiatAlert(
+          alerts,
+          modeStore,
+          mode,
+          req,
+          'FIAT_BAD_SIGNATURE',
+          'FIAT-sepay-apikey',
+          'Từ chối webhook SePay vì sai hoặc thiếu Authorization Apikey',
+          { path: req.originalUrl },
+        );
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+
+      const body = req.body;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ success: false, message: 'Payload không hợp lệ' });
+        return;
+      }
+      if (body.transferType !== 'in') {
+        res.status(200).json({ success: true, ignored: true });
+        return;
+      }
+
+      const orderId = extractSepayOrderId(body);
+      if (!orderId) {
+        res.status(200).json({ success: true, unmatched: true });
+        return;
+      }
+
+      const rawTxId =
+        body.id !== undefined && body.id !== null && String(body.id).trim() !== ''
+          ? `sepay-${String(body.id).trim()}`
+          : body.referenceCode
+            ? `ref-${String(body.referenceCode).trim()}`
+            : '';
+      const amountVnd = Number.isFinite(Number(body.transferAmount))
+        ? Math.round(Number(body.transferAmount))
+        : -1;
+
+      const out = await processPaymentWebhook({
+        db,
+        config,
+        alerts,
+        modeStore,
+        req,
+        provider: 'bank_transfer',
+        orderId,
+        providerTxId: rawTxId,
+        amountVnd,
+        success: true,
+        rawCode: String(body.gateway || 'sepay').slice(0, 32),
+        fulfillOrder,
+        now,
+      });
+
+      res.status(200).json({
+        success: true,
+        outcome: out.outcome,
+      });
+    },
+  );
+
+  return router;
+}
+
 /**
  * Router thanh toán VND thử nghiệm (VNPay & MoMo sandbox), gắn tại /api/payments.
  */
@@ -649,8 +756,11 @@ function createPaymentsRouter({
     const vndPerEth = config?.fiat?.vndPerEth ?? 80_000_000;
     const amountVnd = weiToVnd(nftDoc.listing.priceWei, vndPerEth);
     const nowMs = now();
+    const orderId = generateOrderId(nowMs);
+    const bankCfg =
+      body.provider === 'bank_transfer' ? getFiatProviderConfig(config, 'bank_transfer') : null;
     const order = {
-      _id: generateOrderId(nowMs),
+      _id: orderId,
       userId: req.user._id,
       provider: body.provider,
       fulfillmentMode: 'sandbox_hold',
@@ -661,10 +771,13 @@ function createPaymentsRouter({
       vndPerEth,
       seller: nftDoc.listing.seller,
       recipientAddress,
+      ...(bankCfg ? { bankTransfer: buildBankTransferDetails({ cfg: bankCfg, order: { _id: orderId, amountVnd } }) } : {}),
       status: 'pending',
       statusNote: isSimulated
         ? 'Đang chờ xác nhận thanh toán thử mô phỏng (0 ₫ thật).'
-        : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).',
+        : body.provider === 'bank_transfer'
+          ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
+          : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).',
       createdAt: new Date(nowMs),
       updatedAt: new Date(nowMs),
       expiresAt: new Date(nowMs + ORDER_TTL_MS),
@@ -674,7 +787,7 @@ function createPaymentsRouter({
     await ordersCol.insertOne(order);
 
     let payUrl = null;
-    if (!isSimulated) {
+    if (!isSimulated && body.provider !== 'bank_transfer') {
       try {
         if (body.provider === 'vnpay') {
           payUrl = buildVnpayPaymentUrl({ config, order, ipAddr: req.ip, nowMs });
@@ -909,6 +1022,7 @@ function createAdminFiatOrdersRouter({ db, config, audit = null, now = Date.now 
 
 module.exports = {
   createMomoIpnRouter,
+  createSepayWebhookRouter,
   createPaymentsRouter,
   createAdminFiatOrdersRouter,
   processPaymentWebhook,

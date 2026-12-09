@@ -108,6 +108,7 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     assert.deepEqual(all.methods, {
       demo: true,
       vietqrDemo: true,
+      bankTransfer: false,
       vnpay: true,
       momo: false,
       sepoliaEth: true,

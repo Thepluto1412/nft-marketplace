@@ -1,4 +1,5 @@
 import { apiGet, apiSend } from './http'
+import type { BankTransferDetails } from './fiatApi'
 import type { EventTicketInput, GameItemInput, MusicCoverInput } from './templateArt'
 import type { MotifId } from '../art/diaHinh'
 
@@ -27,6 +28,7 @@ export type VndShopProvider =
   | 'demo_vietqr'
   | 'demo_vnpay'
   | 'demo_momo'
+  | 'bank_transfer'
   | 'vnpay'
   | 'momo'
   | 'sepolia_eth'
@@ -51,6 +53,7 @@ export interface VndShopOrder {
   payToAddress: string | null
   expectedWei: string | null
   txHash: string | null
+  bankTransfer?: BankTransferDetails | null
   status: VndShopOrderStatus
   claimCode: string | null
   statusNote: string | null
@@ -63,6 +66,7 @@ export interface VndShopOrder {
 export interface VndShopMethods {
   demo: boolean
   vietqrDemo?: boolean
+  bankTransfer?: boolean
   vnpay: boolean
   momo: boolean
   sepoliaEth: boolean
@@ -73,6 +77,7 @@ export const SHOP_PROVIDER_LABELS: Record<VndShopProvider, string> = {
   demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
   demo_vnpay: 'VNPay ATM / QR (mô phỏng)',
   demo_momo: 'Ví MoMo (mô phỏng)',
+  bank_transfer: 'Chuyển khoản ngân hàng (VietQR thật)',
   vnpay: 'VNPay (cổng sandbox)',
   momo: 'MoMo (cổng sandbox)',
   sepolia_eth: 'Ví ETH Sepolia (MetaMask)',
@@ -97,6 +102,13 @@ export function fetchVndShopItems(
 export async function fetchMyVndOrders(): Promise<VndShopOrder[]> {
   const res = await apiGet<{ items: VndShopOrder[] }>('/api/shop/orders')
   return res.items
+}
+
+export async function getVndShopOrder(orderId: string): Promise<VndShopOrder> {
+  const res = await apiGet<{ order: VndShopOrder }>(
+    `/api/shop/orders/${encodeURIComponent(orderId)}`,
+  )
+  return res.order
 }
 
 export function createVndShopOrder(

@@ -1,7 +1,17 @@
 import { apiGet, apiSend } from './http'
 import type { UserRef } from './supportApi'
 
-export type FiatProvider = 'vnpay' | 'momo' | 'demo' | 'demo_vietqr'
+export type FiatProvider = 'vnpay' | 'momo' | 'bank_transfer' | 'demo' | 'demo_vietqr'
+
+export interface BankTransferDetails {
+  bankBin: string
+  bankName: string
+  accountNumber: string
+  accountName: string
+  transferCode: string
+  qrPayload?: string
+  qrDataUri: string
+}
 
 export type FiatOrderStatus =
   | 'pending'
@@ -32,6 +42,7 @@ export interface FiatOrder {
   refundReason: string | null
   refundNote: string | null
   settlementTxHash: string | null
+  bankTransfer?: BankTransferDetails | null
   createdAt: string | null
   expiresAt: string | null
   paidAt: string | null
@@ -45,6 +56,7 @@ export interface AdminFiatOrder extends FiatOrder {
 export const FIAT_PROVIDER_LABELS: Record<FiatProvider, string> = {
   vnpay: 'VNPay (sandbox)',
   momo: 'MoMo (sandbox)',
+  bank_transfer: 'Chuyển khoản ngân hàng (VietQR)',
   demo: 'Thanh toán thử VND (mô phỏng)',
   demo_vietqr: 'Chuyển khoản VietQR (mô phỏng)',
 }

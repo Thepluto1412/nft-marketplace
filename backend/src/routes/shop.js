@@ -12,6 +12,8 @@ const { attachUser, requireUser, getOwnerAddress } = require('../auth/sessions')
 const { CATEGORY_IDS } = require('../indexer/categories');
 const {
   isFiatProviderConfigured,
+  getFiatProviderConfig,
+  buildBankTransferDetails,
   buildVnpayPaymentUrl,
   createMomoSandboxPayment,
   vndToWei,
@@ -33,6 +35,7 @@ const SHOP_PROVIDERS = Object.freeze([
   'demo_vietqr',
   'demo_vnpay',
   'demo_momo',
+  'bank_transfer',
   'vnpay',
   'momo',
   'sepolia_eth',
@@ -126,6 +129,7 @@ function createShopRouter({
       methods: {
         demo: true,
         vietqrDemo: true,
+        bankTransfer: isFiatProviderConfigured(config, 'bank_transfer'),
         vnpay: isFiatProviderConfigured(config, 'vnpay'),
         momo: isFiatProviderConfigured(config, 'momo'),
         sepoliaEth: Boolean(ownerAddress),
@@ -142,6 +146,19 @@ function createShopRouter({
       .limit(50)
       .toArray();
     res.status(200).json({ items: docs.map(toPublicVndOrder) });
+  });
+
+  router.get('/orders/:orderId', attachUser({ db }), requireUser, async (req, res) => {
+    parseQuery(req.query, {});
+    const orderId = parseShopOrderId(req.params.orderId);
+    const doc = await db.collection(COLLECTIONS.vndOrders).findOne({
+      _id: orderId,
+      userId: req.user._id,
+    });
+    if (!doc) {
+      throw new ApiError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
+    }
+    res.status(200).json({ order: toPublicVndOrder(doc) });
   });
 
   router.post('/orders', attachUser({ db }), requireUser, writeLimiter, async (req, res) => {
@@ -185,15 +202,21 @@ function createShopRouter({
     }
 
     const nowMs = now();
+    const orderId = generateShopOrderId(nowMs);
+    const bankCfg =
+      body.provider === 'bank_transfer' ? getFiatProviderConfig(config, 'bank_transfer') : null;
+
     const statusNote =
       body.provider === 'sepolia_eth'
         ? 'Hãy chuyển đúng số ETH Sepolia qua MetaMask rồi bấm xác nhận giao dịch.'
-        : isSimulated
-          ? 'Đang chờ xác nhận thanh toán thử (mô phỏng — 0 ₫ thật).'
-          : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
+        : body.provider === 'bank_transfer'
+          ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
+          : isSimulated
+            ? 'Đang chờ xác nhận thanh toán thử (mô phỏng — 0 ₫ thật).'
+            : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
 
     const order = {
-      _id: generateShopOrderId(nowMs),
+      _id: orderId,
       userId: req.user._id,
       itemId: item._id,
       itemName: item.name,
@@ -201,6 +224,7 @@ function createShopRouter({
       provider: body.provider,
       amountVnd: item.priceVnd,
       ...(payToAddress ? { payToAddress, expectedWei } : {}),
+      ...(bankCfg ? { bankTransfer: buildBankTransferDetails({ cfg: bankCfg, order: { _id: orderId, amountVnd: item.priceVnd } }) } : {}),
       orderInfo: `Thanh toan Atalier ${item._id}`,
       status: 'pending',
       statusNote,

@@ -29,6 +29,7 @@ const { createMeEmailRouter, createPasswordResetRouter } = require('./routes/ema
 const { createOAuthRouter, createMeOAuthRouter } = require('./routes/oauth');
 const {
   createMomoIpnRouter,
+  createSepayWebhookRouter,
   createPaymentsRouter,
   createAdminFiatOrdersRouter,
 } = require('./routes/payments');
@@ -89,10 +90,22 @@ function createApp({
   app.use('/api', ...createApiHeaders(effectiveConfig));
   app.use(createIpBlock({ db, blockStore }));
   app.use('/api/csp-report', createCspReportRouter({ db, config: effectiveConfig, rateLimits }));
-  // Webhook server-to-server của MoMo sandbox không mang header Origin của trình duyệt; bảo vệ bằng chữ ký HMAC-SHA256.
+  // Webhook server-to-server của MoMo sandbox & SePay không mang header Origin của trình duyệt; bảo vệ bằng chữ ký / Apikey bắt buộc.
   app.use(
     '/api/payments/momo/ipn',
     createMomoIpnRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      fulfillOrder: fiatFulfillOrder,
+      now,
+    }),
+  );
+  app.use(
+    '/api/payments/sepay/webhook',
+    createSepayWebhookRouter({
       db,
       config: effectiveConfig,
       rateLimits,

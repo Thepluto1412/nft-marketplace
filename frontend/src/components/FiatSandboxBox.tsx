@@ -18,6 +18,7 @@ import {
   type FiatProvider,
 } from '../lib/fiatApi'
 import ModalDialog from './ModalDialog'
+import RealBankQrCard from './RealBankQrCard'
 import SimulatedQrCard from './SimulatedQrCard'
 
 interface Props {
@@ -68,7 +69,30 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
 
   const vnpayEnabled = Boolean(config?.fiatSandbox?.vnpay)
   const momoEnabled = Boolean(config?.fiatSandbox?.momo)
+  const bankTransferEnabled = Boolean(config?.fiatSandbox?.bankTransfer)
   const vndPerEth = config?.fiatSandbox?.vndPerEth ?? 80_000_000
+
+  useEffect(() => {
+    if (!simOrder || simOrder.provider !== 'bank_transfer' || simOrder.status !== 'pending') {
+      return
+    }
+    let cancelled = false
+    const id = window.setInterval(() => {
+      void getMyFiatOrder(simOrder.id)
+        .then((latest) => {
+          if (cancelled) return
+          setSimOrder(latest)
+          if (latest.status !== 'pending') {
+            setReturnedOrder(latest)
+          }
+        })
+        .catch(() => {})
+    }, 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [simOrder?.id, simOrder?.provider, simOrder?.status])
   const estimatedVnd = estimateVnd(priceWei, vndPerEth)
   const isSelfSeller = Boolean(
     user?.kind === 'wallet' && user.address?.toLowerCase() === seller.toLowerCase(),
@@ -122,6 +146,21 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       setReturnedOrder(updated)
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
+    } finally {
+      setModalBusy(false)
+    }
+  }
+
+  const handleRefreshBankOrder = async () => {
+    if (!simOrder || modalBusy) return
+    setModalBusy(true)
+    setModalError(null)
+    try {
+      const latest = await getMyFiatOrder(simOrder.id)
+      setSimOrder(latest)
+      if (latest.status !== 'pending') setReturnedOrder(latest)
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái đơn.')
     } finally {
       setModalBusy(false)
     }
@@ -209,6 +248,21 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {bankTransferEnabled && (
+              <button
+                type="button"
+                disabled={disabled || busyProvider !== null || missingRecipient}
+                onClick={() => void handlePay('bank_transfer')}
+                className="btn-primary w-full sm:col-span-2"
+              >
+                {busyProvider === 'bank_transfer' ? (
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <QrCode size={14} aria-hidden="true" />
+                )}
+                <span>Chuyển khoản ngân hàng (VietQR thật)</span>
+              </button>
+            )}
             {vnpayEnabled && (
               <button
                 type="button"
@@ -311,11 +365,33 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
               )}
             </div>
 
+            {simOrder.status === 'pending' &&
+              simOrder.provider === 'bank_transfer' &&
+              simOrder.bankTransfer && (
+                <>
+                  <RealBankQrCard
+                    amountVnd={simOrder.amountVnd}
+                    bankTransfer={simOrder.bankTransfer}
+                    expiresAt={simOrder.expiresAt}
+                    checking={modalBusy}
+                    onRefresh={() => void handleRefreshBankOrder()}
+                  />
+                  <button
+                    type="button"
+                    disabled={modalBusy}
+                    onClick={() => void handleCancelSim()}
+                    className="btn-secondary w-full"
+                  >
+                    Hủy đơn
+                  </button>
+                </>
+              )}
+
             {simOrder.status === 'pending' && simOrder.provider === 'demo_vietqr' && (
               <SimulatedQrCard orderId={simOrder.id} amountVnd={simOrder.amountVnd} />
             )}
 
-            {simOrder.status === 'pending' && (
+            {simOrder.status === 'pending' && simOrder.provider !== 'bank_transfer' && (
               <div className="space-y-2">
                 <button
                   type="button"

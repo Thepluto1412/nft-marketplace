@@ -84,6 +84,12 @@ function createConfigRouter({ db, config }) {
             config.fiat?.momo?.accessKey &&
             config.fiat?.momo?.secretKey,
         ),
+        bankTransfer: Boolean(
+          config.fiat?.sepay?.bankBin &&
+            config.fiat?.sepay?.accountNumber &&
+            config.fiat?.sepay?.accountName &&
+            config.fiat?.sepay?.webhookApiKey,
+        ),
         vndPerEth: config.fiat?.vndPerEth ?? 80_000_000,
         fulfillmentMode: 'sandbox_hold',
       },
