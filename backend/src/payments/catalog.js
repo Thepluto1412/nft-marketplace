@@ -3,6 +3,58 @@
 const crypto = require('node:crypto');
 const { COLLECTIONS } = require('../db');
 const { vndToWei } = require('./fiat');
+const { createEmailSender, buildShopReceiptEmailHtml } = require('../auth/email');
+
+const SHOP_PROVIDER_RECEIPT_LABELS = Object.freeze({
+  bank_transfer: 'Chuyển khoản ngân hàng (VietQR / SePay)',
+  sepolia_eth: 'ETH Sepolia (MetaMask)',
+  vnpay: 'VNPay',
+  momo: 'Ví MoMo',
+});
+
+/**
+ * Gửi email biên nhận kèm mã sở hữu cho người mua đã xác minh email (best-effort, không làm hỏng đơn).
+ */
+async function sendShopReceiptEmail({ db, config, emailTransport = null, order }) {
+  if (!config || !order || order.status !== 'completed' || !order.claimCode || !order.userId) {
+    return false;
+  }
+  const disabled = config.disabledFeatures ?? [];
+  if (disabled.includes('email')) return false;
+
+  try {
+    const user = await db
+      .collection(COLLECTIONS.users)
+      .findOne({ _id: order.userId }, { projection: { email: 1, emailVerified: 1 } });
+    if (!user || user.emailVerified !== true || typeof user.email !== 'string' || !user.email.includes('@')) {
+      return false;
+    }
+    const sender = createEmailSender({ config, transport: emailTransport });
+    const amountVndText = `${new Intl.NumberFormat('vi-VN').format(Number(order.amountVnd) || 0)} đ`;
+    const providerLabel = SHOP_PROVIDER_RECEIPT_LABELS[order.provider] ?? order.provider;
+    const publicOrigin = config.publicOrigin || 'http://localhost:5173';
+    const ordersUrl = `${publicOrigin}/account#my-vnd-orders`;
+    await sender.send({
+      to: user.email,
+      subject: `Atalier · Biên nhận mua ${order.itemName} (${order.claimCode})`,
+      text: `Thanh toán thành công vật phẩm "${order.itemName}".\nMã đơn hàng: ${order.id ?? order._id}\nSố tiền: ${amountVndText} (${providerLabel})\nMã sở hữu của bạn: ${order.claimCode}\nXem chi tiết tại: ${ordersUrl}`,
+      html: buildShopReceiptEmailHtml({
+        itemName: order.itemName,
+        orderId: order.id ?? order._id,
+        claimCode: order.claimCode,
+        amountVndText,
+        providerLabel,
+        txHash: order.txHash ?? null,
+        ordersUrl,
+      }),
+      idempotencyKey: `shop-receipt/${order._id}`,
+    });
+    return true;
+  } catch (err) {
+    console.warn('[shop] Không gửi được email biên nhận (bỏ qua để giữ trạng thái đơn):', err?.message || err);
+    return false;
+  }
+}
 
 const CLAIM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SHOP_ORDER_PREFIX = 'ATS';
@@ -172,6 +224,8 @@ async function settleVndShopOrder({
   modeStore = null,
   fallbackMode = 'IDS',
   req = null,
+  config = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const ordersCol = db.collection(COLLECTIONS.vndOrders);
@@ -250,6 +304,9 @@ async function settleVndShopOrder({
     },
     { returnDocument: 'after' },
   );
+  if (config) {
+    await sendShopReceiptEmail({ db, config, emailTransport, order: completed });
+  }
   return { outcome: 'ok', order: completed };
 }
 

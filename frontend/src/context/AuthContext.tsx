@@ -53,8 +53,18 @@ type LoginApiResponse =
 export interface AuthMethods {
   wallet: boolean
   password: boolean
+  email: boolean
   google: boolean
   github: boolean
+}
+
+export interface EmailLoginRequestResult {
+  ok: boolean
+  simulated: boolean
+  expiresInSec: number
+  message: string
+  previewCode?: string
+  notice?: string
 }
 
 export interface RegisterInput {
@@ -90,6 +100,11 @@ interface AuthContextValue {
     input: WalletLoginInput,
     onStage?: (stage: 'signing') => void,
   ) => Promise<LoginResult>
+  requestEmailLoginOtp: (
+    email: string,
+    onStage?: (stage: 'captcha') => void,
+  ) => Promise<EmailLoginRequestResult>
+  verifyEmailLoginOtp: (email: string, code: string) => Promise<LoginResult>
   logout: () => Promise<void>
   deleteAccount: (confirm: string) => Promise<void>
 }
@@ -104,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [methods, setMethods] = useState<AuthMethods>({
     wallet: false,
     password: false,
+    email: false,
     google: false,
     github: false,
   })
@@ -111,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const rc = await loadRuntimeConfig()
     if (!rc) {
-      setMethods({ wallet: false, password: false, google: false, github: false })
+      setMethods({ wallet: false, password: false, email: false, google: false, github: false })
       setUser(null)
       setStatus('unavailable')
       return
@@ -121,12 +137,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextMethods = {
       wallet: Boolean(rc.features.walletLogin),
       password: Boolean(rc.features.passwordLogin),
+      email: rc.features.email !== false,
       google: oauthEnabled && Boolean(rc.oauth?.google),
       github: oauthEnabled && Boolean(rc.oauth?.github),
     }
     setMethods(nextMethods)
 
-    if (!nextMethods.wallet && !nextMethods.password && !nextMethods.google && !nextMethods.github) {
+    if (
+      !nextMethods.wallet &&
+      !nextMethods.password &&
+      !nextMethods.email &&
+      !nextMethods.google &&
+      !nextMethods.github
+    ) {
       setUser(null)
       setStatus('unavailable')
       return
@@ -269,6 +292,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyLoginResponse],
   )
 
+  const requestEmailLoginOtp = useCallback(
+    async (
+      email: string,
+      onStage?: (stage: 'captcha') => void,
+    ): Promise<EmailLoginRequestResult> => {
+      onStage?.('captcha')
+      const captcha = await getCaptcha('email-login')
+      return apiSend<EmailLoginRequestResult>('POST', '/api/auth/email-login/request', {
+        email,
+        captcha,
+      })
+    },
+    [],
+  )
+
+  const verifyEmailLoginOtp = useCallback(
+    async (email: string, code: string): Promise<LoginResult> => {
+      const res = await apiSend<LoginApiResponse>('POST', '/api/auth/email-login/verify', {
+        email,
+        code,
+      })
+      return applyLoginResponse(res)
+    },
+    [applyLoginResponse],
+  )
+
   const logout = useCallback(async () => {
     await apiSend<void>('POST', '/api/auth/logout')
     setUser(null)
@@ -293,6 +342,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthUser,
         register,
         loginWithWallet,
+        requestEmailLoginOtp,
+        verifyEmailLoginOtp,
         logout,
         deleteAccount,
       }}

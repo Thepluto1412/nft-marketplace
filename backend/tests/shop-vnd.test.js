@@ -313,4 +313,122 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     assert.equal(replay.status, 409);
     assert.equal((await replay.json()).error.code, 'TX_ALREADY_USED');
   });
+
+  it('5. Gửi email biên nhận kèm mã sở hữu khi người mua đã xác minh email (best-effort)', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+
+    const receipts = [];
+    let shouldFailMail = false;
+    let ethHook = null;
+    const srvApp = createApp({
+      db: t.db,
+      config: {
+        chainId: 11155111,
+        trustProxy: false,
+        publicOrigin: ORIGIN,
+        captchaSecret: 'shop-receipt-test-secret-32-chars-00001',
+        captchaDifficulty: 10,
+        email: {
+          provider: 'resend',
+          from: 'Atalier <no-reply@example.com>',
+          resendApiKey: 're_test_key_123456',
+        },
+        fiat: {
+          sepay: {
+            bankBin: '970415',
+            accountNumber: '1234567890',
+            accountName: 'NGUYEN TEST',
+            webhookApiKey: 'sepay-receipt-key-123456',
+          },
+          vndPerEth: 80_000_000,
+          fulfillmentMode: 'sandbox_hold',
+        },
+      },
+      rateLimits: {
+        general: { limit: 500, windowMs: 60_000 },
+        write: { limit: 100, windowMs: 60_000 },
+        auth: { limit: 100, windowMs: 60_000 },
+        webhook: { limit: 100, windowMs: 60_000 },
+      },
+      emailTransport: async (msg) => {
+        if (shouldFailMail) throw new Error('SMTP/Resend simulated error');
+        receipts.push(msg);
+      },
+      ethTxVerifier: async (args) => ethHook(args),
+    });
+
+    let mailSrv;
+    await new Promise((resolve) => {
+      mailSrv = srvApp.listen(0, '127.0.0.1', resolve);
+    });
+    const mailUrl = `http://127.0.0.1:${mailSrv.address().port}`;
+    try {
+      // Đánh dấu alice_shop đã xác minh email
+      await t.db
+        .collection(COLLECTIONS.users)
+        .updateOne({ username: 'alice_shop' }, { $set: { emailVerified: true } });
+
+      // Tạo đơn chuyển khoản SePay -> hoàn tất qua webhook -> phải nhận được email biên nhận
+      const orderRes = await fetch(`${mailUrl}/api/shop/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+        body: JSON.stringify({ itemId: 'vnd-vinh-da-voi', provider: 'bank_transfer' }),
+      });
+      assert.equal(orderRes.status, 201);
+      const { order } = await orderRes.json();
+
+      const hookRes = await fetch(`${mailUrl}/api/payments/sepay/webhook`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Apikey sepay-receipt-key-123456',
+        },
+        body: JSON.stringify({
+          id: 9001,
+          gateway: 'VietinBank',
+          transferType: 'in',
+          transferAmount: order.amountVnd,
+          content: `Thanh toan ${order.id}`,
+        }),
+      });
+      assert.equal(hookRes.status, 200);
+      assert.equal((await hookRes.json()).outcome, 'ok');
+      assert.equal(receipts.length, 1);
+      assert.equal(receipts[0].to, 'alice.shop@example.com');
+
+      const settledOrder = await t.db.collection(COLLECTIONS.vndOrders).findOne({ _id: order.id });
+      assert.ok(settledOrder?.claimCode);
+      assert.ok(receipts[0].text.includes(settledOrder.claimCode));
+      assert.ok(receipts[0].html.includes(settledOrder.claimCode));
+
+      // Lỗi gửi email không được làm hỏng kết quả xác nhận đơn ETH Sepolia
+      shouldFailMail = true;
+      const ethOrder = (
+        await (
+          await fetch(`${mailUrl}/api/shop/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+            body: JSON.stringify({ itemId: 'vnd-vinh-da-voi', provider: 'sepolia_eth' }),
+          })
+        ).json()
+      ).order;
+      ethHook = async () => ({
+        tx: { to: TREASURY_ADDR, value: ethOrder.expectedWei },
+        receipt: { status: 1 },
+      });
+      const txHash2 = '0x' + 'cd'.repeat(32);
+      const ethDone = await fetch(`${mailUrl}/api/shop/orders/${ethOrder.id}/verify-eth`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+        body: JSON.stringify({ txHash: txHash2 }),
+      });
+      assert.equal(ethDone.status, 200);
+      assert.equal((await ethDone.json()).order.status, 'completed');
+    } finally {
+      if (mailSrv) {
+        mailSrv.closeAllConnections?.();
+        await new Promise((resolve) => mailSrv.close(resolve));
+      }
+    }
+  });
 });

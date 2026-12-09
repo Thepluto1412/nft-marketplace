@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, Loader2, Wallet } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Mail, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ApiRequestError } from '../lib/http'
 import ConsentCheckboxes from '../components/ConsentCheckboxes'
@@ -14,7 +14,7 @@ import {
   type PendingOAuthSignup,
 } from '../lib/oauthApi'
 
-type LoginTab = 'wallet' | 'password'
+type LoginTab = 'wallet' | 'password' | 'email'
 type TwoFactorMethod = LoginTab | 'oauth'
 
 // Chỉ nhận đường dẫn nội bộ: chặn //host, /\host, ký tự điều khiển (trình duyệt hiểu \ như /)
@@ -37,6 +37,8 @@ export default function Login() {
     methods,
     loginWithWallet,
     loginWithPassword,
+    requestEmailLoginOtp,
+    verifyEmailLoginOtp,
     completeTwoFactorLogin,
     setAuthUser,
   } = useAuth()
@@ -52,6 +54,16 @@ export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+
+  const [emailInput, setEmailInput] = useState('')
+  const [emailOtpSent, setEmailOtpSent] = useState(false)
+  const [emailOtpCode, setEmailOtpCode] = useState('')
+  const [emailOtpInfo, setEmailOtpInfo] = useState<{
+    message: string
+    previewCode?: string
+    notice?: string
+  } | null>(null)
+  const [emailResendLeft, setEmailResendLeft] = useState(0)
 
   const [submitting, setSubmitting] = useState(false)
   const [stageText, setStageText] = useState<string | null>(null)
@@ -135,12 +147,23 @@ export default function Login() {
   }, [searchParams, setSearchParams])
 
   useEffect(() => {
-    if (tab === 'wallet' && !methods.wallet && methods.password) {
-      setTab('password')
-    } else if (tab === 'password' && !methods.password && methods.wallet) {
-      setTab('wallet')
+    const enabledTabs: LoginTab[] = [
+      ...(methods.wallet ? (['wallet'] as const) : []),
+      ...(methods.password ? (['password'] as const) : []),
+      ...(methods.email ? (['email'] as const) : []),
+    ]
+    if (enabledTabs.length > 0 && !enabledTabs.includes(tab)) {
+      setTab(enabledTabs[0])
     }
-  }, [tab, methods.wallet, methods.password])
+  }, [tab, methods.wallet, methods.password, methods.email])
+
+  useEffect(() => {
+    if (emailResendLeft <= 0) return
+    const timer = window.setTimeout(() => {
+      setEmailResendLeft((prev) => Math.max(0, prev - 1))
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [emailResendLeft])
 
   useEffect(() => {
     if (!twoFactorTicket) return
@@ -158,7 +181,9 @@ export default function Login() {
             ? 'Phiên đăng nhập đã hết hạn. Hãy ký lại bằng ví.'
             : twoFactorMethod === 'oauth'
               ? 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại bằng Google hoặc GitHub.'
-              : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.',
+              : twoFactorMethod === 'email'
+                ? 'Phiên đăng nhập đã hết hạn. Hãy yêu cầu lại mã OTP qua email.'
+                : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.',
         )
       }
     }
@@ -300,6 +325,55 @@ export default function Login() {
     }
   }
 
+  const handleRequestEmailOtp = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (!emailInput.trim() || submitting) return
+    setErrorMsg(null)
+    setStageText(null)
+    setSubmitting(true)
+    try {
+      const res = await requestEmailLoginOtp(emailInput.trim(), (stage) => {
+        if (stage === 'captcha') {
+          setStageText('Đang xác minh chống máy tự động…')
+        }
+      })
+      setEmailOtpSent(true)
+      setEmailOtpCode('')
+      setEmailResendLeft(30)
+      setEmailOtpInfo({
+        message: res.message,
+        ...(res.simulated && res.previewCode ? { previewCode: res.previewCode, notice: res.notice } : {}),
+      })
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể gửi mã đăng nhập qua email.')
+    } finally {
+      setSubmitting(false)
+      setStageText(null)
+    }
+  }
+
+  const handleVerifyEmailOtp = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!emailInput.trim() || emailOtpCode.length < 6 || submitting) return
+    setErrorMsg(null)
+    setStageText(null)
+    setSubmitting(true)
+    try {
+      const result = await verifyEmailLoginOtp(emailInput.trim(), emailOtpCode)
+      if (result.status === 'twoFactor') {
+        setEmailOtpCode('')
+        startTwoFactorStep('email', result.ticket, result.expiresInSec)
+        return
+      }
+      navigate(safeNext, { replace: true })
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Mã đăng nhập không đúng hoặc đã hết hạn.')
+    } finally {
+      setSubmitting(false)
+      setStageText(null)
+    }
+  }
+
   const handleTwoFactorSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!twoFactorTicket || submitting) return
@@ -313,7 +387,9 @@ export default function Login() {
         const expiredMsg =
           twoFactorMethod === 'wallet'
             ? 'Phiên đăng nhập đã hết hạn. Hãy ký lại bằng ví.'
-            : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.'
+            : twoFactorMethod === 'email'
+              ? 'Phiên đăng nhập đã hết hạn. Hãy yêu cầu lại mã OTP qua email.'
+              : 'Phiên đăng nhập đã hết hạn. Hãy nhập lại mật khẩu.'
         resetTwoFactorState()
         setPassword('')
         setErrorMsg(expiredMsg)
@@ -356,44 +432,71 @@ export default function Login() {
         </section>
       ) : (
         <section className="panel-surface p-5 space-y-5">
-          {methods.wallet && methods.password && (
-            <div
-              role="tablist"
-              aria-label="Phương thức đăng nhập"
-              className="grid grid-cols-2 gap-1.5 bg-[var(--raised)] p-1 rounded-[8px] border border-[var(--line)]"
-            >
-              <button
-                type="button"
-                role="tab"
-                id="tab-wallet"
-                aria-selected={tab === 'wallet'}
-                aria-controls="panel-wallet"
-                onClick={() => handleTabChange('wallet')}
-                className={`h-9 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
-                  tab === 'wallet'
-                    ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)] border border-transparent'
+          {!twoFactorTicket &&
+            !pendingOAuthSignup &&
+            [methods.wallet, methods.password, methods.email].filter(Boolean).length >= 2 && (
+              <div
+                role="tablist"
+                aria-label="Phương thức đăng nhập"
+                className={`grid gap-1.5 bg-[var(--raised)] p-1 rounded-[8px] border border-[var(--line)] ${
+                  [methods.wallet, methods.password, methods.email].filter(Boolean).length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-2'
                 }`}
               >
-                Bằng ví
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-password"
-                aria-selected={tab === 'password'}
-                aria-controls="panel-password"
-                onClick={() => handleTabChange('password')}
-                className={`h-9 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
-                  tab === 'password'
-                    ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)] border border-transparent'
-                }`}
-              >
-                Bằng mật khẩu
-              </button>
-            </div>
-          )}
+                {methods.wallet && (
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-wallet"
+                    aria-selected={tab === 'wallet'}
+                    aria-controls="panel-wallet"
+                    onClick={() => handleTabChange('wallet')}
+                    className={`h-9 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
+                      tab === 'wallet'
+                        ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
+                        : 'text-[var(--muted)] hover:text-[var(--text)] border border-transparent'
+                    }`}
+                  >
+                    Bằng ví
+                  </button>
+                )}
+                {methods.password && (
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-password"
+                    aria-selected={tab === 'password'}
+                    aria-controls="panel-password"
+                    onClick={() => handleTabChange('password')}
+                    className={`h-9 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
+                      tab === 'password'
+                        ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
+                        : 'text-[var(--muted)] hover:text-[var(--text)] border border-transparent'
+                    }`}
+                  >
+                    Mật khẩu
+                  </button>
+                )}
+                {methods.email && (
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-email"
+                    aria-selected={tab === 'email'}
+                    aria-controls="panel-email"
+                    onClick={() => handleTabChange('email')}
+                    className={`h-9 rounded-[6px] text-xs font-medium transition-colors duration-180 cursor-pointer ${
+                      tab === 'email'
+                        ? 'bg-[var(--panel)] text-[var(--text)] border border-[var(--edge)]'
+                        : 'text-[var(--muted)] hover:text-[var(--text)] border border-transparent'
+                    }`}
+                  >
+                    Email OTP
+                  </button>
+                )}
+              </div>
+            )}
 
           {errorMsg && (
             <div
@@ -619,7 +722,7 @@ export default function Login() {
                   htmlFor="login-username"
                   className="block text-xs font-medium text-[var(--text)]"
                 >
-                  Tên đăng nhập
+                  Tên đăng nhập hoặc Email đã xác minh
                 </label>
                 <input
                   id="login-username"
@@ -684,6 +787,136 @@ export default function Login() {
                   <span>Đăng nhập</span>
                 )}
               </button>
+
+              <p className="text-xs text-[var(--muted)] text-center">
+                Chưa có tài khoản?{' '}
+                <Link to="/register" className="text-[var(--accent)] hover:underline">
+                  Tạo tài khoản
+                </Link>
+              </p>
+            </form>
+          )}
+
+          {tab === 'email' && methods.email && !twoFactorTicket && !pendingOAuthSignup && (
+            <form
+              role="tabpanel"
+              id="panel-email"
+              aria-labelledby="tab-email"
+              onSubmit={(e) => void (emailOtpSent ? handleVerifyEmailOtp(e) : handleRequestEmailOtp(e))}
+              className="space-y-4"
+            >
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Đăng nhập nhanh bằng mã OTP 6 chữ số gửi tới email đã xác minh (tài khoản mật khẩu đã xác minh email, tài khoản ví đã liên kết email, hoặc Google).
+              </p>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="login-email-otp"
+                  className="block text-xs font-medium text-[var(--text)]"
+                >
+                  Địa chỉ email đã xác minh
+                </label>
+                <input
+                  id="login-email-otp"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="ten@example.com"
+                  value={emailInput}
+                  disabled={submitting || emailOtpSent}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180 disabled:opacity-70"
+                />
+              </div>
+
+              {emailOtpSent && emailOtpInfo && (
+                <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1.5 text-xs">
+                  <p className="text-[var(--text)] leading-relaxed">{emailOtpInfo.message}</p>
+                  {emailOtpInfo.previewCode && (
+                    <div className="pt-1 space-y-1">
+                      {emailOtpInfo.notice && (
+                        <p className="text-[var(--muted)]">{emailOtpInfo.notice}</p>
+                      )}
+                      <p className="font-mono text-sm font-bold text-[var(--accent)]">
+                        Mã thử: {emailOtpInfo.previewCode}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {emailOtpSent && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-email-code"
+                      className="block text-xs font-medium text-[var(--text)]"
+                    >
+                      Mã đăng nhập 6 chữ số
+                    </label>
+                    <button
+                      type="button"
+                      disabled={submitting || emailResendLeft > 0}
+                      onClick={() => void handleRequestEmailOtp()}
+                      className="text-xs text-[var(--accent)] hover:underline disabled:opacity-50 cursor-pointer"
+                    >
+                      {emailResendLeft > 0 ? `Gửi lại (${emailResendLeft}s)` : 'Gửi lại mã'}
+                    </button>
+                  </div>
+                  <input
+                    id="login-email-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    placeholder="000000"
+                    value={emailOtpCode}
+                    disabled={submitting}
+                    onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm font-mono tracking-widest text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
+                  />
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                {emailOtpSent && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setEmailOtpSent(false)
+                      setEmailOtpCode('')
+                      setEmailOtpInfo(null)
+                      setErrorMsg(null)
+                    }}
+                    className="btn-secondary flex-1"
+                  >
+                    Đổi email
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    !emailInput.trim() ||
+                    (emailOtpSent && emailOtpCode.length < 6)
+                  }
+                  className="btn-primary flex-1"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      <span>{stageText ?? (emailOtpSent ? 'Đang xác nhận…' : 'Đang gửi mã…')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mail size={15} aria-hidden="true" />
+                      <span>{emailOtpSent ? 'Đăng nhập' : 'Nhận mã đăng nhập'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
 
               <p className="text-xs text-[var(--muted)] text-center">
                 Chưa có tài khoản?{' '}

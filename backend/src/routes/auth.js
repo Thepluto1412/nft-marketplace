@@ -125,8 +125,8 @@ function loginUsername(raw) {
     throw new Error('phải là chuỗi');
   }
   const normalized = raw.trim().toLowerCase();
-  if (normalized.length < 1 || normalized.length > 64) {
-    throw new Error('phải dài từ 1 đến 64 ký tự');
+  if (normalized.length < 1 || normalized.length > 120) {
+    throw new Error('phải dài từ 1 đến 120 ký tự');
   }
   return normalized;
 }
@@ -196,15 +196,15 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
 
   const needPassword = requireFeature(config, 'passwordLogin');
   const needWallet = requireFeature(config, 'walletLogin');
-  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin', 'oauthLogin']);
+  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin', 'oauthLogin', 'email']);
 
-  router.get('/captcha', needPassword, (req, res) => {
+  router.get('/captcha', needAnyLogin, (req, res) => {
     const query = parseQuery(req.query, {
-      purpose: oneOf(['login', 'register', 'forgot']),
+      purpose: oneOf(['login', 'register', 'forgot', 'email-login']),
     });
     if (!query.purpose) {
       throw validationError([
-        { field: 'purpose', message: 'phải là một trong: login, register, forgot' },
+        { field: 'purpose', message: 'phải là một trong: login, register, forgot, email-login' },
       ]);
     }
     res.json(captcha.issue(query.purpose));
@@ -308,9 +308,12 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
       await captcha.verify(db, body.captcha, 'login');
     }
 
+    const userQuery = body.username.includes('@')
+      ? { email: body.username, emailVerified: true, kind: 'password' }
+      : { username: body.username, kind: 'password' };
     const user = await db
       .collection(COLLECTIONS.users)
-      .findOne({ username: body.username, kind: 'password' });
+      .findOne(userQuery);
     const targetHash = user ? user.passwordHash : await getDummyHash();
     const hashMatched = await withHashSlot(() => verifyPassword(body.password, targetHash));
     const ok = Boolean(user) && hashMatched;
@@ -386,6 +389,9 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
     const loginAt = new Date(nowMs);
     await Promise.all([
       clearAttempt(db, uKey),
+      ...(user.username && user.username !== body.username
+        ? [clearAttempt(db, userKey(user.username))]
+        : []),
       db
         .collection(COLLECTIONS.users)
         .updateOne({ _id: user._id }, { $set: { lastLoginAt: loginAt } }),
@@ -427,12 +433,15 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
         ? 'wallet'
         : ticketDoc.method === 'oauth'
           ? 'oauth'
-          : 'password';
+          : ticketDoc.method === 'email'
+            ? 'email'
+            : 'password';
     const disabled = config?.disabledFeatures ?? [];
     if (
       (method === 'wallet' && disabled.includes('walletLogin')) ||
       (method === 'password' && disabled.includes('passwordLogin')) ||
-      (method === 'oauth' && disabled.includes('oauthLogin'))
+      (method === 'oauth' && disabled.includes('oauthLogin')) ||
+      (method === 'email' && disabled.includes('email'))
     ) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(404, 'FEATURE_DISABLED', 'Tính năng này đang tắt');
@@ -440,7 +449,12 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
 
     const user = await db.collection(COLLECTIONS.users).findOne({ _id: ticketDoc.userId });
     const hasLinkedOAuth = Boolean(user?.oauth?.google?.sub || user?.oauth?.github?.sub);
-    const methodMatches = method === 'oauth' ? hasLinkedOAuth : user?.kind === method;
+    const methodMatches =
+      method === 'oauth'
+        ? hasLinkedOAuth
+        : method === 'email'
+          ? Boolean(user?.emailVerified === true && user?.email)
+          : user?.kind === method;
     if (!user || !methodMatches || user.twoFactor?.enabled !== true) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(

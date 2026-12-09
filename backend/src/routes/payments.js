@@ -79,6 +79,7 @@ async function processPaymentWebhook({
   success,
   rawCode,
   fulfillOrder = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const fallbackMode = config?.mode ?? 'IDS';
@@ -143,6 +144,8 @@ async function processPaymentWebhook({
       modeStore,
       fallbackMode,
       req,
+      config,
+      emailTransport,
       now,
     });
   }
@@ -364,6 +367,7 @@ function createMomoIpnRouter({
   alerts = null,
   modeStore = null,
   fulfillOrder = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -421,6 +425,7 @@ function createMomoIpnRouter({
         success: resultCode === 0,
         rawCode: resultCode,
         fulfillOrder,
+        emailTransport,
         now,
       });
 
@@ -463,6 +468,7 @@ function createSepayWebhookRouter({
   alerts = null,
   modeStore = null,
   fulfillOrder = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -534,6 +540,7 @@ function createSepayWebhookRouter({
         success: true,
         rawCode: String(body.gateway || 'sepay').slice(0, 32),
         fulfillOrder,
+        emailTransport,
         now,
       });
 
@@ -558,6 +565,7 @@ function createPaymentsRouter({
   modeStore = null,
   fiatFetcher = null,
   fulfillOrder = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -608,6 +616,7 @@ function createPaymentsRouter({
       success: rspCode === '00' && txStatus === '00',
       rawCode: `${rspCode}/${txStatus}`,
       fulfillOrder,
+      emailTransport,
       now,
     });
 

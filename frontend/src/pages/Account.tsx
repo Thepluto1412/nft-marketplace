@@ -9,6 +9,7 @@ import KycSection from '../components/KycSection'
 import EmailKycLevel1Section from '../components/EmailKycLevel1Section'
 import OAuthLinksSection from '../components/OAuthLinksSection'
 import FiatOrdersSection from '../components/FiatOrdersSection'
+import ShopOrdersSection from '../components/ShopOrdersSection'
 
 export default function Account() {
   const { status, user, logout, deleteAccount } = useAuth()
@@ -222,6 +223,7 @@ export default function Account() {
       {status === 'authenticated' && user && <OAuthLinksSection />}
       {status === 'authenticated' && user && <TwoFactorSection />}
       {status === 'authenticated' && user && <KycSection />}
+      {status === 'authenticated' && user && <ShopOrdersSection />}
       {status === 'authenticated' && user && <FiatOrdersSection />}
 
       <ModalDialog

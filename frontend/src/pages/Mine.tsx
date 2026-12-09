@@ -19,7 +19,9 @@ import {
   Music,
   Link as LinkIcon,
 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { fetchMyVndOrders } from '../lib/shopApi'
 import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx } from '../hooks/useTx'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
@@ -67,8 +69,9 @@ import TxStatusBanner from '../components/TxStatusBanner'
 import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ModalDialog from '../components/ModalDialog'
 import ListingModal from '../components/ListingModal'
+import ShopOrdersSection from '../components/ShopOrdersSection'
 
-type PortfolioTab = 'owned' | 'listed' | 'mint'
+type PortfolioTab = 'owned' | 'listed' | 'mint' | 'vnd-shop'
 type MintSourceMode = 'generative' | 'game' | 've-su-kien' | 'am-nhac' | 'uri'
 
 const GENERATIVE_CATEGORY_OPTIONS = [
@@ -148,6 +151,7 @@ const TABS: { id: PortfolioTab; label: string }[] = [
   { id: 'owned', label: 'Đang sở hữu' },
   { id: 'listed', label: 'Đang niêm yết' },
   { id: 'mint', label: 'Mint mới' },
+  { id: 'vnd-shop', label: 'Vật phẩm VND' },
 ]
 
 function validateExternalTokenUri(raw: string): string | null {
@@ -182,6 +186,7 @@ function TokenThumb({ token }: { token: NftItem }) {
 }
 
 export default function Mine() {
+  const { status: authStatus } = useAuth()
   const {
     signer,
     address,
@@ -206,6 +211,7 @@ export default function Mine() {
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [copiedAddress, setCopiedAddress] = useState(false)
+  const [vndOwnedCount, setVndOwnedCount] = useState<number | null>(null)
 
   // Modal niêm yết / đổi giá 2 bước & modal hủy niêm yết
   const [listingModal, setListingModal] = useState<{
@@ -298,6 +304,26 @@ export default function Mine() {
       void load()
     }
   }, [address, load])
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      setVndOwnedCount(null)
+      return
+    }
+    let alive = true
+    void fetchMyVndOrders()
+      .then((list) => {
+        if (alive) {
+          setVndOwnedCount(list.filter((o) => o.status === 'completed').length)
+        }
+      })
+      .catch(() => {
+        // Bỏ qua khi không tải được số lượng sơ bộ; tab sẽ báo lỗi chi tiết nếu cần.
+      })
+    return () => {
+      alive = false
+    }
+  }, [authStatus])
 
   useEffect(() => {
     if (DATA_SOURCE_MODE !== 'api' || !address) return
@@ -693,11 +719,21 @@ export default function Mine() {
   // ==========================================
   if (!address) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-20 text-center">
-        <div className="panel-surface p-8 space-y-4">
+      <div
+        className={
+          authStatus === 'authenticated'
+            ? 'max-w-4xl mx-auto px-4 py-10 space-y-6'
+            : 'max-w-lg mx-auto px-4 py-20 text-center'
+        }
+      >
+        <div
+          className={`panel-surface p-8 space-y-4 text-center ${
+            authStatus === 'authenticated' ? 'max-w-xl mx-auto' : ''
+          }`}
+        >
           <h1 className="font-sans font-bold text-2xl text-[var(--text)]">NFT của tôi</h1>
           <p className="text-sm text-[var(--muted)] leading-relaxed">
-            Nối ví để xem tác phẩm bạn đang sở hữu, quản lý niêm yết, rút tiền bán và mint tác phẩm mới.
+            Nối ví để xem tác phẩm bạn đang sở hữu trên chuỗi, quản lý niêm yết, rút tiền bán và mint tác phẩm mới.
           </p>
           <div className="pt-2">
             {hasInjected ? (
@@ -723,6 +759,13 @@ export default function Mine() {
             )}
           </div>
         </div>
+
+        {authStatus === 'authenticated' && (
+          <ShopOrdersSection
+            defaultFilter="completed"
+            onCompletedCountChange={setVndOwnedCount}
+          />
+        )}
       </div>
     )
   }
@@ -730,6 +773,7 @@ export default function Mine() {
   const getTabCount = (id: PortfolioTab): number | null => {
     if (id === 'owned') return ownedTokens.length
     if (id === 'listed') return listedTokens.length
+    if (id === 'vnd-shop') return authStatus === 'authenticated' ? vndOwnedCount : null
     return null
   }
 
@@ -2619,6 +2663,26 @@ export default function Mine() {
                   <MetadataSizeCard byteSize={templateByteSize} />
                 </div>
               )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* =========================================================
+          TAB 4: VẬT PHẨM ĐÃ MUA Ở CỬA HÀNG VND
+          ========================================================= */}
+      {activeTab === 'vnd-shop' && (
+        <section id="panel-vnd-shop" role="tabpanel" aria-labelledby="tab-vnd-shop" className="space-y-4">
+          {authStatus === 'authenticated' ? (
+            <ShopOrdersSection onCompletedCountChange={setVndOwnedCount} />
+          ) : (
+            <div className="panel-surface p-6 text-center space-y-3 text-xs">
+              <p className="text-[var(--muted)]">
+                Hãy đăng nhập tài khoản Atalier để xem các vật phẩm &amp; mã sở hữu đã mua ở Cửa hàng VND.
+              </p>
+              <Link to="/login?next=/portfolio" className="btn-primary inline-flex px-4 py-2">
+                Đăng nhập tài khoản
+              </Link>
             </div>
           )}
         </section>

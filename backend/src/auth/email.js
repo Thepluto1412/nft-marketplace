@@ -222,6 +222,99 @@ function buildOtpEmailHtml({ code, expiresMinutes = 10 }) {
   });
 }
 
+/**
+ * Mẫu email HTML tối màu hiển thị mã OTP 6 chữ số để đăng nhập không cần mật khẩu.
+ */
+function buildLoginOtpEmailHtml({ code, expiresMinutes = 10 }) {
+  const safeCode = escapeHtml(code);
+  const bodyHtml = `
+    <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#a4abb6;">
+      Dùng mã đăng nhập một lần 6 chữ số dưới đây để truy cập vào tài khoản <strong style="color:#edeae2;">Atalier</strong> của bạn.
+    </p>
+    <div style="margin:0 0 20px;padding:18px 20px;background-color:#101318;border:1px solid #272e36;border-radius:8px;text-align:center;">
+      <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:0.32em;color:#6e8bff;">${safeCode}</span>
+    </div>
+    <p style="margin:0 0 18px;font-size:13px;line-height:1.6;color:#a4abb6;">
+      Mã có hiệu lực trong <strong style="color:#edeae2;">${Number(expiresMinutes)} phút</strong>, chỉ dùng một lần và tự hủy sau 5 lần nhập sai.
+    </p>
+    <div style="border-top:1px solid #272e36;padding-top:16px;font-size:12px;line-height:1.6;color:#7e8794;">
+      Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này. Tài khoản của bạn vẫn an toàn.
+    </div>
+  `;
+  return wrapDarkEmail({
+    preheader: `Mã đăng nhập Atalier của bạn là ${code} (hiệu lực ${expiresMinutes} phút).`,
+    eyebrow: 'ĐĂNG NHẬP BẰNG EMAIL OTP',
+    heading: 'Mã đăng nhập một lần',
+    bodyHtml,
+    footerNote: 'Không chia sẻ mã đăng nhập này với bất kỳ ai.',
+  });
+}
+
+/**
+ * Mẫu email HTML biên nhận đơn Cửa hàng VND kèm mã sở hữu vật phẩm.
+ */
+function buildShopReceiptEmailHtml({
+  itemName,
+  orderId,
+  claimCode,
+  amountVndText,
+  providerLabel,
+  txHash = null,
+  ordersUrl,
+}) {
+  const safeName = escapeHtml(itemName);
+  const safeOrderId = escapeHtml(orderId);
+  const safeClaim = escapeHtml(claimCode);
+  const safeAmount = escapeHtml(amountVndText);
+  const safeProvider = escapeHtml(providerLabel);
+  const safeUrl = escapeHtml(ordersUrl);
+  const txRow = txHash
+    ? `<tr>
+        <td style="padding:6px 0;color:#7e8794;font-size:12px;">Giao dịch Sepolia</td>
+        <td align="right" style="padding:6px 0;color:#edeae2;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;word-break:break-all;">${escapeHtml(txHash)}</td>
+      </tr>`
+    : '';
+  const bodyHtml = `
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#a4abb6;">
+      Đơn hàng <strong style="color:#edeae2;">${safeName}</strong> đã hoàn tất thanh toán. Đây là mã sở hữu ấn bản số ngoài chuỗi của bạn:
+    </p>
+    <div style="margin:0 0 18px;padding:16px 20px;background-color:#101318;border:1px solid #2b4a3d;border-radius:8px;text-align:center;">
+      <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#7e8794;margin-bottom:6px;">MÃ SỞ HỮU VẬT PHẨM</div>
+      <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:0.08em;color:#57d197;">${safeClaim}</span>
+    </div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px;border-top:1px solid #272e36;border-bottom:1px solid #272e36;padding:8px 0;">
+      <tr>
+        <td style="padding:6px 0;color:#7e8794;font-size:12px;">Mã đơn hàng</td>
+        <td align="right" style="padding:6px 0;color:#edeae2;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;">${safeOrderId}</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 0;color:#7e8794;font-size:12px;">Phương thức</td>
+        <td align="right" style="padding:6px 0;color:#edeae2;font-size:12px;">${safeProvider}</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 0;color:#7e8794;font-size:12px;">Số tiền</td>
+        <td align="right" style="padding:6px 0;color:#edeae2;font-weight:600;font-size:12px;">${safeAmount}</td>
+      </tr>
+      ${txRow}
+    </table>
+    <p style="margin:0 0 18px;">
+      <a href="${safeUrl}" style="display:inline-block;padding:11px 22px;background-color:#6e8bff;color:#0b1022;font-size:13px;font-weight:700;text-decoration:none;border-radius:8px;">
+        Xem vật phẩm trong tài khoản
+      </a>
+    </p>
+    <div style="border-top:1px solid #272e36;padding-top:14px;font-size:12px;line-height:1.6;color:#7e8794;">
+      Bạn luôn có thể xem lại mã sở hữu và lịch sử đơn hàng trong mục Tài khoản hoặc NFT của tôi trên Atalier.
+    </div>
+  `;
+  return wrapDarkEmail({
+    preheader: `Thanh toán thành công ${itemName} · Mã sở hữu ${claimCode}.`,
+    eyebrow: 'BIÊN NHẬN CỬA HÀNG VND',
+    heading: 'Thanh toán thành công',
+    bodyHtml,
+    footerNote: 'Lưu giữ email này để đối chiếu mã sở hữu khi cần.',
+  });
+}
+
 const RESEND_MAX_ATTEMPTS = 3;
 const RESEND_ATTEMPT_TIMEOUT_MS = 6000;
 const RESEND_MAX_RETRY_AFTER_MS = 5000;
@@ -342,5 +435,7 @@ module.exports = {
   verifyOtpHash,
   buildPasswordResetEmailHtml,
   buildOtpEmailHtml,
+  buildLoginOtpEmailHtml,
+  buildShopReceiptEmailHtml,
   createEmailSender,
 };

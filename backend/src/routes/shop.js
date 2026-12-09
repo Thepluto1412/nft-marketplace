@@ -76,6 +76,7 @@ function createShopRouter({
   modeStore = null,
   fiatFetcher = null,
   ethTxVerifier = null,
+  emailTransport = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -342,6 +343,8 @@ function createShopRouter({
         modeStore,
         fallbackMode: mode,
         req,
+        config,
+        emailTransport,
         now,
       });
       if (settled.outcome === 'already_processed') {

@@ -26,12 +26,6 @@ import { copyText } from '../lib/clipboard'
 import { formatEthExact, shortAddr } from '../lib/format'
 import { formatVnd } from '../lib/fiatApi'
 import {
-  drawEventTicketSvg,
-  drawGameItemSvg,
-  drawMusicCoverSvg,
-  svgToDataUri,
-} from '../lib/templateArt'
-import {
   SHOP_ORDER_BADGE,
   SHOP_PROVIDER_LABELS,
   cancelVndShopOrder,
@@ -40,15 +34,14 @@ import {
   fetchVndShopItems,
   getVndShopOrder,
   verifyVndShopEthOrder,
-  type VndItemArt,
   type VndShopItem,
   type VndShopMethods,
   type VndShopOrder,
   type VndShopProvider,
 } from '../lib/shopApi'
-import GenerativeArt from '../components/GenerativeArt'
 import ModalDialog from '../components/ModalDialog'
 import RealBankQrCard from '../components/RealBankQrCard'
+import ShopArtwork from '../components/ShopArtwork'
 
 const FILTER_CATEGORIES = [
   { id: '', label: 'Tất cả' },
@@ -58,33 +51,6 @@ const FILTER_CATEGORIES = [
   { id: 've-su-kien', label: 'Vé sự kiện' },
   { id: 'suu-tam', label: 'Sưu tầm' },
 ]
-
-function ShopArtwork({ art, alt }: { art: VndItemArt; alt: string }) {
-  const dataUri = useMemo(() => {
-    if (art.kind === 'motif') return null
-    if (art.kind === 'game') return svgToDataUri(drawGameItemSvg(art))
-    if (art.kind === 'ticket') return svgToDataUri(drawEventTicketSvg(art))
-    return svgToDataUri(drawMusicCoverSvg(art))
-  }, [art])
-
-  if (art.kind === 'motif') {
-    return (
-      <GenerativeArt
-        pattern={art.motifId}
-        tokenId={art.seed}
-        className="w-full h-full aspect-square"
-      />
-    )
-  }
-
-  return (
-    <img
-      src={dataUri ?? ''}
-      alt={alt}
-      className="w-full h-full aspect-square object-cover block bg-[#14181D]"
-    />
-  )
-}
 
 export default function VndShop() {
   const { status: authStatus } = useAuth()

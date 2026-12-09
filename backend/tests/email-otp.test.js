@@ -343,4 +343,169 @@ describe('Email OTP (KYC mức 1) & Quên mật khẩu', () => {
       await new Promise((resolve) => realSrv.server.close(resolve));
     }
   });
+
+  it('7. Đăng nhập bằng Email đã xác minh + mật khẩu và từ chối email chưa xác minh', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+
+    // alice@example.com đã xác minh từ test trước -> đăng nhập bằng email + mật khẩu mới
+    const okLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ username: 'alice@example.com', password: 'NewStrongPass456!' }),
+    });
+    assert.equal(okLogin.status, 200);
+    const okBody = await okLogin.json();
+    assert.equal(okBody.user.username, 'alice_mail');
+    assert.ok(extractCookie(okLogin));
+
+    // Đăng ký bob với email chưa xác minh -> không thể dùng email đó làm định danh đăng nhập
+    const cap = await getSolvedCaptcha(baseUrl, 'register');
+    const regBob = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({
+        username: 'bob_unverified',
+        password: 'BobPassword123!',
+        email: 'bob.unverified@example.com',
+        consentTerms: true,
+        consentPrivacy: true,
+        captcha: cap,
+      }),
+    });
+    assert.equal(regBob.status, 201);
+
+    const denyUnverified = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ username: 'bob.unverified@example.com', password: 'BobPassword123!' }),
+    });
+    assert.equal(denyUnverified.status, 401);
+  });
+
+  it('8. Đăng nhập không mật khẩu bằng Email OTP: chống dò email, khóa sau 5 lần sai, hỗ trợ 2FA', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+
+    // Yêu cầu OTP chế độ resend -> đồng nhất khi email có và không tồn tại
+    const delivered = [];
+    const realSrv = await startServer({
+      db: t.db,
+      config: {
+        email: {
+          provider: 'resend',
+          from: 'Atalier <no-reply@example.com>',
+          resendApiKey: 're_test_key_123456',
+        },
+      },
+      emailTransport: async (msg) => delivered.push(msg),
+      getNow: () => fakeNow,
+    });
+    try {
+      const capHit = await getSolvedCaptcha(realSrv.baseUrl, 'email-login');
+      const rHit = await (
+        await fetch(`${realSrv.baseUrl}/api/auth/email-login/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+          body: JSON.stringify({ email: 'alice@example.com', captcha: capHit }),
+        })
+      ).json();
+      const capMiss = await getSolvedCaptcha(realSrv.baseUrl, 'email-login');
+      const rMiss = await (
+        await fetch(`${realSrv.baseUrl}/api/auth/email-login/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+          body: JSON.stringify({ email: 'notfound@example.com', captcha: capMiss }),
+        })
+      ).json();
+      assert.deepEqual(rHit, rMiss);
+      assert.equal(rHit.simulated, false);
+      assert.equal(rHit.previewCode, undefined);
+      assert.equal(delivered.length, 1);
+
+      const match = delivered[0].text.match(/\b(\d{6})\b/);
+      assert.ok(match);
+      const otpCode = match[1];
+
+      // Nhập sai 5 lần -> lần thứ 5 trả 429 và hủy mã
+      for (let i = 1; i <= 5; i += 1) {
+        const badRes = await fetch(`${realSrv.baseUrl}/api/auth/email-login/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+          body: JSON.stringify({ email: 'alice@example.com', code: '000000' }),
+        });
+        assert.equal(badRes.status, i < 5 ? 401 : 429);
+      }
+      // Ngay cả mã đúng cũ cũng không còn hiệu lực
+      const lateTry = await fetch(`${realSrv.baseUrl}/api/auth/email-login/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ email: 'alice@example.com', code: otpCode }),
+      });
+      assert.equal(lateTry.status, 401);
+
+      // Xin mã mới & đăng nhập thành công
+      const cap2 = await getSolvedCaptcha(realSrv.baseUrl, 'email-login');
+      await fetch(`${realSrv.baseUrl}/api/auth/email-login/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ email: 'alice@example.com', captcha: cap2 }),
+      });
+      const code2 = delivered[1].text.match(/\b(\d{6})\b/)[1];
+      const okRes = await fetch(`${realSrv.baseUrl}/api/auth/email-login/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ email: 'alice@example.com', code: code2 }),
+      });
+      assert.equal(okRes.status, 200);
+      assert.equal((await okRes.json()).user.username, 'alice_mail');
+      assert.ok(extractCookie(okRes));
+
+      // Kiểm tra luồng 2FA khi đăng nhập Email OTP
+      const { generateSecret, totpAt } = require('../src/auth/totp');
+      const { encryptSecret, resolveTwoFactorKey } = require('../src/auth/twoFactorCrypto');
+      const secretBuf = generateSecret();
+      const encKey = resolveTwoFactorKey({ captchaSecret: CAPTCHA_SECRET });
+      const userDoc = await t.db.collection(COLLECTIONS.users).findOne({ username: 'alice_mail' });
+      await t.db.collection(COLLECTIONS.users).updateOne(
+        { _id: userDoc._id },
+        {
+          $set: {
+            twoFactor: {
+              enabled: true,
+              secretEnc: encryptSecret(encKey, secretBuf, userDoc._id.toHexString()),
+              recoveryHashes: [],
+              enabledAt: new Date(fakeNow),
+            },
+          },
+        },
+      );
+      const cap3 = await getSolvedCaptcha(realSrv.baseUrl, 'email-login');
+      await fetch(`${realSrv.baseUrl}/api/auth/email-login/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ email: 'alice@example.com', captcha: cap3 }),
+      });
+      const code3 = delivered[2].text.match(/\b(\d{6})\b/)[1];
+      const need2fa = await fetch(`${realSrv.baseUrl}/api/auth/email-login/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ email: 'alice@example.com', code: code3 }),
+      });
+      assert.equal(need2fa.status, 200);
+      const need2faBody = await need2fa.json();
+      assert.equal(need2faBody.twoFactorRequired, true);
+      assert.ok(need2faBody.ticket);
+
+      const totpCode = totpAt(secretBuf, Math.floor(Date.now() / 30_000));
+      const finish2fa = await fetch(`${realSrv.baseUrl}/api/auth/login/2fa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ ticket: need2faBody.ticket, code: totpCode }),
+      });
+      assert.equal(finish2fa.status, 200);
+      assert.equal((await finish2fa.json()).user.username, 'alice_mail');
+      assert.ok(extractCookie(finish2fa));
+    } finally {
+      await new Promise((resolve) => realSrv.server.close(resolve));
+    }
+  });
 });

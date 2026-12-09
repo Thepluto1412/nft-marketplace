@@ -25,7 +25,11 @@ const createAdminRouter = require('./routes/admin');
 const createAdminSecurityRouter = require('./routes/adminSecurity');
 const createAdminUsersRouter = require('./routes/adminUsers');
 const { createMeKycRouter, createAdminKycRouter } = require('./routes/kyc');
-const { createMeEmailRouter, createPasswordResetRouter } = require('./routes/email');
+const {
+  createMeEmailRouter,
+  createPasswordResetRouter,
+  createEmailLoginRouter,
+} = require('./routes/email');
 const { createOAuthRouter, createMeOAuthRouter } = require('./routes/oauth');
 const {
   createMomoIpnRouter,
@@ -100,6 +104,7 @@ function createApp({
       alerts,
       modeStore,
       fulfillOrder: fiatFulfillOrder,
+      emailTransport,
       now,
     }),
   );
@@ -112,6 +117,7 @@ function createApp({
       alerts,
       modeStore,
       fulfillOrder: fiatFulfillOrder,
+      emailTransport,
       now,
     }),
   );
@@ -172,6 +178,16 @@ function createApp({
       now,
     }),
   );
+  app.use(
+    '/api/auth/email-login',
+    createEmailLoginRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      emailTransport,
+      now,
+    }),
+  );
   app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits }));
   app.use(
     '/api/me/email',
@@ -190,6 +206,7 @@ function createApp({
       modeStore,
       fiatFetcher,
       fulfillOrder: fiatFulfillOrder,
+      emailTransport,
       now,
     }),
   );
@@ -203,6 +220,7 @@ function createApp({
       modeStore,
       fiatFetcher,
       ethTxVerifier,
+      emailTransport,
       now,
     }),
   );
