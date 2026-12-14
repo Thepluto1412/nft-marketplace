@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CreditCard, Loader2, QrCode, Wallet } from 'lucide-react'
+import { CreditCard, Loader2, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
@@ -85,8 +85,9 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
 
   const vnpayEnabled = Boolean(config?.fiatSandbox?.vnpay)
   const momoEnabled = Boolean(config?.fiatSandbox?.momo)
-  const bankTransferEnabled = Boolean(config?.fiatSandbox?.bankTransfer)
-  const hasAnyProvider = bankTransferEnabled || vnpayEnabled || momoEnabled
+  // Đơn NFT không nhận chuyển khoản ngân hàng (tiền thật) vì NFT không được giao tự động;
+  // chuyển khoản chỉ dùng ở Cửa hàng VND.
+  const hasAnyProvider = vnpayEnabled || momoEnabled
   if (!hasAnyProvider && !returnedOrder && !returnResult) return null
 
   const vndPerEth = config?.fiatSandbox?.vndPerEth ?? 80_000_000
@@ -235,21 +236,6 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
               )}
 
               <div className="flex flex-col sm:flex-row gap-2">
-                {bankTransferEnabled && (
-                  <button
-                    type="button"
-                    disabled={disabled || busyProvider !== null || missingRecipient}
-                    onClick={() => void handlePay('bank_transfer')}
-                    className="btn-primary flex-1"
-                  >
-                    {busyProvider === 'bank_transfer' ? (
-                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <QrCode size={14} aria-hidden="true" />
-                    )}
-                    <span>Chuyển khoản VietQR</span>
-                  </button>
-                )}
                 {vnpayEnabled && (
                   <button
                     type="button"

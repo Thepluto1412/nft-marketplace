@@ -48,7 +48,6 @@ const FILTER_CATEGORIES = [
   { id: 'nghe-thuat-sinh', label: 'Nghệ thuật sinh' },
   { id: 'am-nhac', label: 'Âm nhạc' },
   { id: 'game', label: 'Vật phẩm game' },
-  { id: 've-su-kien', label: 'Vé sự kiện' },
   { id: 'suu-tam', label: 'Sưu tầm' },
 ]
 
@@ -313,6 +312,18 @@ export default function VndShop() {
               </Link>
               .
             </p>
+            {methods.bankTransfer && (
+              <p className="text-xs text-[var(--text)] leading-relaxed max-w-2xl">
+                <strong>Chuyển khoản ngân hàng là tiền thật</strong>, chuyển vào tài khoản ghi trên mã
+                QR. Mỗi món chỉ cho bạn một mã sở hữu lưu trong tài khoản Atalier: không phải NFT,
+                không phải vé vào cửa hay vật phẩm dùng được ở trò chơi nào. Chuyển sai hoặc chuyển
+                muộn thì xem cách hoàn tiền ở{' '}
+                <Link to="/terms" className="text-[var(--accent)] hover:underline">
+                  Điều khoản sử dụng
+                </Link>
+                .
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -807,7 +818,9 @@ export default function VndShop() {
                 </p>
               </div>
               <p className="text-[var(--muted)] leading-relaxed">
-                Đây là <strong>ấn bản số ngoài chuỗi</strong>. Chọn phương thức thanh toán:
+                Đây là <strong>ấn bản số ngoài chuỗi</strong>: bạn nhận mã sở hữu, không phải NFT.
+                {methods.bankTransfer ? ' Chuyển khoản ngân hàng là tiền thật.' : ''} Chọn phương
+                thức thanh toán:
               </p>
 
               <div className="space-y-2.5">

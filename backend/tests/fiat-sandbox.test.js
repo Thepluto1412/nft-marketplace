@@ -304,7 +304,7 @@ describe('Thanh toán VND thử nghiệm (VNPay & MoMo sandbox)', () => {
     assert.equal((await refundRes.json()).order.status, 'refunded');
   });
 
-  it('3. Từ chối các phương thức mô phỏng trên NFT và chặn bank_transfer khi chưa cấu hình SePay', async (ctx) => {
+  it('3. Từ chối các phương thức mô phỏng và chuyển khoản ngân hàng cho đơn NFT', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
 
     const noGatewayApp = createApp({
@@ -346,8 +346,8 @@ describe('Thanh toán VND thử nghiệm (VNPay & MoMo sandbox)', () => {
         headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: buyerCookie },
         body: JSON.stringify({ tokenId: 2, provider: 'bank_transfer' }),
       });
-      assert.equal(bankRes.status, 404);
-      assert.equal((await bankRes.json()).error.code, 'PROVIDER_NOT_CONFIGURED');
+      assert.equal(bankRes.status, 400);
+      assert.equal((await bankRes.json()).error.code, 'BANK_TRANSFER_NOT_FOR_NFT');
     } finally {
       await new Promise((r) => srv.close(r));
     }

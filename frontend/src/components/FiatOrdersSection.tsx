@@ -22,9 +22,8 @@ export default function FiatOrdersSection() {
   const [cancelBusyId, setCancelBusyId] = useState<string | null>(null)
 
   const enabled = Boolean(user && config?.features.fiatSandbox !== false)
-  const hasGateway = Boolean(
-    config?.fiatSandbox?.bankTransfer || config?.fiatSandbox?.vnpay || config?.fiatSandbox?.momo,
-  )
+  // Chuyển khoản ngân hàng chỉ dùng cho Cửa hàng VND, không dùng cho đơn NFT.
+  const hasGateway = Boolean(config?.fiatSandbox?.vnpay || config?.fiatSandbox?.momo)
 
   const load = useCallback(async () => {
     if (!enabled) return

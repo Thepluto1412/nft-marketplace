@@ -117,7 +117,7 @@ function ViewTransitionObserver() {
 }
 
 function AppContent() {
-  const NOTICE_KEY = 'atelier.projectNotice.v1'
+  const NOTICE_KEY = 'atelier.projectNotice.v2'
   const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
   const { mismatch } = useRuntimeConfig()

@@ -26,8 +26,8 @@ const TICKET_CATEGORIES = Object.keys(TICKET_CATEGORY_LABELS) as TicketCategory[
 
 const BASE_FAQS: { q: string; a: string }[] = [
   {
-    q: 'Atalier có dùng tiền thật không?',
-    a: 'Không. Atalier chạy trên mạng thử nghiệm Ethereum Sepolia. ETH Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật. Bạn xin ETH Sepolia miễn phí từ các faucet liệt kê trong trang Hướng dẫn.',
+    q: 'Mua bán NFT có dùng tiền thật không?',
+    a: 'Không. Mua bán NFT chạy trên mạng thử nghiệm Ethereum Sepolia. ETH Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật. Bạn xin ETH Sepolia miễn phí từ các faucet liệt kê trong trang Hướng dẫn.',
   },
   {
     q: 'Tiền bán NFT của tôi nằm ở đâu?',
@@ -48,6 +48,18 @@ const BASE_FAQS: { q: string; a: string }[] = [
   {
     q: 'Atalier có bao giờ hỏi cụm từ khôi phục không?',
     a: 'Không bao giờ. Bất kỳ ai hỏi cụm từ khôi phục hay khóa riêng của bạn, kể cả trong yêu cầu hỗ trợ, đều là lừa đảo. Đăng nhập bằng ví chỉ ký một tin nhắn, không gửi giao dịch và không tốn gas.',
+  },
+]
+
+// Chỉ hiện khi máy chủ bật chuyển khoản ngân hàng (tiền thật) cho Cửa hàng VND.
+const SHOP_FAQS: { q: string; a: string }[] = [
+  {
+    q: 'Cửa hàng VND có dùng tiền thật không?',
+    a: 'Có, khi bạn chọn chuyển khoản ngân hàng (VietQR): tiền chuyển vào tài khoản ghi trên mã QR. Bạn nhận mã sở hữu một ấn bản số lưu trong tài khoản Atalier, không phải NFT, vé vào cửa hay vật phẩm trò chơi. NFT thì chỉ mua bằng ETH Sepolia.',
+  },
+  {
+    q: 'Đã chuyển khoản mà đơn chưa hoàn tất thì làm sao?',
+    a: 'Đơn chỉ tự hoàn tất khi bạn chuyển đúng số tiền, đúng nội dung chuyển khoản và trước khi đơn hết hạn (15 phút). Nếu chuyển sai hoặc chuyển muộn, hãy gửi yêu cầu hỗ trợ kèm mã đơn và thời điểm chuyển. Nhóm kiểm tra rồi hoàn lại toàn bộ số tiền vào tài khoản đã chuyển (mục 7 của Điều khoản sử dụng).',
   },
 ]
 
@@ -188,7 +200,14 @@ export default function Support() {
     }
   }
 
-  const faqs = DATA_SOURCE_MODE === 'api' ? [...BASE_FAQS, ...API_FAQS] : BASE_FAQS
+  const shopFaqs =
+    runtimeConfig?.features.fiatSandbox !== false && runtimeConfig?.fiatSandbox?.bankTransfer
+      ? SHOP_FAQS
+      : []
+  const faqs =
+    DATA_SOURCE_MODE === 'api'
+      ? [BASE_FAQS[0], ...shopFaqs, ...BASE_FAQS.slice(1), ...API_FAQS]
+      : BASE_FAQS
 
   return (
     <div className="max-w-3xl mx-auto w-full px-3 sm:px-5 py-8 space-y-8 text-left">

@@ -7,6 +7,7 @@ const { createApp } = require('../src/app');
 const { COLLECTIONS } = require('../src/db/collections');
 const { solveChallenge } = require('../src/auth/captcha');
 const { signVnpayParams } = require('../src/payments/fiat');
+const { ensureVndCatalogSeeded } = require('../src/payments/catalog');
 const { openTestDb } = require('./helpers/mongo');
 
 const ORIGIN = 'http://localhost:5173';
@@ -100,10 +101,14 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
     if (t && !t.unavailable) await t.drop();
   });
 
-  it('1. Tự khởi tạo 6 vật phẩm VND mặc định và lọc đúng theo danh mục', async (ctx) => {
+  it('1. Tự khởi tạo vật phẩm VND mặc định, ẩn món ngừng bán và lọc đúng theo danh mục', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
     const all = await (await fetch(`${baseUrl}/api/shop/items`)).json();
-    assert.equal(all.items.length, 6);
+    assert.equal(all.items.length, 5);
+    assert.ok(
+      !all.items.some((item) => item.id === 'vnd-ve-trien-lam'),
+      'Vé của sự kiện không có thật phải ngừng bán',
+    );
     assert.ok(typeof all.items[0].priceWei === 'string' && BigInt(all.items[0].priceWei) > 0n);
     assert.deepEqual(all.methods, {
       bankTransfer: false,
@@ -430,5 +435,23 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
         await new Promise((resolve) => mailSrv.close(resolve));
       }
     }
+  });
+
+  it('6. Đồng bộ lại danh mục: cập nhật nội dung theo mã nguồn nhưng giữ tồn kho và số đã bán', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+    const items = t.db.collection(COLLECTIONS.vndItems);
+    await items.updateOne(
+      { _id: 'vnd-dia-mua-pho' },
+      { $set: { name: 'Tên cũ', description: 'Mô tả cũ', stock: 3, sold: 7 } },
+    );
+    await ensureVndCatalogSeeded(t.db);
+    const doc = await items.findOne({ _id: 'vnd-dia-mua-pho' });
+    assert.equal(doc.name, 'Mưa phùn phố cổ — Bìa đĩa số');
+    assert.match(doc.description, /không kèm file nhạc/);
+    assert.match(doc.description, /không phải NFT/);
+    assert.equal(doc.stock, 3);
+    assert.equal(doc.sold, 7);
+    const ticket = await items.findOne({ _id: 'vnd-ve-trien-lam' });
+    assert.equal(ticket.active, false);
   });
 });

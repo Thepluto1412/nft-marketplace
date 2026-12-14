@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 const { createApp } = require('../src/app');
 const { solveChallenge } = require('../src/auth/captcha');
+const { COLLECTIONS } = require('../src/db/collections');
 const {
   resolveBank,
   crc16Ccitt,
@@ -209,6 +210,19 @@ describe('VietQR EMVCo & SePay Webhook (/api/payments/sepay/webhook)', () => {
       ).json();
       assert.equal(detail.order.status, 'completed');
       assert.match(detail.order.claimCode, /^AT-VND-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    });
+
+    it('Đơn NFT không nhận chuyển khoản ngân hàng dù SePay đã cấu hình', async (ctx) => {
+      if (t.unavailable) return ctx.skip(t.unavailable);
+
+      const res = await fetch(`${baseUrl}/api/payments/fiat/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Cookie: aliceCookie },
+        body: JSON.stringify({ tokenId: 1, provider: 'bank_transfer' }),
+      });
+      assert.equal(res.status, 400);
+      assert.equal((await res.json()).error.code, 'BANK_TRANSFER_NOT_FOR_NFT');
+      assert.equal(await t.db.collection(COLLECTIONS.fiatOrders).countDocuments({}), 0);
     });
   });
 });

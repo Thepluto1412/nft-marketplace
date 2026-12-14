@@ -685,6 +685,16 @@ function createPaymentsRouter({
       recipientAddress: optionalAddressField,
     });
 
+    // Chuyển khoản ngân hàng là tiền thật, nhưng đơn NFT chỉ giữ chỗ (sandbox_hold): NFT không được
+    // chuyển và người bán không nhận tiền. Vì vậy chỉ Cửa hàng VND nhận chuyển khoản.
+    if (body.provider === 'bank_transfer') {
+      throw new ApiError(
+        400,
+        'BANK_TRANSFER_NOT_FOR_NFT',
+        'Chuyển khoản ngân hàng chỉ dùng cho Cửa hàng VND. Muốn mua NFT, hãy trả bằng ETH Sepolia qua MetaMask.',
+      );
+    }
+
     if (!getFiatProviderConfig(config, body.provider)) {
       throw new ApiError(
         404,

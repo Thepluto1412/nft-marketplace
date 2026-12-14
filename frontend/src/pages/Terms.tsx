@@ -12,7 +12,7 @@ export default function Terms() {
           Điều khoản sử dụng
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Phiên bản 1, hiệu lực từ 09/12/2026.
+          Phiên bản 2, hiệu lực từ 14/12/2026.
         </p>
       </header>
 
@@ -22,7 +22,7 @@ export default function Terms() {
             1. Atalier là gì
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atalier là đồ án môn học của một nhóm sinh viên, chạy trên mạng thử nghiệm Ethereum Sepolia. Đây không phải dịch vụ thương mại. ETH trên Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật.
+            Atalier là đồ án môn học của một nhóm sinh viên. Mua bán NFT chạy trên mạng thử nghiệm Ethereum Sepolia: ETH trên Sepolia không có giá trị tiền tệ và không đổi được ra tiền thật. Riêng Cửa hàng VND nhận thanh toán bằng tiền thật khi bạn chọn chuyển khoản ngân hàng (mục 7).
           </p>
         </section>
 
@@ -68,6 +68,18 @@ export default function Terms() {
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Atalier được cung cấp nguyên trạng để học tập, có thể thay đổi hoặc dừng bất cứ lúc nào, và không bảo đảm chạy liên tục.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h2 className="font-sans font-semibold text-base text-[var(--text)]">
+            7. Cửa hàng VND và hoàn tiền
+          </h2>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Cửa hàng VND bán ấn bản số ngoài chuỗi. Nếu bạn chọn chuyển khoản ngân hàng (VietQR), đó là tiền thật, chuyển vào tài khoản ghi trên mã QR. Đơn chỉ tự hoàn tất khi máy chủ nhận được khoản chuyển đúng số tiền, đúng nội dung chuyển khoản và trước khi đơn hết hạn (15 phút sau khi tạo đơn). Khi đó bạn nhận một mã sở hữu lưu trong tài khoản Atalier. Mã này không phải NFT, không phải vé vào cửa và không đổi được thành vật phẩm ở trò chơi hay dịch vụ nào. NFT chỉ mua bằng ETH Sepolia, không mua bằng chuyển khoản.
+          </p>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            Hoàn tiền: nếu bạn đã chuyển tiền mà đơn không hoàn tất (sai số tiền, sai nội dung, chuyển sau khi đơn bị hủy hoặc hết hạn, hoặc vật phẩm đã hết), hãy gửi yêu cầu ở trang Hỗ trợ kèm mã đơn và thời điểm chuyển. Nhóm kiểm tra rồi hoàn lại toàn bộ số tiền vào tài khoản đã chuyển; việc này làm thủ công, không tự động. Với đơn đã hoàn tất mà bạn muốn hủy, hãy gửi yêu cầu ở trang Hỗ trợ để nhóm xem xét. Xóa tài khoản sẽ xóa lịch sử đơn hàng, nên hãy giữ mã đơn và biên lai ngân hàng.
           </p>
         </section>
       </div>

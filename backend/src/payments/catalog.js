@@ -60,8 +60,12 @@ const CLAIM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SHOP_ORDER_PREFIX = 'ATS';
 const SHOP_ORDER_TTL_MS = 15 * 60_000;
 
+// Câu chung cho mọi món: người mua trả tiền thật nên phải biết rõ mình nhận được gì.
+const OWNERSHIP_NOTE =
+  'Sau khi thanh toán, bạn nhận một mã sở hữu và xem tác phẩm trong tài khoản Atalier. Đây không phải NFT trên blockchain.';
+
 /**
- * 6 vật phẩm số thanh toán trực tiếp bằng VND (ấn bản số ngoài chuỗi, không cần ví hay SepoliaETH).
+ * Vật phẩm số thanh toán trực tiếp bằng VND (ấn bản số ngoài chuỗi, không cần ví hay SepoliaETH).
  * Dùng bộ sinh tranh / mẫu SVG sẵn có trên giao diện (không tải ảnh từ máy chủ ngoài).
  */
 const DEFAULT_VND_ITEMS = Object.freeze([
@@ -72,7 +76,7 @@ const DEFAULT_VND_ITEMS = Object.freeze([
     subtitle: 'Quảng Ninh · Bộ sưu tập Địa hình',
     category: 'nghe-thuat-sinh',
     description:
-      'Ấn bản sưu tầm số vẽ bằng thuật toán (SVG), cảm hứng tháp đá vôi vươn giữa sương sớm và mặt nước kẻ nét lam. Thanh toán trực tiếp bằng VND, không cần ví blockchain.',
+      `Ấn bản sưu tầm số vẽ bằng thuật toán (SVG), cảm hứng tháp đá vôi vươn giữa sương sớm và mặt nước kẻ nét lam. ${OWNERSHIP_NOTE}`,
     priceVnd: 25_000,
     stock: 20,
     sold: 0,
@@ -86,7 +90,7 @@ const DEFAULT_VND_ITEMS = Object.freeze([
     subtitle: 'Hà Nội · Bộ sưu tập Địa hình',
     category: 'nghe-thuat-sinh',
     description:
-      'Dãy mặt tiền nhà ống cao thấp nối nhau trong sắc đêm, duy nhất một ô cửa còn sáng đèn. Nhận ngay mã sở hữu trong tài khoản sau khi thanh toán.',
+      `Dãy mặt tiền nhà ống cao thấp nối nhau trong sắc đêm, duy nhất một ô cửa còn sáng đèn. ${OWNERSHIP_NOTE}`,
     priceVnd: 49_000,
     stock: 15,
     sold: 0,
@@ -96,11 +100,11 @@ const DEFAULT_VND_ITEMS = Object.freeze([
   Object.freeze({
     _id: 'vnd-dia-mua-pho',
     sortOrder: 3,
-    name: 'Mưa phùn phố cổ (Đĩa đơn số)',
-    subtitle: 'Lo-fi · 03:42',
+    name: 'Mưa phùn phố cổ — Bìa đĩa số',
+    subtitle: 'Ảnh bìa Lo-fi · Không kèm bản nhạc',
     category: 'am-nhac',
     description:
-      'Ấn bản bìa đĩa nhạc số phong cách Lo-fi tối giản kèm mã nhận bản phát hành trong đơn hàng. Thanh toán hoàn toàn bằng VND.',
+      `Ảnh bìa đĩa đơn phong cách Lo-fi tối giản. Chỉ có ảnh bìa: không kèm file nhạc hay quyền phát hành bài hát. ${OWNERSHIP_NOTE}`,
     priceVnd: 59_000,
     stock: 25,
     sold: 0,
@@ -117,11 +121,11 @@ const DEFAULT_VND_ITEMS = Object.freeze([
   Object.freeze({
     _id: 'vnd-kiem-lam-ngoc',
     sortOrder: 4,
-    name: 'Kiếm Lam Ngọc #01',
-    subtitle: 'Vũ khí · Sử thi · Sức mạnh 88',
+    name: 'Kiếm Lam Ngọc #01 — Thẻ minh họa',
+    subtitle: 'Thẻ minh họa · Trò chơi hư cấu',
     category: 'game',
     description:
-      'Thẻ vật phẩm trò chơi điện tử độ hiếm Sử thi, chỉ số sức mạnh 88. Giao mã đổi vật phẩm ngay sau khi hoàn tất thanh toán VND.',
+      `Thẻ minh họa thanh kiếm độ hiếm Sử thi trong "Biên niên Địa hình", một trò chơi hư cấu. Trò chơi này không có thật, nên mã sở hữu không đổi được thành vật phẩm trong trò chơi nào. ${OWNERSHIP_NOTE}`,
     priceVnd: 79_000,
     stock: 8,
     sold: 0,
@@ -147,7 +151,9 @@ const DEFAULT_VND_ITEMS = Object.freeze([
     priceVnd: 99_000,
     stock: 30,
     sold: 0,
-    active: true,
+    // Ngừng bán từ 14/12/2026: vé gắn với một sự kiện không có thật nên không được bán bằng tiền thật.
+    // Giữ bản ghi để các đơn cũ vẫn hiển thị đúng.
+    active: false,
     art: {
       kind: 'ticket',
       eventName: 'Triển lãm Địa hình 2026',
@@ -164,7 +170,7 @@ const DEFAULT_VND_ITEMS = Object.freeze([
     subtitle: 'Đông Sơn · Giới hạn 10 bản',
     category: 'suu-tam',
     description:
-      'Ấn bản giới hạn mô phỏng họa tiết mặt trống đồng Đông Sơn với ngôi sao nhiều cánh và vành chim lạc đồng tâm.',
+      `Ấn bản giới hạn mô phỏng họa tiết mặt trống đồng Đông Sơn với ngôi sao nhiều cánh và vành chim lạc đồng tâm. Chỉ bán 10 bản. ${OWNERSHIP_NOTE}`,
     priceVnd: 199_000,
     stock: 10,
     sold: 0,
@@ -174,14 +180,15 @@ const DEFAULT_VND_ITEMS = Object.freeze([
 ]);
 
 /**
- * Tự khởi tạo 6 vật phẩm VND mặc định một cách lũy đẳng (không ghi đè tồn kho nếu đã tồn tại).
+ * Đồng bộ danh mục vật phẩm VND (lũy đẳng). Tên, mô tả, giá, ảnh và trạng thái bán lấy theo mã nguồn
+ * để sửa nội dung là lên ngay; tồn kho và số đã bán chỉ đặt lúc tạo, không bị ghi đè.
  */
 async function ensureVndCatalogSeeded(db) {
   const now = new Date();
-  const ops = DEFAULT_VND_ITEMS.map((item) => ({
+  const ops = DEFAULT_VND_ITEMS.map(({ _id, stock, sold, ...listing }) => ({
     updateOne: {
-      filter: { _id: item._id },
-      update: { $setOnInsert: { ...item, createdAt: now } },
+      filter: { _id },
+      update: { $set: listing, $setOnInsert: { stock, sold, createdAt: now } },
       upsert: true,
     },
   }));

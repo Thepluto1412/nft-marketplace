@@ -43,7 +43,7 @@ function buildOgMeta({ origin, nft, hidden }) {
   if (!nft) {
     title = 'Atalier — Phòng tranh NFT';
     description =
-      'Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học, không dùng tiền thật.';
+      'Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học.';
     image = 'default';
     alt = 'Atalier';
   } else {

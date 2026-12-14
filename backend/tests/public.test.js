@@ -254,7 +254,7 @@ describe('Đường dẫn công khai SEO/OG và báo cáo CSP', () => {
       '<meta property="og:site_name" content="Atalier">',
       '<meta property="og:type" content="website">',
       '<meta property="og:title" content="Atalier — Phòng tranh NFT">',
-      '<meta property="og:description" content="Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học, không dùng tiền thật.">',
+      '<meta property="og:description" content="Phòng tranh NFT chạy trên mạng thử nghiệm Ethereum Sepolia. Đồ án môn học.">',
       `<meta property="og:image" content="${ORIGIN}/og/default.png">`,
       '<meta property="og:image:width" content="1200">',
       '<meta property="og:image:height" content="630">',

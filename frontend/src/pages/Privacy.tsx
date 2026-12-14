@@ -24,7 +24,7 @@ export default function Privacy() {
           Chính sách dữ liệu
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Phiên bản 1, hiệu lực từ 09/12/2026. Áp dụng Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
+          Phiên bản 2, hiệu lực từ 14/12/2026. Áp dụng Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
         </p>
       </header>
 
@@ -34,7 +34,7 @@ export default function Privacy() {
             1. Ai xử lý dữ liệu
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Nhóm sinh viên thực hiện đồ án Atalier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án.
+            Nhóm sinh viên thực hiện đồ án Atalier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án. Hai dịch vụ bên ngoài xử lý một phần dữ liệu cho máy chủ: Resend gửi email (nhận địa chỉ email và nội dung thư như mã xác minh, liên kết đặt lại mật khẩu, biên nhận); SePay báo các khoản chuyển khoản vào tài khoản nhận tiền của Cửa hàng VND (gửi cho máy chủ số tiền, nội dung chuyển khoản và mã giao dịch; diễn giải của ngân hàng có thể kèm tên người chuyển).
           </p>
         </section>
 
@@ -51,6 +51,15 @@ export default function Privacy() {
             </li>
             <li>
               Xác minh KYC (chỉ tài khoản ví, bản mô phỏng của đồ án): họ tên, ngày sinh và một ảnh giấy tờ giả bạn tự tải lên, chỉ để xác minh bạn đủ 18 tuổi. Nếu ngày sinh cho thấy bạn chưa đủ 18 tuổi, máy chủ từ chối và xóa ngay ảnh vừa tải. Chỉ quản trị viên xem được ảnh, và mỗi lần xem đều được ghi nhật ký. Ảnh, họ tên và ngày sinh bị xóa ngay khi quản trị viên duyệt hoặc từ chối, khi bạn rút hồ sơ hoặc xóa tài khoản; ảnh đã tải mà chưa gửi hồ sơ tự xóa sau 30 phút. Sau đó chỉ còn trạng thái xác minh, thời điểm duyệt, ví quản trị viên đã duyệt và lý do từ chối (nếu có). Ai cũng xem được một ví đã được xác minh hay chưa, nhưng không xem được nội dung hồ sơ.
+            </li>
+            <li>
+              Email: nếu bạn nhập khi đăng ký hoặc thêm trong trang Tài khoản, máy chủ lưu địa chỉ email cùng trạng thái đã hay chưa xác minh. Email chưa xác minh chỉ dùng để gửi mã xác minh; sau khi xác minh mới dùng để đăng nhập bằng email, khôi phục mật khẩu và gửi biên nhận đơn hàng. Giữ tới khi bạn gỡ email hoặc xóa tài khoản.
+            </li>
+            <li>
+              Đơn hàng Cửa hàng VND: mã đơn, vật phẩm, số tiền, phương thức thanh toán, trạng thái, thời điểm và mã sở hữu; nếu trả bằng ETH Sepolia thì thêm mã giao dịch trên chuỗi. Giữ tới khi bạn xóa tài khoản.
+            </li>
+            <li>
+              Đối soát chuyển khoản: với mỗi khoản SePay báo về, máy chủ chỉ lưu mã giao dịch, mã đơn và tên ngân hàng để chống xử lý trùng, tự xóa sau 90 ngày. Nội dung chuyển khoản và tên người chuyển không được lưu.
             </li>
             <li>
               Phiên đăng nhập: cookie atelier_sid chỉ dùng để giữ đăng nhập. Máy chủ lưu mã băm của cookie, không lưu IP hay trình duyệt của phiên. Phiên hết hạn sau 7 ngày hoặc khi bạn đăng xuất.
@@ -81,7 +90,7 @@ export default function Privacy() {
             3. Chúng tôi không thu thập
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Số điện thoại. Email chỉ được lưu nếu bạn chủ động thêm và xác minh bằng mã OTP (KYC mức 1 / khôi phục mật khẩu) hoặc đăng nhập bằng tài khoản Google/GitHub có chia sẻ email; bạn có thể gỡ email bất cứ lúc nào trong trang Tài khoản. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC 18+ (mục 2). Atalier không dùng công cụ quảng cáo hay theo dõi hành vi.
+            Số điện thoại. Email chỉ được lưu khi bạn tự nhập (lúc đăng ký hoặc trong trang Tài khoản) hoặc khi bạn đăng nhập bằng tài khoản Google/GitHub có chia sẻ email; bạn có thể gỡ email bất cứ lúc nào trong trang Tài khoản. Atalier không lưu số tài khoản ngân hàng của người mua. Họ tên, ngày sinh và ảnh giấy tờ chỉ được thu khi bạn tự gửi hồ sơ xác minh KYC 18+ (mục 2). Atalier không dùng công cụ quảng cáo hay theo dõi hành vi.
           </p>
         </section>
 
@@ -128,7 +137,7 @@ export default function Privacy() {
             7. Quyền của bạn
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Xem dữ liệu tài khoản ở trang Tài khoản. Rút lại sự đồng ý và yêu cầu xóa dữ liệu bằng nút Xóa tài khoản: máy chủ xóa ngay tài khoản, phiên, bộ đếm đăng nhập sai, yêu cầu hỗ trợ và báo cáo của bạn. Cảnh báo bảo mật được giữ tới hết 90 ngày vì mục đích bảo vệ hệ thống.
+            Xem dữ liệu tài khoản ở trang Tài khoản. Rút lại sự đồng ý và yêu cầu xóa dữ liệu bằng nút Xóa tài khoản: máy chủ xóa ngay tài khoản (kể cả email), phiên, bộ đếm đăng nhập sai, yêu cầu hỗ trợ, báo cáo, hồ sơ KYC và lịch sử đơn hàng của bạn. Nếu còn cần hoàn tiền, hãy lưu mã đơn và biên lai ngân hàng trước khi xóa. Cảnh báo bảo mật được giữ tới hết 90 ngày vì mục đích bảo vệ hệ thống.
           </p>
         </section>
       </div>
