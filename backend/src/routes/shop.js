@@ -4,7 +4,7 @@ const express = require('express');
 const { JsonRpcProvider } = require('ethers');
 const { COLLECTIONS, isDuplicateKey } = require('../db');
 const { ApiError } = require('../api/errors');
-const { parseQuery, parseJsonBody, oneOf } = require('../api/validate');
+const { parseQuery, parseJsonBody, oneOf, intInRange } = require('../api/validate');
 const { jsonOneOf } = require('../api/fields');
 const { featureGate } = require('../security/features');
 const { createRateLimiter } = require('../security/rateLimit');
@@ -31,6 +31,15 @@ const ITEM_ID_RE = /^[a-z0-9-]{3,60}$/;
 const SHOP_ORDER_ID_RE = /^ATS[A-Z0-9]{10,32}$/;
 const TX_HASH_RE = /^0x[0-9a-f]{64}$/i;
 const SHOP_PROVIDERS = Object.freeze(['bank_transfer', 'vnpay', 'momo', 'sepolia_eth']);
+const SHOP_ORDER_STATUSES = Object.freeze([
+  'pending',
+  'paid_processing',
+  'completed',
+  'refund_required',
+  'refunded',
+  'failed',
+  'cancelled',
+]);
 
 function txHashField(raw) {
   if (typeof raw !== 'string' || !TX_HASH_RE.test(raw.trim())) {
@@ -77,6 +86,7 @@ function createShopRouter({
   fiatFetcher = null,
   ethTxVerifier = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -127,14 +137,39 @@ function createShopRouter({
   });
 
   router.get('/orders', attachUser({ db }), requireUser, async (req, res) => {
-    parseQuery(req.query, {});
-    const docs = await db
-      .collection(COLLECTIONS.vndOrders)
-      .find({ userId: req.user._id })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .toArray();
-    res.status(200).json({ items: docs.map(toPublicVndOrder) });
+    const q = parseQuery(req.query, {
+      page: intInRange(1, 10000),
+      limit: intInRange(1, 50),
+      status: oneOf(SHOP_ORDER_STATUSES),
+    });
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 10;
+    const skip = (page - 1) * limit;
+    const baseFilter = { userId: req.user._id };
+    const filter = q.status ? { ...baseFilter, status: q.status } : baseFilter;
+
+    const col = db.collection(COLLECTIONS.vndOrders);
+    const [docs, total, allCount, completedCount, pendingCount] = await Promise.all([
+      col.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).toArray(),
+      col.countDocuments(filter),
+      col.countDocuments(baseFilter),
+      col.countDocuments({ ...baseFilter, status: 'completed' }),
+      col.countDocuments({ ...baseFilter, status: 'pending' }),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    res.status(200).json({
+      items: docs.map(toPublicVndOrder),
+      page,
+      limit,
+      total,
+      totalPages,
+      counts: {
+        all: allCount,
+        completed: completedCount,
+        pending: pendingCount,
+      },
+    });
   });
 
   router.get('/orders/:orderId', attachUser({ db }), requireUser, async (req, res) => {
@@ -345,6 +380,7 @@ function createShopRouter({
         req,
         config,
         emailTransport,
+        notifier,
         now,
       });
       if (settled.outcome === 'already_processed') {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Check,
@@ -21,8 +21,11 @@ import {
   type VndShopOrder,
 } from '../lib/shopApi'
 import ShopArtwork from './ShopArtwork'
+import Pagination from './Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
 
 type FilterMode = 'all' | 'completed' | 'pending'
+const ORDERS_PAGE_LIMIT = 10
 
 export default function ShopOrdersSection({
   defaultFilter = 'all',
@@ -33,46 +36,61 @@ export default function ShopOrdersSection({
 }) {
   const { status: authStatus } = useAuth()
   const [orders, setOrders] = useState<VndShopOrder[]>([])
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [counts, setCounts] = useState({ all: 0, completed: 0, pending: 0 })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<FilterMode>(defaultFilter)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  const reqRef = useRef(0)
 
   const enabled = authStatus === 'authenticated'
 
   const load = useCallback(async () => {
     if (!enabled) return
+    const reqId = ++reqRef.current
     setLoading(true)
     setError(null)
     try {
-      const list = await fetchMyVndOrders()
-      setOrders(list)
-      onCompletedCountChange?.(list.filter((o) => o.status === 'completed').length)
+      const res = await fetchMyVndOrders({
+        page,
+        limit: ORDERS_PAGE_LIMIT,
+        status: filter === 'all' ? undefined : filter,
+      })
+      if (reqId !== reqRef.current) return
+      // Tổng số giảm (ví dụ đơn chờ đã được thanh toán) khiến trang hiện tại vượt phạm vi: lùi về trang cuối
+      const lastPage = Math.max(1, res.totalPages)
+      if (page > lastPage) {
+        setPage(lastPage)
+        return
+      }
+      setOrders(res.items)
+      setTotal(res.total)
+      setTotalPages(lastPage)
+      if (res.counts) {
+        setCounts(res.counts)
+        onCompletedCountChange?.(res.counts.completed)
+      } else {
+        onCompletedCountChange?.(res.items.filter((o) => o.status === 'completed').length)
+      }
     } catch (err) {
+      if (reqId !== reqRef.current) return
       setError(err instanceof Error ? err.message : 'Không tải được vật phẩm đã mua.')
     } finally {
-      setLoading(false)
+      if (reqId === reqRef.current) setLoading(false)
     }
-  }, [enabled, onCompletedCountChange])
+  }, [enabled, page, filter, onCompletedCountChange])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const completedCount = useMemo(
-    () => orders.filter((o) => o.status === 'completed').length,
-    [orders],
-  )
-  const pendingCount = useMemo(
-    () => orders.filter((o) => o.status === 'pending').length,
-    [orders],
-  )
-
-  const filteredOrders = useMemo(() => {
-    if (filter === 'completed') return orders.filter((o) => o.status === 'completed')
-    if (filter === 'pending') return orders.filter((o) => o.status === 'pending')
-    return orders
-  }, [orders, filter])
+  const completedCount = counts.completed
+  const pendingCount = counts.pending
+  const allCount = counts.all
 
   const handleCopyCode = async (id: string, code: string) => {
     const ok = await copyText(code)
@@ -85,7 +103,7 @@ export default function ShopOrdersSection({
   if (!enabled) return null
 
   return (
-    <section id="my-vnd-orders" className="panel-surface p-5 space-y-4 text-left">
+    <section ref={sectionRef} id="my-vnd-orders" className="panel-surface p-5 space-y-4 text-left">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PackageCheck size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
@@ -120,22 +138,28 @@ export default function ShopOrdersSection({
         </div>
       </div>
 
-      {orders.length > 0 && (
+      {allCount > 0 && (
         <div className="flex flex-wrap gap-1.5 text-xs">
           <button
             type="button"
-            onClick={() => setFilter('all')}
+            onClick={() => {
+              setFilter('all')
+              setPage(1)
+            }}
             className={`px-2.5 py-1 rounded-[6px] border cursor-pointer transition-colors ${
               filter === 'all'
                 ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
                 : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
-            Tất cả ({orders.length})
+            Tất cả ({allCount})
           </button>
           <button
             type="button"
-            onClick={() => setFilter('completed')}
+            onClick={() => {
+              setFilter('completed')
+              setPage(1)
+            }}
             className={`px-2.5 py-1 rounded-[6px] border cursor-pointer transition-colors ${
               filter === 'completed'
                 ? 'bg-[var(--up-soft)] border-[var(--up-border)] text-[var(--up)]'
@@ -147,7 +171,10 @@ export default function ShopOrdersSection({
           {pendingCount > 0 && (
             <button
               type="button"
-              onClick={() => setFilter('pending')}
+              onClick={() => {
+                setFilter('pending')
+                setPage(1)
+              }}
               className={`px-2.5 py-1 rounded-[6px] border cursor-pointer transition-colors ${
                 filter === 'pending'
                   ? 'bg-[var(--warn-soft)] border-[var(--warn-border)] text-[var(--warn)]'
@@ -175,10 +202,10 @@ export default function ShopOrdersSection({
             <div key={i} className="h-20 w-full skeleton-shimmer rounded-[6px]" />
           ))}
         </div>
-      ) : filteredOrders.length === 0 ? (
+      ) : orders.length === 0 ? (
         <div className="p-4 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <p className="text-[var(--muted)]">
-            {orders.length === 0
+            {allCount === 0
               ? 'Bạn chưa mua vật phẩm nào ở Cửa hàng VND. Các ấn bản thanh toán bằng chuyển khoản VietQR hoặc ETH Sepolia sẽ hiển thị kèm mã sở hữu tại đây.'
               : 'Không có đơn hàng nào khớp bộ lọc đã chọn.'}
           </p>
@@ -187,8 +214,9 @@ export default function ShopOrdersSection({
           </Link>
         </div>
       ) : (
-        <div className="space-y-3 text-xs">
-          {filteredOrders.map((order) => {
+        <>
+          <div className="space-y-3 text-xs">
+            {orders.map((order) => {
             const badge = SHOP_ORDER_BADGE[order.status]
             const isPendingActionable =
               order.status === 'pending' &&
@@ -266,7 +294,18 @@ export default function ShopOrdersSection({
               </div>
             )
           })}
-        </div>
+          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={ORDERS_PAGE_LIMIT}
+            onPageChange={(next) => {
+              setPage(next)
+              scrollToPageTop(sectionRef.current)
+            }}
+          />
+        </>
       )}
     </section>
   )

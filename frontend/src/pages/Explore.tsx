@@ -46,6 +46,10 @@ import GenerativeArt from '../components/GenerativeArt'
 import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ActionPanel from '../components/ActionPanel'
 import ModalDialog from '../components/ModalDialog'
+import Pagination, { usePageParam } from '../components/Pagination'
+
+const GRID_PAGE_SIZE = 12
+const TABLE_PAGE_SIZE = 25
 
 type StatusFilter = 'active' | 'all' | 'invalid'
 type SortOption = 'price_asc' | 'price_desc' | 'recent' | 'recent_asc' | 'lot' | 'lot_desc'
@@ -179,6 +183,8 @@ export default function Explore() {
           next.set(k, v)
         }
       }
+      // Đổi bộ lọc, sắp xếp, tìm kiếm hay chế độ xem thì về trang 1
+      next.delete('page')
       setSearchParams(next, { replace: true })
     },
     [searchParams, setSearchParams],
@@ -378,17 +384,51 @@ export default function Explore() {
     })
   }, [tokensBeforeCategory, categoryFilter, sortOption])
 
-  // Giữ selectedTokenId hợp lệ theo danh sách đang hiển thị
+  // Phân trang phía trình duyệt trên filteredTokens (12/trang cho lưới, 25/trang cho bảng)
+  const listTopRef = useRef<HTMLElement>(null)
+  const pageSize = viewMode === 'table' ? TABLE_PAGE_SIZE : GRID_PAGE_SIZE
+  const totalPages = Math.max(1, Math.ceil(filteredTokens.length / pageSize))
+  const [page, setPage] = usePageParam(loading ? undefined : totalPages, {
+    scrollTargetRef: listTopRef,
+  })
+
+  // Nếu từ khóa tìm kiếm hoặc bộ lọc trên URL đổi từ ngoài (ví dụ ô tìm kiếm ở Navbar), về trang 1
+  const filterSignature = `${statusFilter}|${minEthStr}|${maxEthStr}|${mineOnly ? '1' : '0'}|${query}|${categoryFilter ?? ''}|${sortOption}|${viewMode}`
+  const prevFilterSigRef = useRef(filterSignature)
   useEffect(() => {
-    if (filteredTokens.length === 0) {
-      setSelectedTokenId(null)
-      return
+    if (prevFilterSigRef.current !== filterSignature) {
+      prevFilterSigRef.current = filterSignature
+      setPage(1, { scroll: false, replace: true })
     }
+  }, [filterSignature, setPage])
+
+  const pagedTokens = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredTokens.slice(start, start + pageSize)
+  }, [filteredTokens, page, pageSize])
+
+  // Khóa "góc nhìn" do người dùng điều khiển: trang, bộ lọc, sắp xếp, tìm kiếm, chế độ xem
+  const viewKey = `${page}|${filterSignature}`
+  const prevViewKeyRef = useRef<string | null>(null)
+
+  // Giữ NFT đang chọn hợp lệ:
+  // - Người dùng đổi trang, bộ lọc, sắp xếp, tìm kiếm hay chế độ xem: NFT đang chọn không thuộc trang mới
+  //   thì chọn dòng đầu trang.
+  // - Dữ liệu realtime làm mới: giữ NFT đang chọn nếu nó vẫn còn trong danh sách đã lọc, kể cả khi bị đẩy
+  //   sang trang khác, để khung kiểm tra và hộp thoại mua không bị đặt lại.
+  useEffect(() => {
+    const viewChanged = prevViewKeyRef.current !== viewKey
+    prevViewKeyRef.current = viewKey
     setSelectedTokenId((prev) => {
-      if (prev !== null && filteredTokens.some((t) => t.tokenId === prev)) return prev
-      return filteredTokens[0].tokenId
+      if (prev !== null) {
+        const keep = viewChanged
+          ? pagedTokens.some((t) => t.tokenId === prev)
+          : filteredTokens.some((t) => t.tokenId === prev)
+        if (keep) return prev
+      }
+      return pagedTokens[0]?.tokenId ?? null
     })
-  }, [filteredTokens])
+  }, [viewKey, pagedTokens, filteredTokens])
 
   const selectedToken = useMemo(
     () => filteredTokens.find((t) => t.tokenId === selectedTokenId) ?? null,
@@ -422,7 +462,7 @@ export default function Explore() {
       height: rowEl.offsetHeight,
       visible: true,
     })
-  }, [selectedTokenId, filteredTokens, viewMode])
+  }, [selectedTokenId, pagedTokens, viewMode])
 
   // Phím tắt Bàn giao dịch: J / K / Enter / B / Esc / ?
   useEffect(() => {
@@ -462,23 +502,24 @@ export default function Explore() {
         return
       }
 
-      if (filteredTokens.length === 0) return
+      if (pagedTokens.length === 0) return
 
       if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
         e.preventDefault()
         setSelectedTokenId((prev) => {
-          if (prev === null) return filteredTokens[0].tokenId
-          const idx = filteredTokens.findIndex((t) => t.tokenId === prev)
-          const nextIdx = Math.min(filteredTokens.length - 1, Math.max(0, idx) + 1)
-          return filteredTokens[nextIdx].tokenId
+          const idx = prev === null ? -1 : pagedTokens.findIndex((t) => t.tokenId === prev)
+          // NFT đang chọn không nằm trong trang này (bị dữ liệu realtime đẩy sang trang khác): về dòng đầu trang
+          if (idx === -1) return pagedTokens[0].tokenId
+          const nextIdx = Math.min(pagedTokens.length - 1, idx + 1)
+          return pagedTokens[nextIdx].tokenId
         })
       } else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
         e.preventDefault()
         setSelectedTokenId((prev) => {
-          if (prev === null) return filteredTokens[0].tokenId
-          const idx = filteredTokens.findIndex((t) => t.tokenId === prev)
+          const idx = prev === null ? -1 : pagedTokens.findIndex((t) => t.tokenId === prev)
+          if (idx === -1) return pagedTokens[0].tokenId
           const prevIdx = Math.max(0, idx - 1)
-          return filteredTokens[prevIdx].tokenId
+          return pagedTokens[prevIdx].tokenId
         })
       } else if (e.key === 'Enter' && selectedTokenId !== null && !target?.closest('button, a')) {
         e.preventDefault()
@@ -491,7 +532,7 @@ export default function Explore() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [filteredTokens, selectedTokenId, navigate, drawerOpen, mobileFiltersOpen, shortcutsOpen])
+  }, [pagedTokens, selectedTokenId, navigate, drawerOpen, mobileFiltersOpen, shortcutsOpen])
 
   const toggleColumnSort = (column: 'lot' | 'price' | 'recent') => {
     if (column === 'lot') {
@@ -920,7 +961,7 @@ export default function Explore() {
         {/* =========================================================
             CỘT GIỮA (1fr): BỘ LỌC (<1280px) + TOOLBAR + LƯỚI/BẢNG
             ========================================================= */}
-        <section aria-label="Danh sách tác phẩm trong phòng tranh" className="min-w-0 space-y-4">
+        <section ref={listTopRef} aria-label="Danh sách tác phẩm trong phòng tranh" className="min-w-0 space-y-4">
           {/* < 768 px: Thanh gọn gồm nút Bộ lọc (mở bottom sheet) + Sắp xếp */}
           <div className="md:hidden flex items-center justify-between gap-2">
             <button
@@ -1253,7 +1294,7 @@ export default function Explore() {
                     : 'grid grid-cols-2 gap-x-4 gap-y-6 md:hidden'
                 }
               >
-                {filteredTokens.map((token, idx) => {
+                {pagedTokens.map((token, idx) => {
                   const isSelected = selectedTokenId === token.tokenId
                   const isActive = token.listing?.status === 'active'
                   const isSuspended = token.listing?.status === 'suspended'
@@ -1410,7 +1451,7 @@ export default function Explore() {
                     </thead>
 
                     <tbody ref={tbodyRef} className="divide-y divide-[var(--hairline)] text-[13px]">
-                      {filteredTokens.map((token, idx) => {
+                      {pagedTokens.map((token, idx) => {
                         const isSelected = selectedTokenId === token.tokenId
                         const partyAddr = token.listing ? token.listing.seller : token.owner
                         const isSelf = Boolean(
@@ -1583,6 +1624,14 @@ export default function Explore() {
                   </table>
                 </div>
               )}
+
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={filteredTokens.length}
+                pageSize={pageSize}
+                onPageChange={(next) => setPage(next)}
+              />
             </>
           )}
         </section>

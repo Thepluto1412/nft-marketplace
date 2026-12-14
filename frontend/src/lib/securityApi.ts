@@ -24,7 +24,12 @@ export interface BlockedIp {
 }
 
 export interface AlertsResponse {
+  items: SecurityAlert[]
   alerts: SecurityAlert[]
+  page: number
+  limit: number
+  total: number
+  totalPages: number
   serverTime: string
 }
 
@@ -38,11 +43,15 @@ export interface SecuritySummary {
   blockedIps: number
 }
 
-export function getAlerts(since?: string, limit = 100): Promise<AlertsResponse> {
+export function getAlerts(
+  params: { since?: string; page?: number; limit?: number } = {},
+): Promise<AlertsResponse> {
   const qs = new URLSearchParams()
-  qs.set('since', since ?? '')
-  qs.set('limit', String(limit))
-  return apiGet<AlertsResponse>(`/api/admin/security/alerts?${qs.toString()}`)
+  if (params.since) qs.set('since', params.since)
+  if (params.page !== undefined) qs.set('page', String(params.page))
+  if (params.limit !== undefined) qs.set('limit', String(params.limit))
+  const s = qs.toString()
+  return apiGet<AlertsResponse>(`/api/admin/security/alerts${s ? `?${s}` : ''}`)
 }
 
 export function getSummary(): Promise<SecuritySummary> {
@@ -69,6 +78,31 @@ export function unblockIp(ip: string): Promise<{ ok: true }> {
   return apiSend<{ ok: true }>('DELETE', `/api/admin/security/blocked-ips/${encodeURIComponent(ip)}`)
 }
 
+export interface TelegramStatus {
+  configured: boolean
+  chatIdSet: boolean
+  types: string[]
+}
+
+export interface TelegramChatItem {
+  chatId: string
+  type: string
+  title: string | null
+  username: string | null
+}
+
 export function setMode(mode: SecurityMode): Promise<{ mode: SecurityMode }> {
   return apiSend<{ mode: SecurityMode }>('POST', '/api/admin/security/mode', { mode })
+}
+
+export function getTelegramStatus(): Promise<TelegramStatus> {
+  return apiGet<TelegramStatus>('/api/admin/security/telegram')
+}
+
+export function sendTelegramTest(): Promise<{ ok: boolean }> {
+  return apiSend<{ ok: boolean }>('POST', '/api/admin/security/telegram/test')
+}
+
+export function findTelegramChats(): Promise<{ items: TelegramChatItem[] }> {
+  return apiGet<{ items: TelegramChatItem[] }>('/api/admin/security/telegram/chats')
 }

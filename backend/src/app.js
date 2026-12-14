@@ -13,6 +13,7 @@ const { createBlockStore } = require('./security/blockStore');
 const { createIpBlock } = require('./security/ipBlock');
 const { createWaf } = require('./security/waf');
 const { createAudit } = require('./security/audit');
+const { createTelegramNotifier } = require('./notify/telegram');
 const { createOgRenderer } = require('./og/renderer');
 const createCspReportRouter = require('./routes/cspReport');
 const createPublicRouter = require('./routes/public');
@@ -38,6 +39,7 @@ const {
   createAdminFiatOrdersRouter,
 } = require('./routes/payments');
 const createShopRouter = require('./routes/shop');
+const createAdminShopOrdersRouter = require('./routes/adminShopOrders');
 const createNftsRouter = require('./routes/nfts');
 const createOwnersRouter = require('./routes/owners');
 const createActivityRouter = require('./routes/activity');
@@ -59,6 +61,7 @@ function createApp({
   fiatFetcher = null,
   fiatFulfillOrder = null,
   ethTxVerifier = null,
+  telegramFetcher = null,
   now = Date.now,
 }) {
   const app = express();
@@ -84,7 +87,14 @@ function createApp({
     publicOrigin: config?.publicOrigin ?? 'http://localhost:5173',
   };
 
-  const alerts = createAlertSink({ db });
+  const notifier = createTelegramNotifier({
+    config: effectiveConfig,
+    fetchImpl: typeof telegramFetcher === 'function' ? telegramFetcher : fetch,
+    now,
+  });
+  const alerts = createAlertSink({ db, notifier });
+  // Cảnh báo BACKUP do script trên máy chủ ghi thẳng vào MongoDB: đọc định kỳ để báo Telegram khi sao lưu lỗi.
+  if (notifier.enabled) notifier.startBackupWatch(db.collection(COLLECTIONS.alerts));
   const modeStore = createModeStore({ db, fallback: effectiveConfig.mode ?? 'IDS' });
   const blockStore = createBlockStore({ db });
   const audit = createAudit({ alerts, modeStore });
@@ -105,6 +115,7 @@ function createApp({
       modeStore,
       fulfillOrder: fiatFulfillOrder,
       emailTransport,
+      notifier,
       now,
     }),
   );
@@ -118,6 +129,7 @@ function createApp({
       modeStore,
       fulfillOrder: fiatFulfillOrder,
       emailTransport,
+      notifier,
       now,
     }),
   );
@@ -188,14 +200,14 @@ function createApp({
       now,
     }),
   );
-  app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits, notifier }));
   app.use(
     '/api/me/email',
     createMeEmailRouter({ db, config: effectiveConfig, rateLimits, emailTransport, now }),
   );
   app.use('/api/me/oauth', createMeOAuthRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/me/kyc', createMeKycRouter({ db, config: effectiveConfig, rateLimits }));
-  app.use('/api/me', createMeRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use('/api/me', createMeRouter({ db, config: effectiveConfig, rateLimits, notifier }));
   app.use(
     '/api/payments',
     createPaymentsRouter({
@@ -207,6 +219,7 @@ function createApp({
       fiatFetcher,
       fulfillOrder: fiatFulfillOrder,
       emailTransport,
+      notifier,
       now,
     }),
   );
@@ -221,6 +234,7 @@ function createApp({
       fiatFetcher,
       ethTxVerifier,
       emailTransport,
+      notifier,
       now,
     }),
   );
@@ -228,13 +242,27 @@ function createApp({
   app.use('/api/reports', createReportsRouter({ db, config: effectiveConfig, rateLimits }));
   app.use(
     '/api/admin/security',
-    createAdminSecurityRouter({ db, modeStore, blockStore, audit }),
+    createAdminSecurityRouter({ db, modeStore, blockStore, audit, notifier }),
   );
   app.use('/api/admin/users', createAdminUsersRouter({ db, audit }));
   app.use('/api/admin/kyc', createAdminKycRouter({ db, config: effectiveConfig, audit }));
   app.use(
     '/api/admin/fiat-orders',
     createAdminFiatOrdersRouter({ db, config: effectiveConfig, audit, now }),
+  );
+  app.use(
+    '/api/admin/shop-orders',
+    createAdminShopOrdersRouter({
+      db,
+      config: effectiveConfig,
+      rateLimits,
+      alerts,
+      modeStore,
+      audit,
+      emailTransport,
+      notifier,
+      now,
+    }),
   );
   app.use('/api/admin', createAdminRouter({ db, config: effectiveConfig, audit }));
   app.use('/api/nfts', createNftsRouter({ db, config: effectiveConfig, rateLimits }));

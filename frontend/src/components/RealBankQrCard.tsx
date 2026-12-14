@@ -71,7 +71,7 @@ export default function RealBankQrCard({
           <div className="p-3 bg-white rounded-[10px] border border-[var(--edge)] inline-block">
             <img
               src={bankTransfer.qrDataUri}
-              alt={`Mã VietQR động cho đơn ${bankTransfer.transferCode}`}
+              alt="Mã VietQR động của đơn này"
               className="w-[224px] h-[224px] block"
             />
           </div>
@@ -116,7 +116,7 @@ export default function RealBankQrCard({
           </div>
 
           <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--edge)] space-y-1">
-            <div className="text-xs text-[var(--muted)]">Mã hóa đơn thanh toán</div>
+            <div className="text-xs text-[var(--muted)]">Nội dung chuyển khoản</div>
             <div className="flex items-center justify-between gap-2">
               <code className="text-xs sm:text-sm font-mono font-semibold text-[var(--accent)] break-all">
                 {bankTransfer.transferCode}
@@ -124,17 +124,23 @@ export default function RealBankQrCard({
               <button
                 type="button"
                 onClick={() => void handleCopy('code', bankTransfer.transferCode)}
-                aria-label="Sao chép mã hóa đơn"
+                aria-label="Sao chép nội dung chuyển khoản"
                 className="p-2 rounded-[6px] bg-[var(--panel)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
               >
                 {copiedField === 'code' ? <Check size={14} /> : <Copy size={14} />}
               </button>
             </div>
+            {bankTransfer.transferCode.startsWith('SEVQR ') && (
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Nếu nhập tay, giữ nguyên cả dòng, kể cả chữ SEVQR ở đầu. Thiếu chữ này, ngân hàng
+                không báo giao dịch về và đơn không tự hoàn tất.
+              </p>
+            )}
           </div>
 
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Quét mã QR động của giao dịch này và kiểm tra số tiền trong ứng dụng ngân hàng. Hệ
-            thống tự đối soát theo mã hóa đơn.
+            thống tự đối soát theo nội dung chuyển khoản.
           </p>
         </div>
       </div>
@@ -142,7 +148,11 @@ export default function RealBankQrCard({
       <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] flex items-center justify-between gap-3">
         <div className="inline-flex items-center gap-2 text-xs text-[var(--muted)]">
           <Clock size={15} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
-          <span>{remaining === '00:00' ? 'Đơn đã quá thời gian chờ' : 'Đang chờ thanh toán'}</span>
+          <span>
+            {remaining === '00:00'
+              ? 'Nếu bạn đã chuyển khoản, đơn vẫn được ghi nhận khi ngân hàng báo về. Quá 30 phút chưa thấy, hãy gửi yêu cầu hỗ trợ kèm mã đơn.'
+              : 'Đang chờ thanh toán'}
+          </span>
         </div>
         <div className="inline-flex items-center gap-3">
           {onRefresh && (

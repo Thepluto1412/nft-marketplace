@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { COLLECTIONS } = require('../db');
 const { ApiError } = require('../api/errors');
-const { parseQuery, parseJsonBody, oneOf } = require('../api/validate');
+const { parseQuery, parseJsonBody, oneOf, intInRange } = require('../api/validate');
 const { cleanText, parseObjectId } = require('../api/fields');
 const { featureGate } = require('../security/features');
 const { createRateLimiter } = require('../security/rateLimit');
@@ -222,8 +222,10 @@ function createMeKycRouter({ db, config, rateLimits = {} }) {
   return router;
 }
 
-const ADMIN_KYC_STATUS_SPEC = {
+const ADMIN_KYC_QUERY_SPEC = {
   status: oneOf(['pending', 'approved', 'rejected']),
+  page: intInRange(1, 10000),
+  limit: intInRange(1, 50),
 };
 
 /**
@@ -235,19 +237,24 @@ function createAdminKycRouter({ db, config, audit = null }) {
   router.use(featureGate(config, 'kyc'), attachUser({ db }), requireAdmin({ db }));
 
   router.get('/', async (req, res) => {
-    const q = parseQuery(req.query, ADMIN_KYC_STATUS_SPEC);
+    const q = parseQuery(req.query, ADMIN_KYC_QUERY_SPEC);
     const status = q.status ?? 'pending';
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 20;
+    const skip = (page - 1) * limit;
     const sort = status === 'pending' ? { 'kyc.submittedAt': 1, _id: 1 } : { 'kyc.reviewedAt': -1, _id: -1 };
+    const filter = { kind: 'wallet', 'kyc.status': status };
 
-    const users = await db
-      .collection(COLLECTIONS.users)
-      .find(
-        { kind: 'wallet', 'kyc.status': status },
-        { projection: { address: 1, kyc: 1 } },
-      )
-      .sort(sort)
-      .limit(200)
-      .toArray();
+    const usersCol = db.collection(COLLECTIONS.users);
+    const [users, total] = await Promise.all([
+      usersCol
+        .find(filter, { projection: { address: 1, kyc: 1 } })
+        .sort(sort)
+        .skip(skip)
+        .limit(limit)
+        .toArray(),
+      usersCol.countDocuments(filter),
+    ]);
 
     const docMap = new Map();
     if (status === 'pending' && users.length > 0) {
@@ -265,7 +272,8 @@ function createAdminKycRouter({ db, config, audit = null }) {
     }
 
     const items = users.map((u) => toAdminKycItem(u, docMap.get(u._id.toHexString()) ?? null));
-    res.status(200).json({ items });
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    res.status(200).json({ items, page, limit, total, totalPages });
   });
 
   router.get('/:userId/document', async (req, res) => {

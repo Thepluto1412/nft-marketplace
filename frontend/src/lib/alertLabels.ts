@@ -22,6 +22,7 @@ const ALERT_TYPE_MAP: Record<string, AlertTypeInfo> = {
   PASSWORD_RESET: { label: 'Đặt lại mật khẩu qua email', group: 'auth', severity: 'info' },
   FIAT_BAD_SIGNATURE: { label: 'Webhook VND sai chữ ký', group: 'attack', severity: 'high' },
   FIAT_AMOUNT_MISMATCH: { label: 'Webhook VND lệch số tiền', group: 'attack', severity: 'high' },
+  FIAT_UNMATCHED_TRANSFER: { label: 'Chuyển khoản không khớp đơn', group: 'system', severity: 'medium' },
   FIAT_REFUND_REQUIRED: { label: 'Đơn VND cần hoàn tiền', group: 'system', severity: 'medium' },
   RATE_LIMIT: { label: 'Vượt giới hạn tần suất', group: 'block', severity: 'medium' },
   IP_BLOCKED: { label: 'Chặn IP', group: 'block', severity: 'high' },

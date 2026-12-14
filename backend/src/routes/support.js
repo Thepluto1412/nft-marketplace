@@ -3,7 +3,7 @@
 const express = require('express');
 const { COLLECTIONS } = require('../db');
 const { ApiError } = require('../api/errors');
-const { parseQuery, parseJsonBody } = require('../api/validate');
+const { parseQuery, parseJsonBody, intInRange } = require('../api/validate');
 const { cleanText, jsonOneOf, parseObjectId } = require('../api/fields');
 const { toTicket, toTicketSummary } = require('../api/supportFormat');
 const { attachUser, requireUser } = require('../auth/sessions');
@@ -28,28 +28,47 @@ function createSupportRouter({ db, config, rateLimits = {} }) {
   });
 
   router.get('/tickets', async (req, res) => {
-    parseQuery(req.query, {});
-    const docs = await db
-      .collection(COLLECTIONS.tickets)
-      .aggregate([
-        { $match: { userId: req.user._id } },
-        { $sort: { updatedAt: -1, _id: -1 } },
-        { $limit: 50 },
-        {
-          $project: {
-            category: 1,
-            subject: 1,
-            status: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            messageCount: { $size: '$messages' },
-            lastFrom: { $arrayElemAt: ['$messages.from', -1] },
-          },
-        },
-      ])
-      .toArray();
+    const q = parseQuery(req.query, {
+      page: intInRange(1, 10000),
+      limit: intInRange(1, 50),
+    });
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 10;
+    const skip = (page - 1) * limit;
+    const match = { userId: req.user._id };
 
-    res.json({ items: docs.map(toTicketSummary) });
+    const col = db.collection(COLLECTIONS.tickets);
+    const [docs, total] = await Promise.all([
+      col
+        .aggregate([
+          { $match: match },
+          { $sort: { updatedAt: -1, _id: -1 } },
+          { $skip: skip },
+          { $limit: limit },
+          {
+            $project: {
+              category: 1,
+              subject: 1,
+              status: 1,
+              createdAt: 1,
+              updatedAt: 1,
+              messageCount: { $size: '$messages' },
+              lastFrom: { $arrayElemAt: ['$messages.from', -1] },
+            },
+          },
+        ])
+        .toArray(),
+      col.countDocuments(match),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    res.json({
+      items: docs.map(toTicketSummary),
+      page,
+      limit,
+      total,
+      totalPages,
+    });
   });
 
   router.post('/tickets', writeLimiter, async (req, res) => {

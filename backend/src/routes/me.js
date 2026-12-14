@@ -88,7 +88,7 @@ function verifyUserTwoFactorCode(user, code, config, nowMs) {
 /**
  * Router thông tin, xác thực hai lớp và xóa tài khoản hiện tại gắn tại /api/me.
  */
-function createMeRouter({ db, config, rateLimits = {} }) {
+function createMeRouter({ db, config, rateLimits = {}, notifier = null }) {
   const router = express.Router();
   const mode = config?.mode ?? 'IDS';
   const twoFaLimiter = createRateLimiter('auth', { db, overrides: rateLimits, mode });
@@ -300,7 +300,7 @@ function createMeRouter({ db, config, rateLimits = {} }) {
         }
       }
       if (!doc || !Number.isFinite(expiresMs) || expiresMs <= nowMs || recoveredLower !== req.user.address) {
-        await recordTwoFaFailure(db, config, req, req.user, nowMs, { emitCodeAlert: false });
+        await recordTwoFaFailure(db, config, req, req.user, nowMs, { emitCodeAlert: false, notifier });
         throw new ApiError(
           401,
           'SIGNATURE_INVALID',
@@ -310,14 +310,14 @@ function createMeRouter({ db, config, rateLimits = {} }) {
     } else if (req.user.kind === 'password') {
       const passOk = await withHashSlot(() => verifyPassword(body.password, req.user.passwordHash));
       if (!passOk) {
-        await recordTwoFaFailure(db, config, req, req.user, nowMs, { emitCodeAlert: false });
+        await recordTwoFaFailure(db, config, req, req.user, nowMs, { emitCodeAlert: false, notifier });
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Mật khẩu không đúng.');
       }
     }
 
     const codeOk = verifyUserTwoFactorCode(req.user, body.code, config, nowMs);
     if (!codeOk) {
-      await recordTwoFaFailure(db, config, req, req.user, nowMs);
+      await recordTwoFaFailure(db, config, req, req.user, nowMs, { notifier });
       throw new ApiError(401, 'TWOFA_INVALID', 'Mã xác thực không đúng hoặc đã hết hạn.');
     }
 

@@ -218,7 +218,7 @@ function generateClaimCode() {
 
 /**
  * Hoàn tất đơn mua vật phẩm VND: chuyển trạng thái nguyên tử, trừ tồn kho và cấp mã sở hữu.
- * Nếu vừa hết hàng thì tự chuyển sang refund_required (Cần hoàn tiền).
+ * Nếu vừa hết hàng hoặc ngừng bán thì tự chuyển sang refund_required (Cần hoàn tiền).
  */
 async function settleVndShopOrder({
   db,
@@ -227,20 +227,24 @@ async function settleVndShopOrder({
   rawCode = null,
   txHash = null,
   simulated = false,
+  allowCancelled = false,
+  customStatusNote = null,
   alerts = null,
   modeStore = null,
   fallbackMode = 'IDS',
   req = null,
   config = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const ordersCol = db.collection(COLLECTIONS.vndOrders);
   const itemsCol = db.collection(COLLECTIONS.vndItems);
   const nowDate = new Date(now());
 
-  const locked = await ordersCol.findOneAndUpdate(
-    { _id: orderId, status: 'pending' },
+  const statusFilter = allowCancelled ? { $in: ['pending', 'cancelled'] } : 'pending';
+  const previous = await ordersCol.findOneAndUpdate(
+    { _id: orderId, status: statusFilter },
     {
       $set: {
         status: 'paid_processing',
@@ -250,21 +254,23 @@ async function settleVndShopOrder({
         updatedAt: nowDate,
       },
     },
-    { returnDocument: 'after' },
+    { returnDocument: 'before' },
   );
-  if (!locked) {
+  if (!previous) {
     const existing = await ordersCol.findOne({ _id: orderId });
     return { outcome: existing ? 'already_processed' : 'not_found', order: existing };
   }
 
+  const wasCancelled = previous.status === 'cancelled';
+
   const decremented = await itemsCol.findOneAndUpdate(
-    { _id: locked.itemId, active: true, stock: { $gt: 0 } },
+    { _id: previous.itemId, active: true, stock: { $gt: 0 } },
     { $inc: { stock: -1, sold: 1 } },
     { returnDocument: 'after' },
   );
 
   if (!decremented) {
-    const reason = 'Vật phẩm vừa hết hàng tại thời điểm xác nhận thanh toán.';
+    const reason = 'Vật phẩm đã hết hàng hoặc ngừng bán tại thời điểm xác nhận thanh toán.';
     const refunded = await ordersCol.findOneAndUpdate(
       { _id: orderId },
       {
@@ -281,22 +287,29 @@ async function settleVndShopOrder({
       await alerts.record({
         ip: req?.ip ?? null,
         type: 'FIAT_REFUND_REQUIRED',
-        sid: `SHOP-${locked.provider}-out-of-stock`,
-        message: `Đơn vật phẩm VND ${orderId} cần hoàn tiền vì hết hàng`,
-        evidence: { orderId, itemId: locked.itemId, amountVnd: locked.amountVnd },
+        sid: `SHOP-${previous.provider}-out-of-stock`,
+        message: `Đơn vật phẩm VND ${orderId} cần hoàn tiền vì hết hàng hoặc ngừng bán`,
+        evidence: { orderId, itemId: previous.itemId, amountVnd: previous.amountVnd },
         action: 'logged',
         mode: modeStore ? modeStore.get() : fallbackMode,
       });
+    }
+    if (notifier && typeof notifier.notifyOrderPaid === 'function') {
+      Promise.resolve(notifier.notifyOrderPaid(refunded)).catch(() => {});
     }
     return { outcome: 'ok', order: refunded };
   }
 
   const claimCode = generateClaimCode();
-  const note = txHash
-    ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-    : locked.provider === 'bank_transfer'
-      ? 'Đã nhận chuyển khoản ngân hàng qua VietQR / SePay. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-      : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
+  const note = customStatusNote
+    ? String(customStatusNote).slice(0, 300)
+    : wasCancelled
+      ? 'Nhận tiền sau khi đơn đã hủy; hệ thống vẫn giao vật phẩm.'
+      : txHash
+        ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+        : previous.provider === 'bank_transfer'
+          ? 'Đã nhận chuyển khoản ngân hàng qua VietQR / SePay. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+          : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
 
   const completed = await ordersCol.findOneAndUpdate(
     { _id: orderId },
@@ -313,6 +326,9 @@ async function settleVndShopOrder({
   );
   if (config) {
     await sendShopReceiptEmail({ db, config, emailTransport, order: completed });
+  }
+  if (notifier && typeof notifier.notifyOrderPaid === 'function') {
+    Promise.resolve(notifier.notifyOrderPaid(completed)).catch(() => {});
   }
   return { outcome: 'ok', order: completed };
 }
@@ -355,9 +371,21 @@ function toPublicVndOrder(doc) {
     claimCode: doc.claimCode ?? null,
     statusNote: doc.statusNote ?? null,
     refundReason: doc.refundReason ?? null,
+    refundNote: doc.refundNote ?? null,
     createdAt: toIso(doc.createdAt),
     paidAt: toIso(doc.paidAt),
+    refundedAt: toIso(doc.refundedAt),
     expiresAt: toIso(doc.expiresAt),
+  };
+}
+
+function toAdminVndOrder(doc, user) {
+  const { toUserRef } = require('../api/supportFormat');
+  return {
+    ...toPublicVndOrder(doc),
+    providerTxId: doc.providerTxId ?? null,
+    providerCode: doc.providerCode ?? null,
+    user: toUserRef(user),
   };
 }
 
@@ -371,4 +399,5 @@ module.exports = {
   settleVndShopOrder,
   toPublicVndItem,
   toPublicVndOrder,
+  toAdminVndOrder,
 };

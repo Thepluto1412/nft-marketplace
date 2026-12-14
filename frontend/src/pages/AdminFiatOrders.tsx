@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -13,6 +13,9 @@ import {
 } from '../lib/fiatApi'
 import { userRefLabel } from '../lib/supportApi'
 import ModalDialog from '../components/ModalDialog'
+import Pagination, { usePageParam } from '../components/Pagination'
+
+const PAGE_LIMIT = 20
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Tất cả trạng thái' },
@@ -28,9 +31,19 @@ export default function AdminFiatOrders() {
   const { status: authStatus, user } = useAuth()
   const [statusFilter, setStatusFilter] = useState('')
   const [items, setItems] = useState<AdminFiatOrder[]>([])
+  const [total, setTotal] = useState(0)
+  const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const listTopRef = useRef<HTMLDivElement>(null)
+  const reqRef = useRef(0)
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT))
+  // Chưa tải xong lần đầu thì chưa biết tổng số trang: không kẹp để giữ ?page= khi F5 hay mở liên kết
+  const [page, setPage] = usePageParam(loaded ? totalPages : undefined, {
+    scrollTargetRef: listTopRef,
+  })
 
   const [refundTarget, setRefundTarget] = useState<AdminFiatOrder | null>(null)
   const [refundNote, setRefundNote] = useState('')
@@ -45,17 +58,26 @@ export default function AdminFiatOrders() {
 
   const load = useCallback(async () => {
     if (!canAdmin) return
+    const reqId = ++reqRef.current
     setLoading(true)
     setError(null)
     try {
-      const res = await adminListFiatOrders({ status: statusFilter || undefined, limit: 50 })
+      const res = await adminListFiatOrders({
+        status: statusFilter || undefined,
+        page,
+        limit: PAGE_LIMIT,
+      })
+      if (reqId !== reqRef.current) return
       setItems(res.items)
+      setTotal(res.total)
+      setLoaded(true)
     } catch (err) {
+      if (reqId !== reqRef.current) return
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách đơn.')
     } finally {
-      setLoading(false)
+      if (reqId === reqRef.current) setLoading(false)
     }
-  }, [canAdmin, statusFilter])
+  }, [canAdmin, statusFilter, page])
 
   useEffect(() => {
     void load()
@@ -133,11 +155,14 @@ export default function AdminFiatOrders() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div ref={listTopRef} className="flex flex-wrap items-center justify-between gap-2">
             <select
               aria-label="Lọc theo trạng thái đơn"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                setPage(1, { scroll: false, replace: true })
+              }}
               className="h-9 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)]"
             >
               {STATUS_OPTIONS.map((opt) => (
@@ -213,6 +238,14 @@ export default function AdminFiatOrders() {
               })}
             </div>
           )}
+
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={PAGE_LIMIT}
+            onPageChange={(next) => setPage(next)}
+          />
         </div>
       )}
 

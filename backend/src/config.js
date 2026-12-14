@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const { isAddress } = require('ethers');
 const { parsePublicOrigin, parseDisabledFeatures } = require('./security/parseEnv');
 const { resolveBank } = require('./payments/vietqr');
+const { DEFAULT_TELEGRAM_ALERT_TYPES } = require('./notify/telegram');
 
 const BACKEND_DIR = path.resolve(__dirname, '..');
 
@@ -55,6 +56,9 @@ const DEFAULTS = {
   SEPAY_ACCOUNT_NUMBER: '',
   SEPAY_ACCOUNT_NAME: '',
   SEPAY_WEBHOOK_API_KEY: '',
+  TELEGRAM_BOT_TOKEN: '',
+  TELEGRAM_CHAT_ID: '',
+  TELEGRAM_ALERT_TYPES: '',
 };
 
 /**
@@ -375,6 +379,47 @@ function parseFiatConfig(env, errors) {
   });
 }
 
+const TELEGRAM_BOT_TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{30,}$/;
+const TELEGRAM_CHAT_ID_RE = /^-?\d{5,20}$/;
+const TELEGRAM_ALERT_TYPE_RE = /^[A-Z0-9_]{2,64}$/;
+
+/**
+ * Kiểm tra cấu hình bot Telegram nhận cảnh báo (thiếu token hoặc chat id thì tắt im lặng).
+ */
+function parseTelegramConfig(env, errors) {
+  const botToken = String(env.TELEGRAM_BOT_TOKEN ?? DEFAULTS.TELEGRAM_BOT_TOKEN).trim();
+  const chatId = String(env.TELEGRAM_CHAT_ID ?? DEFAULTS.TELEGRAM_CHAT_ID).trim();
+  const rawTypes = String(env.TELEGRAM_ALERT_TYPES ?? DEFAULTS.TELEGRAM_ALERT_TYPES).trim();
+
+  if (botToken !== '' && !TELEGRAM_BOT_TOKEN_RE.test(botToken)) {
+    // Tuyệt đối không đưa giá trị token vào thông báo lỗi
+    errors.push('TELEGRAM_BOT_TOKEN không đúng định dạng bot token của Telegram');
+  }
+  if (chatId !== '' && !TELEGRAM_CHAT_ID_RE.test(chatId)) {
+    errors.push('TELEGRAM_CHAT_ID phải là số nguyên 5..20 chữ số (có thể có dấu - cho nhóm)');
+  }
+
+  let alertTypes = DEFAULT_TELEGRAM_ALERT_TYPES;
+  if (rawTypes !== '') {
+    const parsed = rawTypes
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    const invalid = parsed.filter((t) => !TELEGRAM_ALERT_TYPE_RE.test(t));
+    if (invalid.length > 0) {
+      errors.push('TELEGRAM_ALERT_TYPES chứa tên loại cảnh báo không hợp lệ');
+    } else if (parsed.length > 0) {
+      alertTypes = Object.freeze([...new Set(parsed)]);
+    }
+  }
+
+  return Object.freeze({
+    botToken: TELEGRAM_BOT_TOKEN_RE.test(botToken) ? botToken : '',
+    chatId: TELEGRAM_CHAT_ID_RE.test(chatId) ? chatId : '',
+    alertTypes,
+  });
+}
+
 function loadConfig(env = process.env) {
   const errors = [];
 
@@ -416,6 +461,7 @@ function loadConfig(env = process.env) {
     github: parseOAuthPair(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET, 'GITHUB', errors),
   });
   const fiat = parseFiatConfig(env, errors);
+  const telegram = parseTelegramConfig(env, errors);
 
   if (errors.length > 0) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
@@ -449,6 +495,7 @@ function loadConfig(env = process.env) {
     email,
     oauth,
     fiat,
+    telegram,
   });
 }
 

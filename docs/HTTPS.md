@@ -88,6 +88,10 @@ Ghi lại ngày hết hạn (`notAfter`). Cloudflare không gửi email nhắc k
   - Đổi lại, Cloudflare không nén trang HTML (khoảng 2 KB). File trong `/assets/` vẫn được nén.
 - Giữ tắt Rocket Loader và Web Analytics loại tự chèn script. Tài liệu Cloudflare không khẳng định `no-transform` chặn được cả hai tính năng này.
 - Nên tắt Bot Fight Mode (**Security** → **Settings**, lọc **Bot traffic**). Tính năng này thách thức các request giống bot ngay tại Cloudflare, nên IDS của backend không thấy chúng.
+  - Khi còn bật, Bot Fight Mode đã chặn webhook của SePay (máy chủ Amazon, không gửi User-Agent) bằng Managed Challenge, nên SePay nhận lỗi 403. Gói miễn phí không cho bỏ qua Bot Fight Mode theo đường dẫn, nên đã tắt hẳn ngày 14/12/2026.
+- Quy tắc tùy chỉnh **SePay webhook - bo qua kiem tra trinh duyet** (**Security** → **Security rules** → **Custom rules**, hành động **Skip**) cho các yêu cầu tới `/api/payments/sepay/webhook` từ IP của SePay bỏ qua **Browser Integrity Check** và **Security Level**. Lý do: SePay gửi yêu cầu không có User-Agent, mà Browser Integrity Check chặn loại yêu cầu này.
+  - Danh sách IP lấy từ trang [địa chỉ IP của SePay](https://developer.sepay.vn/en/dia-chi-ip) ngày 14/12/2026: 7 IPv4 và 2 IPv6. SePay đổi IP thì phải sửa quy tắc này.
+  - Kiểm tra: trong SePay, mở webhook → **Thao tác** → **Gửi thử**. Kết quả đúng là HTTP 200; HTTP 401 nghĩa là khóa API trong SePay khác `SEPAY_WEBHOOK_API_KEY` trên máy chủ.
 
 ## Bước 4: Bật chế độ HTTPS trên VPS
 

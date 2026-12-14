@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ShieldAlert } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -21,6 +21,10 @@ import {
   type TicketCategory,
   type TicketSummary,
 } from '../lib/supportApi'
+import Pagination from '../components/Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
+
+const TICKETS_PAGE_LIMIT = 10
 
 const TICKET_CATEGORIES = Object.keys(TICKET_CATEGORY_LABELS) as TicketCategory[]
 
@@ -88,8 +92,12 @@ export default function Support() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const [tickets, setTickets] = useState<TicketSummary[]>([])
+  const [ticketsPage, setTicketsPage] = useState(1)
+  const [ticketsTotal, setTicketsTotal] = useState(0)
+  const [ticketsTotalPages, setTicketsTotalPages] = useState(1)
   const [ticketsLoading, setTicketsLoading] = useState(false)
   const [ticketsError, setTicketsError] = useState<string | null>(null)
+  const ticketsSectionRef = useRef<HTMLElement>(null)
 
   const [reports, setReports] = useState<Report[]>([])
   const [reportsLoading, setReportsLoading] = useState(false)
@@ -105,14 +113,20 @@ export default function Support() {
   useEffect(() => {
     if (authStatus !== 'authenticated' || !supportEnabled) {
       setTickets([])
+      setTicketsTotal(0)
+      setTicketsTotalPages(1)
       return
     }
     let cancelled = false
     setTicketsLoading(true)
     setTicketsError(null)
-    void listMyTickets()
+    void listMyTickets({ page: ticketsPage, limit: TICKETS_PAGE_LIMIT })
       .then((res) => {
-        if (!cancelled) setTickets(res.items)
+        if (!cancelled) {
+          setTickets(res.items)
+          setTicketsTotal(res.total)
+          setTicketsTotalPages(Math.max(1, res.totalPages))
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -125,7 +139,7 @@ export default function Support() {
     return () => {
       cancelled = true
     }
-  }, [authStatus, supportEnabled])
+  }, [authStatus, supportEnabled, ticketsPage])
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || !reportsEnabled) {
@@ -384,7 +398,7 @@ export default function Support() {
       </section>
 
       {authStatus === 'authenticated' && supportEnabled && (
-        <section className="panel-surface p-5 space-y-4">
+        <section ref={ticketsSectionRef} className="panel-surface p-5 space-y-4">
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
             Yêu cầu của tôi
           </h2>
@@ -428,6 +442,17 @@ export default function Support() {
               ))}
             </ul>
           )}
+
+          <Pagination
+            page={ticketsPage}
+            totalPages={ticketsTotalPages}
+            totalItems={ticketsTotal}
+            pageSize={TICKETS_PAGE_LIMIT}
+            onPageChange={(next) => {
+              setTicketsPage(next)
+              scrollToPageTop(ticketsSectionRef.current)
+            }}
+          />
         </section>
       )}
 

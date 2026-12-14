@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   Check,
@@ -42,6 +42,10 @@ import {
 import ModalDialog from '../components/ModalDialog'
 import RealBankQrCard from '../components/RealBankQrCard'
 import ShopArtwork from '../components/ShopArtwork'
+import Pagination from '../components/Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
+
+const SHOP_ORDERS_PAGE_LIMIT = 10
 
 const FILTER_CATEGORIES = [
   { id: '', label: 'Tất cả' },
@@ -73,6 +77,14 @@ export default function VndShop() {
     sepoliaEth: false,
   })
   const [orders, setOrders] = useState<VndShopOrder[]>([])
+  const [ordersPage, setOrdersPage] = useState(1)
+  const [ordersTotal, setOrdersTotal] = useState(0)
+  const [ordersTotalPages, setOrdersTotalPages] = useState(1)
+  const [ordersLoading, setOrdersLoading] = useState(false)
+  const [ordersError, setOrdersError] = useState<string | null>(null)
+  const ordersSectionRef = useRef<HTMLElement>(null)
+  const catalogReqRef = useRef(0)
+  const ordersReqRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,6 +95,7 @@ export default function VndShop() {
   const [manualTxHash, setManualTxHash] = useState('')
   const [modalError, setModalError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [confirmCancelBankOrderId, setConfirmCancelBankOrderId] = useState<string | null>(null)
 
   const returnOrderId = searchParams.get('vndOrder')
   const returnResult = searchParams.get('fiatResult')
@@ -92,32 +105,72 @@ export default function VndShop() {
     document.title = 'Cửa hàng VND & Đa thanh toán — Atalier'
   }, [])
 
-  const loadAll = useCallback(async () => {
+  // Danh mục vật phẩm (lưới): không phụ thuộc trang đơn hàng
+  const loadCatalog = useCallback(async () => {
     if (DATA_SOURCE_MODE !== 'api') {
       setLoading(false)
       return
     }
+    const reqId = ++catalogReqRef.current
     setLoading(true)
     setError(null)
     try {
       const catalog = await fetchVndShopItems(category || undefined)
+      if (reqId !== catalogReqRef.current) return
       setItems(catalog.items)
       setMethods(catalog.methods)
-      if (authStatus === 'authenticated') {
-        setOrders(await fetchMyVndOrders())
-      } else {
-        setOrders([])
-      }
     } catch (err) {
+      if (reqId !== catalogReqRef.current) return
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách vật phẩm.')
     } finally {
-      setLoading(false)
+      if (reqId === catalogReqRef.current) setLoading(false)
     }
-  }, [category, authStatus])
+  }, [category])
+
+  // Đơn hàng của tôi (phân trang phía máy chủ): đổi trang chỉ tải lại phần này
+  const loadOrders = useCallback(async () => {
+    if (DATA_SOURCE_MODE !== 'api') return
+    const reqId = ++ordersReqRef.current
+    if (authStatus !== 'authenticated') {
+      setOrders([])
+      setOrdersTotal(0)
+      setOrdersTotalPages(1)
+      setOrdersError(null)
+      setOrdersLoading(false)
+      return
+    }
+    setOrdersLoading(true)
+    setOrdersError(null)
+    try {
+      const res = await fetchMyVndOrders({ page: ordersPage, limit: SHOP_ORDERS_PAGE_LIMIT })
+      if (reqId !== ordersReqRef.current) return
+      const lastPage = Math.max(1, res.totalPages)
+      if (ordersPage > lastPage) {
+        setOrdersPage(lastPage)
+        return
+      }
+      setOrders(res.items)
+      setOrdersTotal(res.total)
+      setOrdersTotalPages(lastPage)
+    } catch (err) {
+      if (reqId !== ordersReqRef.current) return
+      setOrdersError(err instanceof Error ? err.message : 'Không tải được đơn hàng của bạn.')
+    } finally {
+      if (reqId === ordersReqRef.current) setOrdersLoading(false)
+    }
+  }, [authStatus, ordersPage])
+
+  const loadAll = useCallback(async () => {
+    await Promise.all([loadCatalog(), loadOrders()])
+  }, [loadCatalog, loadOrders])
 
   useEffect(() => {
-    void loadAll()
-  }, [loadAll])
+    void loadCatalog()
+  }, [loadCatalog])
+
+  useEffect(() => {
+    void loadOrders()
+  }, [loadOrders])
 
   // Tự động kiểm tra trạng thái đơn chuyển khoản ngân hàng mỗi 5 giây khi đang mở hộp thoại.
   useEffect(() => {
@@ -187,7 +240,8 @@ export default function VndShop() {
         return
       }
       setActiveOrder(res.order)
-      setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)])
+      // Tải lại trang đơn hàng đang xem thay vì chèn đơn mới vào đầu trang bất kỳ
+      void loadOrders()
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Không thể tạo đơn hàng.')
     } finally {
@@ -262,11 +316,20 @@ export default function VndShop() {
       const updated = await cancelVndShopOrder(orderId)
       if (activeOrder?.id === orderId) setActiveOrder(updated)
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))
+      setConfirmCancelBankOrderId(null)
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
     } finally {
       setBusyAction(false)
     }
+  }
+
+  const requestCancelOrder = (order: VndShopOrder) => {
+    if (order.provider === 'bank_transfer' && order.status === 'pending') {
+      setConfirmCancelBankOrderId(order.id)
+      return
+    }
+    void handleCancelOrder(order.id)
   }
 
   if (DATA_SOURCE_MODE !== 'api' || config?.features.fiatSandbox === false) {
@@ -469,7 +532,12 @@ export default function VndShop() {
       )}
 
       {authStatus === 'authenticated' && (
-        <section id="my-vnd-orders" className="panel-surface p-5 space-y-4">
+        <section
+          ref={ordersSectionRef}
+          id="my-vnd-orders"
+          aria-busy={ordersLoading}
+          className="panel-surface p-5 space-y-4"
+        >
           <div className="flex items-center gap-2">
             <PackageCheck size={18} className="text-[var(--accent)]" aria-hidden="true" />
             <h2 className="font-sans font-semibold text-base text-[var(--text)]">
@@ -477,9 +545,20 @@ export default function VndShop() {
             </h2>
           </div>
 
+          {ordersError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-xs text-[var(--down)]"
+            >
+              {ordersError}
+            </div>
+          )}
+
           {orders.length === 0 ? (
             <p className="text-xs text-[var(--muted)]">
-              Bạn chưa mua vật phẩm nào. Chọn một vật phẩm ở trên để thanh toán.
+              {ordersLoading
+                ? 'Đang tải đơn hàng của bạn…'
+                : 'Bạn chưa mua vật phẩm nào. Chọn một vật phẩm ở trên để thanh toán.'}
             </p>
           ) : (
             <div className="space-y-3 text-xs">
@@ -560,7 +639,7 @@ export default function VndShop() {
                         <button
                           type="button"
                           disabled={busyAction}
-                          onClick={() => void handleCancelOrder(order.id)}
+                          onClick={() => requestCancelOrder(order)}
                           className="btn-secondary py-1.5 px-3 min-h-[34px] text-xs"
                         >
                           Hủy
@@ -572,6 +651,17 @@ export default function VndShop() {
               })}
             </div>
           )}
+
+          <Pagination
+            page={ordersPage}
+            totalPages={ordersTotalPages}
+            totalItems={ordersTotal}
+            pageSize={SHOP_ORDERS_PAGE_LIMIT}
+            onPageChange={(next) => {
+              setOrdersPage(next)
+              scrollToPageTop(ordersSectionRef.current)
+            }}
+          />
         </section>
       )}
 
@@ -660,7 +750,7 @@ export default function VndShop() {
                   <button
                     type="button"
                     disabled={busyAction}
-                    onClick={() => void handleCancelOrder(activeOrder.id)}
+                    onClick={() => requestCancelOrder(activeOrder)}
                     className="btn-secondary w-full"
                   >
                     Hủy đơn
@@ -896,6 +986,43 @@ export default function VndShop() {
               </div>
             </div>
           ) : null}
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(confirmCancelBankOrderId)}
+        onClose={() => {
+          if (!busyAction) setConfirmCancelBankOrderId(null)
+        }}
+        disableClose={busyAction}
+        title="Xác nhận hủy đơn chuyển khoản"
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-[var(--text)] leading-relaxed">
+            Bạn chưa chuyển khoản phải không? Nếu đã chuyển, đừng hủy — đơn sẽ tự hoàn tất khi tiền
+            về.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => setConfirmCancelBankOrderId(null)}
+              className="btn-primary flex-1"
+            >
+              Giữ lại đơn
+            </button>
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => {
+                if (confirmCancelBankOrderId) void handleCancelOrder(confirmCancelBankOrderId)
+              }}
+              className="btn-secondary flex-1"
+            >
+              {busyAction ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+              <span>Chưa chuyển, hủy đơn</span>
+            </button>
+          </div>
         </div>
       </ModalDialog>
     </div>

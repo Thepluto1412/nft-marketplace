@@ -21,9 +21,11 @@ import StatTiles from '../components/security/StatTiles'
 import DefenseLayers from '../components/security/DefenseLayers'
 import AlertFeed from '../components/security/AlertFeed'
 import BlockedIpPanel from '../components/security/BlockedIpPanel'
+import TelegramCard from '../components/security/TelegramCard'
+import Pagination, { usePageParam } from '../components/Pagination'
 import '../styles/security.css'
 
-const MAX_ALERTS = 200
+const ALERTS_PAGE_LIMIT = 50
 const ALERTS_POLL_MS = 3000
 const SUMMARY_POLL_MS = 15_000
 const BLOCKED_IPS_POLL_MS = 10_000
@@ -32,26 +34,6 @@ const NEW_HIGHLIGHT_MS = 4000
 
 function isAuthError(err: unknown): boolean {
   return err instanceof ApiRequestError && (err.status === 401 || err.status === 403)
-}
-
-function mergeAlerts(existing: SecurityAlert[], incoming: SecurityAlert[]): SecurityAlert[] {
-  const byId = new Map<string, SecurityAlert>()
-  for (const item of existing) {
-    byId.set(item.id, item)
-  }
-  for (const item of incoming) {
-    byId.set(item.id, item)
-  }
-  return Array.from(byId.values())
-    .sort((a, b) => {
-      const ta = Date.parse(a.ts)
-      const tb = Date.parse(b.ts)
-      if (!Number.isNaN(ta) && !Number.isNaN(tb) && tb !== ta) {
-        return tb - ta
-      }
-      return b.ts.localeCompare(a.ts)
-    })
-    .slice(0, MAX_ALERTS)
 }
 
 export default function SecurityMonitor() {
@@ -72,10 +54,21 @@ export default function SecurityMonitor() {
   const [summaryLoading, setSummaryLoading] = useState(false)
 
   const [alerts, setAlerts] = useState<SecurityAlert[]>([])
+  const [alertsTotal, setAlertsTotal] = useState(0)
+  const [alertsTotalPages, setAlertsTotalPages] = useState(1)
+  const [alertsLoaded, setAlertsLoaded] = useState(false)
   const [alertsLoading, setAlertsLoading] = useState(false)
   const [alertsError, setAlertsError] = useState<string | null>(null)
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set())
   const [newBatchCount, setNewBatchCount] = useState(0)
+
+  const alertFeedRef = useRef<HTMLDivElement>(null)
+  // Chưa tải xong lần đầu thì chưa biết tổng số trang: không kẹp để giữ ?page= khi F5 hay mở liên kết
+  const [alertsPage, setAlertsPage] = usePageParam(alertsLoaded ? alertsTotalPages : undefined, {
+    scrollTargetRef: alertFeedRef,
+  })
+  const alertsPageRef = useRef(alertsPage)
+  alertsPageRef.current = alertsPage
 
   const [blockedIps, setBlockedIps] = useState<BlockedIp[]>([])
   const [blockedLoading, setBlockedLoading] = useState(false)
@@ -89,6 +82,9 @@ export default function SecurityMonitor() {
   const seenAlertIdsRef = useRef<Set<string>>(new Set())
   const latestAlertTsRef = useRef<string | undefined>(undefined)
   const alertsInFlightRef = useRef(false)
+  // Bộ đếm yêu cầu: chỉ phản hồi của yêu cầu mới nhất (đổi trang hoặc lượt dò) được ghi vào danh sách
+  const alertsReqRef = useRef(0)
+  const alertsTotalRef = useRef(0)
   const summaryInFlightRef = useRef(false)
   const blockedInFlightRef = useRef(false)
   const lastSummaryAtRef = useRef(0)
@@ -178,98 +174,143 @@ export default function SecurityMonitor() {
     }
   }, [canAdmin, authExpired])
 
-  const loadAlerts = useCallback(async () => {
-    if (!canAdmin || authExpired || alertsInFlightRef.current) return
-    alertsInFlightRef.current = true
-    const isInitial = !initialAlertsLoadedRef.current
-    if (isInitial) setAlertsLoading(true)
-
-    try {
-      const since = isInitial ? undefined : latestAlertTsRef.current
-      const res = await getAlerts(since, 100)
-      setAlertsError(null)
-
-      if (isInitial) {
-        initialAlertsLoadedRef.current = true
-        for (const item of res.alerts) {
-          seenAlertIdsRef.current.add(item.id)
+  const loadAlertsPage = useCallback(
+    async (pageNum: number) => {
+      if (!canAdmin || authExpired) return
+      const reqId = ++alertsReqRef.current
+      alertsInFlightRef.current = true
+      setAlertsLoading(true)
+      try {
+        const res = await getAlerts({ page: pageNum, limit: ALERTS_PAGE_LIMIT })
+        if (reqId !== alertsReqRef.current) return
+        setAlertsError(null)
+        const list = res.items ?? res.alerts
+        setAlerts(list)
+        alertsTotalRef.current = res.total
+        setAlertsTotal(res.total)
+        setAlertsTotalPages(Math.max(1, res.totalPages))
+        setAlertsLoaded(true)
+        if (pageNum === 1) {
+          initialAlertsLoadedRef.current = true
+          seenAlertIdsRef.current = new Set(list.map((a) => a.id))
+          latestAlertTsRef.current = list[0]?.ts
         }
-        const merged = mergeAlerts([], res.alerts)
-        latestAlertTsRef.current = merged[0]?.ts
-        setAlerts(merged)
-      } else {
-        const fresh: SecurityAlert[] = []
-        for (const item of res.alerts) {
-          if (!seenAlertIdsRef.current.has(item.id)) {
-            seenAlertIdsRef.current.add(item.id)
-            fresh.push(item)
-          }
+      } catch (err) {
+        if (reqId !== alertsReqRef.current) return
+        if (isAuthError(err)) {
+          setAuthExpired(true)
+        } else {
+          setAlertsError(err instanceof Error ? err.message : 'Không tải được cảnh báo.')
         }
-
-        if (fresh.length > 0) {
-          setAlerts((prev) => {
-            const next = mergeAlerts(prev, fresh)
-            latestAlertTsRef.current = next[0]?.ts
-            return next
-          })
-
-          const freshIds = fresh.map((item) => item.id)
-          setNewIds((prev) => {
-            const next = new Set(prev)
-            for (const id of freshIds) next.add(id)
-            return next
-          })
-
-          const clearTimer = window.setTimeout(() => {
-            highlightTimersRef.current.delete(clearTimer)
-            setNewIds((prev) => {
-              const next = new Set(prev)
-              for (const id of freshIds) next.delete(id)
-              return next
-            })
-          }, NEW_HIGHLIGHT_MS)
-          highlightTimersRef.current.add(clearTimer)
-
-          setNewBatchCount(fresh.length)
-          if (batchTimerRef.current !== null) {
-            window.clearTimeout(batchTimerRef.current)
-          }
-          batchTimerRef.current = window.setTimeout(() => {
-            batchTimerRef.current = null
-            setNewBatchCount(0)
-          }, NEW_HIGHLIGHT_MS)
-
-          requestSummaryRefresh()
-          if (fresh.some((item) => item.type === 'IP_BLOCKED')) {
-            void loadBlockedIps()
-          }
+      } finally {
+        if (reqId === alertsReqRef.current) {
+          alertsInFlightRef.current = false
+          setAlertsLoading(false)
         }
       }
+    },
+    [canAdmin, authExpired],
+  )
+
+  const pollNewAlerts = useCallback(async () => {
+    if (!canAdmin || authExpired || alertsInFlightRef.current || alertsPageRef.current !== 1) return
+    if (!initialAlertsLoadedRef.current) {
+      await loadAlertsPage(1)
+      return
+    }
+    const reqId = ++alertsReqRef.current
+    // Chỉ ghi kết quả khi chưa có yêu cầu mới hơn và người dùng vẫn đang xem trang 1
+    const isCurrent = () => reqId === alertsReqRef.current && alertsPageRef.current === 1
+    alertsInFlightRef.current = true
+    try {
+      // Dò nhẹ: chỉ lấy cảnh báo từ mốc mới nhất đã thấy
+      const probe = await getAlerts({
+        since: latestAlertTsRef.current,
+        page: 1,
+        limit: ALERTS_PAGE_LIMIT,
+      })
+      if (!isCurrent()) return
+      setAlertsError(null)
+      const probeList = probe.items ?? probe.alerts
+      if (!probeList.some((item) => !seenAlertIdsRef.current.has(item.id))) return
+
+      // Có cảnh báo mới: tải lại trang 1 để danh sách và tổng số khớp đúng với máy chủ
+      const res = await getAlerts({ page: 1, limit: ALERTS_PAGE_LIMIT })
+      if (!isCurrent()) return
+      const list = res.items ?? res.alerts
+      const fresh = list.filter((item) => !seenAlertIdsRef.current.has(item.id))
+      const newCount = Math.max(fresh.length, res.total - alertsTotalRef.current)
+
+      seenAlertIdsRef.current = new Set(list.map((a) => a.id))
+      latestAlertTsRef.current = list[0]?.ts ?? latestAlertTsRef.current
+      alertsTotalRef.current = res.total
+      setAlerts(list)
+      setAlertsTotal(res.total)
+      setAlertsTotalPages(Math.max(1, res.totalPages))
+
+      if (fresh.length === 0) return
+
+      const freshIds = fresh.map((item) => item.id)
+      setNewIds((prev) => {
+        const next = new Set(prev)
+        for (const id of freshIds) next.add(id)
+        return next
+      })
+
+      const clearTimer = window.setTimeout(() => {
+        highlightTimersRef.current.delete(clearTimer)
+        setNewIds((prev) => {
+          const next = new Set(prev)
+          for (const id of freshIds) next.delete(id)
+          return next
+        })
+      }, NEW_HIGHLIGHT_MS)
+      highlightTimersRef.current.add(clearTimer)
+
+      setNewBatchCount(newCount)
+      if (batchTimerRef.current !== null) {
+        window.clearTimeout(batchTimerRef.current)
+      }
+      batchTimerRef.current = window.setTimeout(() => {
+        batchTimerRef.current = null
+        setNewBatchCount(0)
+      }, NEW_HIGHLIGHT_MS)
+
+      requestSummaryRefresh()
+      if (fresh.some((item) => item.type === 'IP_BLOCKED')) {
+        void loadBlockedIps()
+      }
     } catch (err) {
+      if (!isCurrent()) return
       if (isAuthError(err)) {
         setAuthExpired(true)
       } else {
         setAlertsError(err instanceof Error ? err.message : 'Không tải được cảnh báo.')
       }
     } finally {
-      alertsInFlightRef.current = false
-      setAlertsLoading(false)
+      if (reqId === alertsReqRef.current) {
+        alertsInFlightRef.current = false
+      }
     }
-  }, [canAdmin, authExpired, requestSummaryRefresh, loadBlockedIps])
+  }, [canAdmin, authExpired, loadAlertsPage, requestSummaryRefresh, loadBlockedIps])
 
   useEffect(() => {
     if (!canAdmin || authExpired) return
-    void loadAlerts()
+    void loadAlertsPage(alertsPage)
+  }, [canAdmin, authExpired, alertsPage, loadAlertsPage])
+
+  useEffect(() => {
+    if (!canAdmin || authExpired) return
     void loadSummary()
     void loadBlockedIps()
-  }, [canAdmin, authExpired, loadAlerts, loadSummary, loadBlockedIps])
+  }, [canAdmin, authExpired, loadSummary, loadBlockedIps])
 
   useEffect(() => {
     if (!canAdmin || paused || authExpired) return
 
     const alertsTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadAlerts()
+      if (document.visibilityState === 'visible' && alertsPage === 1) {
+        void pollNewAlerts()
       }
     }, ALERTS_POLL_MS)
 
@@ -290,7 +331,7 @@ export default function SecurityMonitor() {
       window.clearInterval(summaryTimer)
       window.clearInterval(blockedTimer)
     }
-  }, [canAdmin, paused, authExpired, loadAlerts, loadSummary, loadBlockedIps])
+  }, [canAdmin, paused, authExpired, alertsPage, pollNewAlerts, loadSummary, loadBlockedIps])
 
   const handleChangeMode = async (next: SecurityMode) => {
     if (!canAdmin || modeBusy) return
@@ -467,7 +508,7 @@ export default function SecurityMonitor() {
           <DefenseLayers summary={summary} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-            <div className="lg:col-span-2 min-w-0">
+            <div ref={alertFeedRef} className="lg:col-span-2 min-w-0 space-y-3">
               <AlertFeed
                 alerts={alerts}
                 newIds={newIds}
@@ -476,9 +517,16 @@ export default function SecurityMonitor() {
                 error={alertsError}
                 authExpired={authExpired}
               />
+              <Pagination
+                page={alertsPage}
+                totalPages={alertsTotalPages}
+                totalItems={alertsTotal}
+                pageSize={ALERTS_PAGE_LIMIT}
+                onPageChange={(next) => setAlertsPage(next)}
+              />
             </div>
 
-            <div className="lg:col-span-1 min-w-0">
+            <div className="lg:col-span-1 min-w-0 space-y-5">
               <BlockedIpPanel
                 items={blockedIps}
                 loading={blockedLoading}
@@ -486,6 +534,7 @@ export default function SecurityMonitor() {
                 onBlockIp={handleBlockIp}
                 onUnblockIp={handleUnblockIp}
               />
+              <TelegramCard />
             </div>
           </div>
         </div>

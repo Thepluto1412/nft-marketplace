@@ -39,6 +39,7 @@ function createAlertSink({
   logger = console,
   perIpPerMin = 30,
   globalPerMin = 300,
+  notifier = null,
   now = Date.now,
 }) {
   const ipCounts = new Map();
@@ -97,6 +98,9 @@ function createAlertSink({
       };
 
       await db.collection(COLLECTIONS.alerts).insertOne(doc);
+      if (notifier && typeof notifier.notifyAlert === 'function') {
+        Promise.resolve(notifier.notifyAlert(doc)).catch(() => {});
+      }
       return true;
     } catch (err) {
       logger.error('[alerts] Lỗi ghi cảnh báo:', err);

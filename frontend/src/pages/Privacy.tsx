@@ -34,7 +34,7 @@ export default function Privacy() {
             1. Ai xử lý dữ liệu
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Nhóm sinh viên thực hiện đồ án Atalier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án. Hai dịch vụ bên ngoài xử lý một phần dữ liệu cho máy chủ: Resend gửi email (nhận địa chỉ email và nội dung thư như mã xác minh, liên kết đặt lại mật khẩu, biên nhận); SePay báo các khoản chuyển khoản vào tài khoản nhận tiền của Cửa hàng VND (gửi cho máy chủ số tiền, nội dung chuyển khoản và mã giao dịch; diễn giải của ngân hàng có thể kèm tên người chuyển).
+            Nhóm sinh viên thực hiện đồ án Atalier. Dữ liệu chỉ dùng cho việc vận hành và chấm điểm đồ án. Các dịch vụ bên ngoài xử lý một phần dữ liệu cho máy chủ gồm: Resend gửi email (nhận địa chỉ email và nội dung thư như mã xác minh, liên kết đặt lại mật khẩu, biên nhận); SePay báo các khoản chuyển khoản vào tài khoản nhận tiền của Cửa hàng VND (gửi cho máy chủ số tiền, nội dung chuyển khoản và mã giao dịch; diễn giải của ngân hàng có thể kèm tên người chuyển); Telegram (khi bật): máy chủ gửi bản tóm tắt cảnh báo bảo mật và thông báo đơn hàng tới tài khoản hoặc nhóm Telegram của quản trị viên. Tin cảnh báo gồm loại cảnh báo, mã luật hoặc tên thao tác quản trị, địa chỉ IP đã che bớt, thời điểm, và với cảnh báo thanh toán thì thêm mã đơn và số tiền; tin đơn hàng gồm mã đơn, số tiền, tên vật phẩm và cách thanh toán. Tin không có email, tên đăng nhập, địa chỉ ví đầy đủ hay số tài khoản.
           </p>
         </section>
 
@@ -74,7 +74,7 @@ export default function Privacy() {
               Chống dò mật khẩu: tên đăng nhập và địa chỉ IP của các lần đăng nhập sai, tự xóa 15 phút sau lần sai gần nhất.
             </li>
             <li>
-              Cảnh báo bảo mật: địa chỉ IP, loại sự kiện, đường dẫn bị gọi, tên đăng nhập bị thử (nếu có) và báo cáo vi phạm CSP do trình duyệt tự gửi (chỉ thị bị vi phạm, nguồn bị chặn, đường dẫn trang), giữ 90 ngày.
+              Cảnh báo bảo mật: địa chỉ IP, loại sự kiện, đường dẫn bị gọi, tên đăng nhập bị thử (nếu có) và báo cáo vi phạm CSP do trình duyệt tự gửi (chỉ thị bị vi phạm, nguồn bị chặn, đường dẫn trang), giữ 90 ngày. Khi bật thông báo Telegram, máy chủ chuyển tiếp bản tóm tắt cảnh báo tới tài khoản hoặc nhóm Telegram của quản trị viên với địa chỉ IP đã che bớt và không gửi kèm email, tên hay dữ liệu thô.
             </li>
             <li>
               Giới hạn tốc độ: số yêu cầu theo IP, chỉ giữ trong bộ nhớ máy chủ và mất khi khởi động lại.

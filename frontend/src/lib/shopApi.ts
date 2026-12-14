@@ -1,5 +1,6 @@
 import { apiGet, apiSend } from './http'
 import type { BankTransferDetails } from './fiatApi'
+import type { UserRef } from './supportApi'
 import type { EventTicketInput, GameItemInput, MusicCoverInput } from './templateArt'
 import type { MotifId } from '../art/diaHinh'
 
@@ -30,6 +31,7 @@ export type VndShopOrderStatus =
   | 'paid_processing'
   | 'completed'
   | 'refund_required'
+  | 'refunded'
   | 'failed'
   | 'cancelled'
 
@@ -39,7 +41,7 @@ export interface VndShopOrder {
   itemName: string
   art: VndItemArt
   provider: VndShopProvider
-  simulated: boolean
+  simulated?: boolean
   offChain: true
   amountVnd: number
   payToAddress: string | null
@@ -50,9 +52,32 @@ export interface VndShopOrder {
   claimCode: string | null
   statusNote: string | null
   refundReason: string | null
+  refundNote?: string | null
   createdAt: string | null
   paidAt: string | null
+  refundedAt?: string | null
   expiresAt: string | null
+}
+
+export interface AdminShopOrder extends VndShopOrder {
+  providerTxId: string | null
+  providerCode: string | null
+  user: UserRef | null
+}
+
+export interface SepayStatusSummary {
+  lastSeenAt: string | null
+  lastOutcome: string | null
+  unmatched30d: number
+}
+
+export interface AdminShopOrdersResponse {
+  items: AdminShopOrder[]
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  sepay: SepayStatusSummary
 }
 
 export interface VndShopMethods {
@@ -74,6 +99,7 @@ export const SHOP_ORDER_BADGE: Record<VndShopOrderStatus, { label: string; class
   paid_processing: { label: 'Đang xử lý', className: 'badge badge-accent' },
   completed: { label: 'Đã sở hữu', className: 'badge badge-up' },
   refund_required: { label: 'Cần hoàn tiền', className: 'badge badge-down' },
+  refunded: { label: 'Đã hoàn tiền', className: 'badge' },
   failed: { label: 'Thất bại', className: 'badge badge-down' },
   cancelled: { label: 'Đã hủy', className: 'badge' },
 }
@@ -85,9 +111,30 @@ export function fetchVndShopItems(
   return apiGet(`/api/shop/items${qs}`)
 }
 
-export async function fetchMyVndOrders(): Promise<VndShopOrder[]> {
-  const res = await apiGet<{ items: VndShopOrder[] }>('/api/shop/orders')
-  return res.items
+export interface MyVndOrdersPage {
+  items: VndShopOrder[]
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  counts?: {
+    all: number
+    completed: number
+    pending: number
+  }
+}
+
+export function fetchMyVndOrders(params?: {
+  page?: number
+  limit?: number
+  status?: VndShopOrderStatus | ''
+}): Promise<MyVndOrdersPage> {
+  const qs = new URLSearchParams()
+  if (params?.page !== undefined) qs.set('page', String(params.page))
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit))
+  if (params?.status) qs.set('status', params.status)
+  const s = qs.toString()
+  return apiGet<MyVndOrdersPage>(`/api/shop/orders${s ? `?${s}` : ''}`)
 }
 
 export async function getVndShopOrder(orderId: string): Promise<VndShopOrder> {
@@ -120,6 +167,45 @@ export async function cancelVndShopOrder(orderId: string): Promise<VndShopOrder>
   const res = await apiSend<{ order: VndShopOrder }>(
     'POST',
     `/api/shop/orders/${encodeURIComponent(orderId)}/cancel`,
+  )
+  return res.order
+}
+
+export function adminListShopOrders(params: {
+  status?: string
+  provider?: string
+  page?: number
+  limit?: number
+}): Promise<AdminShopOrdersResponse> {
+  const qs = new URLSearchParams()
+  if (params.status) qs.set('status', params.status)
+  if (params.provider) qs.set('provider', params.provider)
+  if (params.page !== undefined) qs.set('page', String(params.page))
+  if (params.limit !== undefined) qs.set('limit', String(params.limit))
+  const s = qs.toString()
+  return apiGet<AdminShopOrdersResponse>(`/api/admin/shop-orders${s ? `?${s}` : ''}`)
+}
+
+export async function adminConfirmShopOrderPaid(
+  orderId: string,
+  note: string,
+): Promise<AdminShopOrder> {
+  const res = await apiSend<{ order: AdminShopOrder }>(
+    'POST',
+    `/api/admin/shop-orders/${encodeURIComponent(orderId)}/confirm-paid`,
+    { note },
+  )
+  return res.order
+}
+
+export async function adminMarkShopOrderRefunded(
+  orderId: string,
+  note: string,
+): Promise<AdminShopOrder> {
+  const res = await apiSend<{ order: AdminShopOrder }>(
+    'POST',
+    `/api/admin/shop-orders/${encodeURIComponent(orderId)}/mark-refunded`,
+    { note },
   )
   return res.order
 }

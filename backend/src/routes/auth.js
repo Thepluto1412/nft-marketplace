@@ -185,7 +185,7 @@ function consentRequiredError() {
 /**
  * Router xác thực tài khoản gắn tại /api/auth.
  */
-function createAuthRouter({ db, config, rateLimits = {} }) {
+function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
   const router = express.Router();
   const mode = config.mode ?? 'IDS';
   const authLimiter = createRateLimiter('auth', { db, overrides: rateLimits, mode });
@@ -355,7 +355,7 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
         message: `Đăng nhập sai cho tài khoản "${safeUsername}"`,
         evidence: { username: safeUsername, failures: ipFails },
         action: loginAction,
-      });
+      }, notifier);
 
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Tên đăng nhập hoặc mật khẩu không đúng');
     }
@@ -530,7 +530,7 @@ function createAuthRouter({ db, config, rateLimits = {} }) {
       if (nextTicket && nextTicket.attempts >= 5) {
         await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       }
-      await recordTwoFaFailure(db, config, req, user, nowMs);
+      await recordTwoFaFailure(db, config, req, user, nowMs, { notifier });
       throw new ApiError(401, 'TWOFA_INVALID', 'Mã xác thực không đúng hoặc đã hết hạn.');
     }
 

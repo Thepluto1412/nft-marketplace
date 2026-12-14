@@ -109,13 +109,22 @@ export async function withdrawKyc(): Promise<void> {
   await apiSend<void>('DELETE', '/api/me/kyc')
 }
 
-export async function listKycRequests(
+export interface AdminKycPage {
+  items: AdminKycItem[]
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export function listKycRequests(
   status: 'pending' | 'approved' | 'rejected',
-): Promise<AdminKycItem[]> {
-  const res = await apiGet<{ items: AdminKycItem[] }>(
-    `/api/admin/kyc?status=${encodeURIComponent(status)}`,
-  )
-  return res.items
+  params?: { page?: number; limit?: number },
+): Promise<AdminKycPage> {
+  const qs = new URLSearchParams({ status })
+  if (params?.page !== undefined) qs.set('page', String(params.page))
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit))
+  return apiGet<AdminKycPage>(`/api/admin/kyc?${qs.toString()}`)
 }
 
 export async function approveKyc(userId: string): Promise<AdminKycItem> {

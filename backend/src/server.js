@@ -1,5 +1,8 @@
 'use strict';
 
+// Đặt trước mọi kết nối ra ngoài (RPC, email, Telegram). Lý do: xem src/net/outbound.js.
+require('./net/outbound').configureOutboundNetwork();
+
 let config;
 try {
   config = require('./config');

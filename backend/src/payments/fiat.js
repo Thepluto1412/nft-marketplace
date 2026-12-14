@@ -304,19 +304,34 @@ function verifySepayApiKey(authHeader, expectedKey) {
   return crypto.timingSafeEqual(suppliedHash, expectedHash);
 }
 
+// Tài khoản VietinBank cá nhân / hộ kinh doanh chỉ báo biến động số dư cho SePay khi nội dung
+// chuyển khoản bắt đầu bằng từ khóa SEVQR (ghi trên trang tài khoản trong SePay và tài liệu tạo QR của SePay).
+// Thiếu từ khóa này thì SePay không thấy giao dịch, nên webhook không bao giờ được gửi.
+const VIETINBANK_BIN = '970415';
+const SEPAY_VIETINBANK_KEYWORD = 'SEVQR';
+
+/**
+ * Nội dung chuyển khoản của một đơn: mã đơn, thêm tiền tố SEVQR khi tài khoản nhận là VietinBank.
+ */
+function buildTransferContent(bankBin, orderId) {
+  const id = String(orderId ?? '').trim();
+  return String(bankBin ?? '').trim() === VIETINBANK_BIN ? `${SEPAY_VIETINBANK_KEYWORD} ${id}` : id;
+}
+
 function buildBankTransferDetails({ cfg, order }) {
+  const content = buildTransferContent(cfg.bankBin, order._id);
   const payload = buildVietQrPayload({
     bankBin: cfg.bankBin,
     accountNumber: cfg.accountNumber,
     amountVnd: order.amountVnd,
-    description: order._id,
+    description: content,
   });
   return {
     bankBin: cfg.bankBin,
     bankName: cfg.bankName,
     accountNumber: cfg.accountNumber,
     accountName: cfg.accountName,
-    transferCode: order._id,
+    transferCode: content,
     qrPayload: payload,
     qrDataUri: renderQrSvgDataUri(payload),
   };
@@ -381,6 +396,7 @@ module.exports = {
   verifyMomoSignature,
   createMomoSandboxPayment,
   verifySepayApiKey,
+  buildTransferContent,
   buildBankTransferDetails,
   toPublicFiatOrder,
   toAdminFiatOrder,

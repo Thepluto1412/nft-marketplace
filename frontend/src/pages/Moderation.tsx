@@ -33,6 +33,8 @@ import {
 import ModalDialog from '../components/ModalDialog'
 import ModerationNoteModal from '../components/ModerationNoteModal'
 import TicketThread from '../components/TicketThread'
+import Pagination from '../components/Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
 
 type ModerationTab = 'reports' | 'tickets' | 'hidden'
 
@@ -392,28 +394,6 @@ export default function Moderation() {
                     <option value="">Tất cả</option>
                   </select>
                 </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    disabled={reportPage <= 1 || reportsLoading}
-                    onClick={() => setReportPage((p) => Math.max(1, p - 1))}
-                    className="btn-secondary py-1.5 px-3 min-h-[32px]"
-                  >
-                    Trang trước
-                  </button>
-                  <span className="tabular font-mono text-[var(--muted)]">
-                    Trang {reportPage}/{reportPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={reportPage >= reportPages || reportsLoading}
-                    onClick={() => setReportPage((p) => Math.min(reportPages, p + 1))}
-                    className="btn-secondary py-1.5 px-3 min-h-[32px]"
-                  >
-                    Trang sau
-                  </button>
-                </div>
               </div>
 
               {reportsError && (
@@ -502,6 +482,17 @@ export default function Moderation() {
                   ))}
                 </ul>
               )}
+
+              <Pagination
+                page={reportPage}
+                totalPages={reportPages}
+                totalItems={reportTotal}
+                pageSize={PAGE_LIMIT}
+                onPageChange={(next) => {
+                  setReportPage(next)
+                  scrollToPageTop()
+                }}
+              />
             </section>
           )}
 
@@ -531,28 +522,6 @@ export default function Moderation() {
                     <option value="closed">{TICKET_STATUS_LABELS.closed}</option>
                     <option value="">Tất cả</option>
                   </select>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    disabled={ticketPage <= 1 || ticketsLoading}
-                    onClick={() => setTicketPage((p) => Math.max(1, p - 1))}
-                    className="btn-secondary py-1.5 px-3 min-h-[32px]"
-                  >
-                    Trang trước
-                  </button>
-                  <span className="tabular font-mono text-[var(--muted)]">
-                    Trang {ticketPage}/{ticketPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={ticketPage >= ticketPages || ticketsLoading}
-                    onClick={() => setTicketPage((p) => Math.min(ticketPages, p + 1))}
-                    className="btn-secondary py-1.5 px-3 min-h-[32px]"
-                  >
-                    Trang sau
-                  </button>
                 </div>
               </div>
 
@@ -610,6 +579,17 @@ export default function Moderation() {
                   })}
                 </div>
               )}
+
+              <Pagination
+                page={ticketPage}
+                totalPages={ticketPages}
+                totalItems={ticketTotal}
+                pageSize={PAGE_LIMIT}
+                onPageChange={(next) => {
+                  setTicketPage(next)
+                  scrollToPageTop()
+                }}
+              />
 
               {selectedTicketId && (
                 <div className="pt-4 border-t border-[var(--line)] space-y-4">

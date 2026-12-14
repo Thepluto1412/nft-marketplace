@@ -102,8 +102,9 @@ function getTwoFaLockRetryAfterSec(recentFailures, nowMs = Date.now()) {
 
 /**
  * Ghi cảnh báo vào bảng alerts không chặn luồng trả phản hồi HTTP.
+ * Có notifier thì chuyển tiếp cảnh báo cho bot Telegram sau khi ghi xong.
  */
-function emitAlert(db, config, req, payload) {
+function emitAlert(db, config, req, payload, notifier = null) {
   const fallbackMode = config?.mode ?? 'IDS';
   Promise.resolve()
     .then(async () => {
@@ -116,12 +117,16 @@ function emitAlert(db, config, req, payload) {
       } catch {
         mode = fallbackMode;
       }
-      await db.collection(COLLECTIONS.alerts).insertOne({
+      const doc = {
         ts: new Date(),
         ip: req.ip,
         mode,
         ...payload,
-      });
+      };
+      await db.collection(COLLECTIONS.alerts).insertOne(doc);
+      if (notifier && typeof notifier.notifyAlert === 'function') {
+        Promise.resolve(notifier.notifyAlert(doc)).catch(() => {});
+      }
     })
     .catch((err) => {
       console.error('[auth] Lỗi ghi cảnh báo:', err);
@@ -137,7 +142,7 @@ async function recordTwoFaFailure(
   req,
   user,
   nowMs = Date.now(),
-  { emitCodeAlert = true } = {},
+  { emitCodeAlert = true, notifier = null } = {},
 ) {
   const cutoffDate = new Date(nowMs - TWOFA_WINDOW_MS);
   const nowDate = new Date(nowMs);
@@ -168,7 +173,7 @@ async function recordTwoFaFailure(
       message: `Sai mã xác thực hai lớp cho tài khoản "${label}"`,
       evidence,
       action: 'logged',
-    });
+    }, notifier);
   }
 
   if (failures === TWOFA_LOCK_AFTER) {
@@ -178,7 +183,7 @@ async function recordTwoFaFailure(
       message: `Khóa nhập mã 2FA 15 phút cho tài khoản "${label}" sau 5 lần sai`,
       evidence,
       action: 'locked',
-    });
+    }, notifier);
   }
 
   return failures;

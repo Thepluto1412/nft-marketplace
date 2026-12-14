@@ -80,27 +80,37 @@ function formatBlockedItem(entry) {
 /**
  * Router giám sát và điều khiển bảo mật dành cho quản trị viên, gắn tại /api/admin/security.
  */
-function createAdminSecurityRouter({ db, modeStore, blockStore, audit = null }) {
+function createAdminSecurityRouter({ db, modeStore, blockStore, audit = null, notifier = null }) {
   const router = express.Router();
   router.use(attachUser({ db }), requireAdmin({ db }));
 
   router.get('/alerts', async (req, res) => {
     const q = parseQuery(req.query, {
       since: isoDate,
+      page: intInRange(1, 10000),
       limit: intInRange(1, 200),
     });
+    const page = q.page ?? 1;
     const limit = q.limit ?? 50;
+    const skip = (page - 1) * limit;
     const filter = q.since ? { ts: { $gte: q.since } } : {};
 
-    const docs = await db
-      .collection(COLLECTIONS.alerts)
-      .find(filter)
-      .sort({ ts: -1, _id: -1 })
-      .limit(limit)
-      .toArray();
+    const col = db.collection(COLLECTIONS.alerts);
+    const [docs, total] = await Promise.all([
+      col.find(filter).sort({ ts: -1, _id: -1 }).skip(skip).limit(limit).toArray(),
+      col.countDocuments(filter),
+    ]);
+
+    const items = docs.map(formatAlert);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
 
     res.json({
-      alerts: docs.map(formatAlert),
+      items,
+      alerts: items,
+      page,
+      limit,
+      total,
+      totalPages,
       serverTime: new Date().toISOString(),
     });
   });
@@ -221,6 +231,55 @@ function createAdminSecurityRouter({ db, modeStore, blockStore, audit = null }) 
     });
 
     res.json({ mode: nextMode });
+  });
+
+  router.get('/telegram', async (req, res) => {
+    parseQuery(req.query, {});
+    res.json({
+      configured: Boolean(notifier?.configured),
+      chatIdSet: Boolean(notifier?.chatIdSet),
+      types: Array.isArray(notifier?.alertTypes) ? notifier.alertTypes : [],
+    });
+  });
+
+  router.post('/telegram/test', async (req, res) => {
+    if (!notifier?.enabled) {
+      res.status(200).json({ ok: false });
+      return;
+    }
+    const result = await notifier.sendTest();
+    audit?.log(req, 'security.telegram_test', 'Gửi tin thử kết nối Telegram', {
+      ok: Boolean(result?.ok),
+    });
+    res.status(200).json({ ok: Boolean(result?.ok) });
+  });
+
+  router.get('/telegram/chats', async (req, res) => {
+    parseQuery(req.query, {});
+    if (!notifier?.configured) {
+      throw new ApiError(
+        400,
+        'TELEGRAM_NOT_CONFIGURED',
+        'Chưa cấu hình TELEGRAM_BOT_TOKEN trên máy chủ.',
+      );
+    }
+    let items;
+    try {
+      items = await notifier.findChats();
+    } catch (err) {
+      const reasons = {
+        TELEGRAM_UNAUTHORIZED:
+          'Telegram không nhận token bot (sai hoặc đã bị thu hồi). Kiểm tra lại TELEGRAM_BOT_TOKEN trên máy chủ.',
+        TELEGRAM_CONFLICT:
+          'Bot đang dùng webhook nên không đọc được tin nhắn mới. Tắt webhook của bot rồi thử lại.',
+      };
+      const code = reasons[err?.code] ? err.code : 'TELEGRAM_UNAVAILABLE';
+      throw new ApiError(502, code, reasons[code] ?? 'Không kết nối được Telegram. Hãy thử lại sau.');
+    }
+    audit?.log(req, 'security.telegram_chats', 'Tra cứu danh sách chat ID của bot Telegram', {
+      count: items.length,
+    });
+    res.status(200).json({ items });
   });
 
   return router;

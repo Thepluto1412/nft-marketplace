@@ -150,8 +150,13 @@ function buildQueryPath(base: string, params?: Record<string, string | number | 
   return str ? `${base}?${str}` : base
 }
 
-export function listMyTickets(): Promise<{ items: TicketSummary[] }> {
-  return apiGet<{ items: TicketSummary[] }>('/api/support/tickets')
+export function listMyTickets(params?: {
+  page?: number
+  limit?: number
+}): Promise<Paged<TicketSummary> & { totalPages: number }> {
+  return apiGet<Paged<TicketSummary> & { totalPages: number }>(
+    buildQueryPath('/api/support/tickets', params),
+  )
 }
 
 export function createTicket(input: {

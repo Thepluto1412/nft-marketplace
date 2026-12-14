@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const express = require('express');
 const { isAddress } = require('ethers');
 const { COLLECTIONS, isDuplicateKey } = require('../db');
@@ -80,6 +81,7 @@ async function processPaymentWebhook({
   rawCode,
   fulfillOrder = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const fallbackMode = config?.mode ?? 'IDS';
@@ -140,12 +142,14 @@ async function processPaymentWebhook({
       providerTxId,
       rawCode,
       simulated: false,
+      allowCancelled: provider === 'bank_transfer',
       alerts,
       modeStore,
       fallbackMode,
       req,
       config,
       emailTransport,
+      notifier,
       now,
     });
   }
@@ -368,6 +372,7 @@ function createMomoIpnRouter({
   modeStore = null,
   fulfillOrder = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -426,6 +431,7 @@ function createMomoIpnRouter({
         rawCode: resultCode,
         fulfillOrder,
         emailTransport,
+        notifier,
         now,
       });
 
@@ -447,14 +453,30 @@ function createMomoIpnRouter({
   return router;
 }
 
+function detectSepayAuthScheme(authHeader) {
+  const trimmed = String(authHeader ?? '').trim();
+  if (!trimmed) return 'không có';
+  const firstToken = trimmed.split(/\s+/, 1)[0].toLowerCase();
+  if (firstToken === 'apikey') return 'Apikey';
+  if (firstToken === 'bearer') return 'Bearer';
+  return 'khác';
+}
+
 function extractSepayOrderId(body) {
   if (!body || typeof body !== 'object') return '';
   if (typeof body.code === 'string' && ORDER_ID_RE.test(body.code.trim().toUpperCase())) {
     return body.code.trim().toUpperCase();
   }
-  const haystack = `${String(body.content ?? '')} ${String(body.description ?? '')}`;
-  const m = haystack.match(/(ATS?\d{10,16}[A-F0-9]{6,12})/i);
-  return m ? m[1].toUpperCase() : '';
+  const fields = [body.content, body.description];
+  for (const raw of fields) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const compact = raw.replace(/[^A-Za-z0-9]/g, '');
+    const exact = compact.match(/(ATS?\d{14}[A-F0-9]{8})/i);
+    if (exact) return exact[1].toUpperCase();
+    const fallback = compact.match(/(ATS?\d{10,16}[A-F0-9]{6,12})/i);
+    if (fallback) return fallback[1].toUpperCase();
+  }
+  return '';
 }
 
 /**
@@ -469,11 +491,67 @@ function createSepayWebhookRouter({
   modeStore = null,
   fulfillOrder = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const router = express.Router();
   const mode = config?.mode ?? 'IDS';
   const webhookLimiter = createRateLimiter('webhook', { db, overrides: rateLimits, mode });
+
+  const recordSepaySeen = async (lastOutcome) => {
+    try {
+      await db.collection(COLLECTIONS.settings).updateOne(
+        { _id: 'sepay-webhook' },
+        {
+          $set: {
+            lastSeenAt: new Date(now()),
+            lastOutcome: String(lastOutcome).slice(0, 40),
+          },
+        },
+        { upsert: true },
+      );
+    } catch {
+      // Không để lỗi cập nhật dấu vết làm hỏng phản hồi webhook
+    }
+  };
+
+  const recordUnmatchedTransfer = async ({ req, rawTxId, amountVnd }) => {
+    const nowDate = new Date(now());
+    const txKeyPart = rawTxId
+      ? String(rawTxId).slice(0, 64)
+      : `unmatched-${nowDate.getTime()}-${crypto.randomBytes(4).toString('hex')}`;
+    const docId = `bank_transfer:${txKeyPart}`;
+    let inserted = false;
+    try {
+      await db.collection(COLLECTIONS.paymentWebhooks).insertOne({
+        _id: docId,
+        provider: 'bank_transfer',
+        orderId: null,
+        outcome: 'unmatched',
+        amountVnd: Number.isSafeInteger(amountVnd) && amountVnd >= 0 ? amountVnd : 0,
+        receivedAt: nowDate,
+      });
+      inserted = true;
+    } catch (err) {
+      if (!isDuplicateKey(err)) throw err;
+    }
+
+    if (inserted) {
+      await recordFiatAlert(
+        alerts,
+        modeStore,
+        mode,
+        req,
+        'FIAT_UNMATCHED_TRANSFER',
+        'FIAT-sepay-unmatched',
+        'Nhận chuyển khoản SePay không khớp đơn hàng nào',
+        {
+          amountVnd: Number.isSafeInteger(amountVnd) && amountVnd >= 0 ? amountVnd : 0,
+          providerTxId: rawTxId ? String(rawTxId).slice(0, 64) : null,
+        },
+      );
+    }
+  };
 
   router.post(
     '/',
@@ -486,7 +564,8 @@ function createSepayWebhookRouter({
         res.status(404).json({ success: false, message: 'Chuyển khoản SePay chưa được cấu hình' });
         return;
       }
-      if (!verifySepayApiKey(req.get('authorization') || '', cfg.webhookApiKey)) {
+      const authHeader = req.get('authorization') || '';
+      if (!verifySepayApiKey(authHeader, cfg.webhookApiKey)) {
         await recordFiatAlert(
           alerts,
           modeStore,
@@ -495,7 +574,7 @@ function createSepayWebhookRouter({
           'FIAT_BAD_SIGNATURE',
           'FIAT-sepay-apikey',
           'Từ chối webhook SePay vì sai hoặc thiếu Authorization Apikey',
-          { path: req.originalUrl },
+          { path: req.originalUrl, authScheme: detectSepayAuthScheme(authHeader) },
         );
         res.status(401).json({ success: false, message: 'Unauthorized' });
         return;
@@ -503,17 +582,13 @@ function createSepayWebhookRouter({
 
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        await recordSepaySeen('invalid_payload');
         res.status(400).json({ success: false, message: 'Payload không hợp lệ' });
         return;
       }
       if (body.transferType !== 'in') {
+        await recordSepaySeen('ignored');
         res.status(200).json({ success: true, ignored: true });
-        return;
-      }
-
-      const orderId = extractSepayOrderId(body);
-      if (!orderId) {
-        res.status(200).json({ success: true, unmatched: true });
         return;
       }
 
@@ -526,6 +601,14 @@ function createSepayWebhookRouter({
       const amountVnd = Number.isFinite(Number(body.transferAmount))
         ? Math.round(Number(body.transferAmount))
         : -1;
+
+      const orderId = extractSepayOrderId(body);
+      if (!orderId) {
+        await recordUnmatchedTransfer({ req, rawTxId, amountVnd });
+        await recordSepaySeen('unmatched');
+        res.status(200).json({ success: true, unmatched: true });
+        return;
+      }
 
       const out = await processPaymentWebhook({
         db,
@@ -541,9 +624,18 @@ function createSepayWebhookRouter({
         rawCode: String(body.gateway || 'sepay').slice(0, 32),
         fulfillOrder,
         emailTransport,
+        notifier,
         now,
       });
 
+      if (out.outcome === 'not_found') {
+        await recordUnmatchedTransfer({ req, rawTxId, amountVnd });
+        await recordSepaySeen('unmatched');
+        res.status(200).json({ success: true, unmatched: true });
+        return;
+      }
+
+      await recordSepaySeen(out.outcome);
       res.status(200).json({
         success: true,
         outcome: out.outcome,
@@ -566,6 +658,7 @@ function createPaymentsRouter({
   fiatFetcher = null,
   fulfillOrder = null,
   emailTransport = null,
+  notifier = null,
   now = Date.now,
 }) {
   const router = express.Router();
@@ -617,6 +710,7 @@ function createPaymentsRouter({
       rawCode: `${rspCode}/${txStatus}`,
       fulfillOrder,
       emailTransport,
+      notifier,
       now,
     });
 
@@ -913,7 +1007,7 @@ function createAdminFiatOrdersRouter({ db, config, audit = null, now = Date.now 
 
     const ordersCol = db.collection(COLLECTIONS.fiatOrders);
     const [docs, total] = await Promise.all([
-      ordersCol.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      ordersCol.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).toArray(),
       ordersCol.countDocuments(filter),
     ]);
 
@@ -991,4 +1085,5 @@ module.exports = {
   createPaymentsRouter,
   createAdminFiatOrdersRouter,
   processPaymentWebhook,
+  extractSepayOrderId,
 };

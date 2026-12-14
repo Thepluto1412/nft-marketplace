@@ -12,6 +12,9 @@ import {
   type AdminKycItem,
 } from '../lib/kycApi'
 import ModalDialog from '../components/ModalDialog'
+import Pagination, { usePageParam } from '../components/Pagination'
+
+const KYC_PAGE_LIMIT = 20
 
 type KycTab = 'pending' | 'approved' | 'rejected'
 
@@ -44,10 +47,19 @@ export default function AdminKyc() {
   const [tab, setTab] = useState<KycTab>('pending')
   const [loadedTab, setLoadedTab] = useState<KycTab | null>(null)
   const [items, setItems] = useState<AdminKycItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [listLoaded, setListLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [openImageIds, setOpenImageIds] = useState<Set<string>>(() => new Set())
+
+  const listTopRef = useRef<HTMLDivElement>(null)
+  // Chưa tải xong lần đầu thì chưa biết tổng số trang: không kẹp để giữ ?page= khi F5 hay mở liên kết
+  const [page, setPage] = usePageParam(listLoaded ? totalPages : undefined, {
+    scrollTargetRef: listTopRef,
+  })
 
   const [approveTarget, setApproveTarget] = useState<AdminKycItem | null>(null)
   const [rejectTarget, setRejectTarget] = useState<AdminKycItem | null>(null)
@@ -69,9 +81,12 @@ export default function AdminKyc() {
     setLoading(true)
     setLoadError(null)
     try {
-      const next = await listKycRequests(tab)
+      const res = await listKycRequests(tab, { page, limit: KYC_PAGE_LIMIT })
       if (reqId !== reqRef.current) return
-      setItems(next)
+      setItems(res.items)
+      setTotal(res.total)
+      setTotalPages(Math.max(1, res.totalPages))
+      setListLoaded(true)
       setLoadedTab(tab)
     } catch (err) {
       if (reqId !== reqRef.current) return
@@ -79,7 +94,7 @@ export default function AdminKyc() {
     } finally {
       if (reqId === reqRef.current) setLoading(false)
     }
-  }, [canAdmin, kycRequired, tab])
+  }, [canAdmin, kycRequired, tab, page])
 
   useEffect(() => {
     if (!canAdmin || !kycRequired) return
@@ -90,6 +105,7 @@ export default function AdminKyc() {
   const handleSelectTab = (nextTab: KycTab) => {
     if (nextTab === tab) return
     setTab(nextTab)
+    setPage(1, { scroll: false, replace: true })
     setLoadedTab(null)
     setItems([])
     setLoading(true)
@@ -273,7 +289,7 @@ export default function AdminKyc() {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div ref={listTopRef} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div
               role="tablist"
               aria-label="Trạng thái hồ sơ KYC"
@@ -476,6 +492,14 @@ export default function AdminKyc() {
               })
             )}
           </section>
+
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={KYC_PAGE_LIMIT}
+            onPageChange={(next) => setPage(next)}
+          />
         </div>
       )}
 

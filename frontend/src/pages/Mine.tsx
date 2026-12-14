@@ -70,6 +70,10 @@ import HiddenArtPlaceholder from '../components/HiddenArtPlaceholder'
 import ModalDialog from '../components/ModalDialog'
 import ListingModal from '../components/ListingModal'
 import ShopOrdersSection from '../components/ShopOrdersSection'
+import Pagination from '../components/Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
+
+const PORTFOLIO_PAGE_SIZE = 12
 
 type PortfolioTab = 'owned' | 'listed' | 'mint' | 'vnd-shop'
 type MintSourceMode = 'generative' | 'game' | 've-su-kien' | 'am-nhac' | 'uri'
@@ -212,6 +216,9 @@ export default function Mine() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [copiedAddress, setCopiedAddress] = useState(false)
   const [vndOwnedCount, setVndOwnedCount] = useState<number | null>(null)
+  const [ownedPage, setOwnedPage] = useState(1)
+  const [listedPage, setListedPage] = useState(1)
+  const listSectionRef = useRef<HTMLDivElement>(null)
 
   // Modal niêm yết / đổi giá 2 bước & modal hủy niêm yết
   const [listingModal, setListingModal] = useState<{
@@ -311,10 +318,10 @@ export default function Mine() {
       return
     }
     let alive = true
-    void fetchMyVndOrders()
-      .then((list) => {
+    void fetchMyVndOrders({ limit: 1 })
+      .then((res) => {
         if (alive) {
-          setVndOwnedCount(list.filter((o) => o.status === 'completed').length)
+          setVndOwnedCount(res.counts?.completed ?? res.items.filter((o) => o.status === 'completed').length)
         }
       })
       .catch(() => {
@@ -354,6 +361,32 @@ export default function Mine() {
       (t) => Boolean(t.listing) && t.listing!.seller.toLowerCase() === lower,
     )
   }, [myTokens, address])
+
+  const ownedTotalPages = Math.max(1, Math.ceil(ownedTokens.length / PORTFOLIO_PAGE_SIZE))
+  const safeOwnedPage = Math.min(ownedPage, ownedTotalPages)
+  const pagedOwnedTokens = useMemo(() => {
+    const start = (safeOwnedPage - 1) * PORTFOLIO_PAGE_SIZE
+    return ownedTokens.slice(start, start + PORTFOLIO_PAGE_SIZE)
+  }, [ownedTokens, safeOwnedPage])
+
+  const listedTotalPages = Math.max(1, Math.ceil(listedTokens.length / PORTFOLIO_PAGE_SIZE))
+  const safeListedPage = Math.min(listedPage, listedTotalPages)
+  const pagedListedTokens = useMemo(() => {
+    const start = (safeListedPage - 1) * PORTFOLIO_PAGE_SIZE
+    return listedTokens.slice(start, start + PORTFOLIO_PAGE_SIZE)
+  }, [listedTokens, safeListedPage])
+
+  useEffect(() => {
+    if (ownedPage > ownedTotalPages) setOwnedPage(ownedTotalPages)
+  }, [ownedPage, ownedTotalPages])
+
+  useEffect(() => {
+    if (listedPage > listedTotalPages) setListedPage(listedTotalPages)
+  }, [listedPage, listedTotalPages])
+
+  const scrollToListTop = () => {
+    scrollToPageTop(listSectionRef.current)
+  }
 
   const generatedDataUri = useMemo(
     () =>
@@ -939,7 +972,7 @@ export default function Mine() {
       </div>
 
       {/* Thanh Tab (role="tablist" chuẩn a11y, phím mũi tên) */}
-      <div className="border-b border-[var(--hairline)]">
+      <div ref={listSectionRef} className="border-b border-[var(--hairline)]">
         <div role="tablist" aria-label="Các mục trong trang NFT của tôi" className="flex flex-wrap gap-1">
           {TABS.map((tab, idx) => {
             const count = getTabCount(tab.id)
@@ -1047,7 +1080,7 @@ export default function Mine() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
-                    {ownedTokens.map((token) => {
+                    {pagedOwnedTokens.map((token) => {
                       const name = token.meta?.name || token.lot
                       const isSelfSeller = Boolean(
                         token.listing &&
@@ -1230,7 +1263,7 @@ export default function Mine() {
 
               {/* Danh sách thẻ <768px */}
               <div className="md:hidden space-y-3">
-                {ownedTokens.map((token) => {
+                {pagedOwnedTokens.map((token) => {
                   const name = token.meta?.name || token.lot
                   const isSelfSeller = Boolean(
                     token.listing &&
@@ -1382,6 +1415,17 @@ export default function Mine() {
                   )
                 })}
               </div>
+
+              <Pagination
+                page={safeOwnedPage}
+                totalPages={ownedTotalPages}
+                totalItems={ownedTokens.length}
+                pageSize={PORTFOLIO_PAGE_SIZE}
+                onPageChange={(next) => {
+                  setOwnedPage(next)
+                  scrollToListTop()
+                }}
+              />
             </>
           )}
         </section>
@@ -1430,7 +1474,7 @@ export default function Mine() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
-                    {listedTokens.map((token) => {
+                    {pagedListedTokens.map((token) => {
                       const listing = token.listing!
                       const name = token.meta?.name || token.lot
                       const isActive = listing.status === 'active'
@@ -1593,7 +1637,7 @@ export default function Mine() {
 
               {/* Thẻ <768px */}
               <div className="md:hidden space-y-3">
-                {listedTokens.map((token) => {
+                {pagedListedTokens.map((token) => {
                   const listing = token.listing!
                   const name = token.meta?.name || token.lot
                   const isActive = listing.status === 'active'
@@ -1731,6 +1775,17 @@ export default function Mine() {
                   )
                 })}
               </div>
+
+              <Pagination
+                page={safeListedPage}
+                totalPages={listedTotalPages}
+                totalItems={listedTokens.length}
+                pageSize={PORTFOLIO_PAGE_SIZE}
+                onPageChange={(next) => {
+                  setListedPage(next)
+                  scrollToListTop()
+                }}
+              />
             </>
           )}
         </section>

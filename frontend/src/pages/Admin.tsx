@@ -6,6 +6,7 @@ import {
   Users,
   BadgeCheck,
   CreditCard,
+  ShoppingBag,
   Pause,
   Play,
   Percent,
@@ -447,6 +448,18 @@ export default function Admin() {
               </div>
               <p className="text-xs text-[var(--muted)]">
                 Theo dõi đơn thanh toán VNPay / MoMo sandbox và đánh dấu hoàn tiền khi giao NFT không thành công.
+              </p>
+            </Link>
+            <Link
+              to="/admin/shop-orders"
+              className="block panel-surface p-4 space-y-1 hover:border-[var(--edge)] transition-colors duration-180"
+            >
+              <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text)]">
+                <ShoppingBag size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>Đơn Cửa hàng VND</span>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Đối soát chuyển khoản VietQR / SePay, xác nhận nhận tiền thủ công và đánh dấu hoàn tiền cho đơn Cửa hàng VND.
               </p>
             </Link>
           </div>

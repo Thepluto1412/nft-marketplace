@@ -15,6 +15,8 @@ import {
   type AdminUserStatusFilter,
 } from '../lib/adminUsersApi'
 import ModalDialog from '../components/ModalDialog'
+import Pagination from '../components/Pagination'
+import { scrollToPageTop } from '../hooks/usePageParam'
 
 const PAGE_LIMIT = 20
 
@@ -621,30 +623,18 @@ export default function AdminUsers() {
             </>
           )}
 
-          {/* Phân trang, chỉ hiện khi total > limit */}
-          {total > PAGE_LIMIT && (
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--line)] text-xs">
-              <button
-                type="button"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="btn-secondary py-1.5 px-3 min-h-[32px]"
-              >
-                Trang trước
-              </button>
-              <span className="tabular font-mono text-[var(--muted)]">
-                Trang {page}/{totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="btn-secondary py-1.5 px-3 min-h-[32px]"
-              >
-                Trang sau
-              </button>
-            </div>
-          )}
+          {/* Phân trang dùng component chung */}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={PAGE_LIMIT}
+            onPageChange={(next) => {
+              setPage(next)
+              scrollToPageTop()
+            }}
+            className="border-t border-[var(--line)] pt-3"
+          />
         </section>
       )}
 
