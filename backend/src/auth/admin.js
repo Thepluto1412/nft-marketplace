@@ -14,7 +14,7 @@ function requireAdmin({ db }) {
         return next(new ApiError(401, 'UNAUTHENTICATED', 'Bạn cần đăng nhập'));
       }
       const ownerAddress = await getOwnerAddress(db);
-      if (!toPublicUser(req.user, ownerAddress).isAdmin) {
+      if (!toPublicUser(req.user, ownerAddress, req.sessionMethod).isAdmin) {
         return next(
           new ApiError(403, 'FORBIDDEN', 'Chỉ quản trị viên được dùng chức năng này'),
         );

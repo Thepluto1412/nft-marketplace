@@ -55,6 +55,28 @@ function getFiatProviderConfig(config, provider) {
     }
     return null;
   }
+  if (provider === 'paypal') {
+    const p = config?.fiat?.paypal;
+    if (p?.clientId && p?.clientSecret) {
+      const env = p.env === 'live' ? 'live' : 'sandbox';
+      return {
+        clientId: p.clientId,
+        clientSecret: p.clientSecret,
+        env,
+        apiBase:
+          p.apiBase ||
+          (env === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com'),
+        approveHost:
+          p.approveHost ||
+          (env === 'live' ? 'www.paypal.com' : 'www.sandbox.paypal.com'),
+        vndPerUsd:
+          Number.isSafeInteger(p.vndPerUsd) && p.vndPerUsd >= 1000 && p.vndPerUsd <= 1_000_000
+            ? p.vndPerUsd
+            : 25_000,
+      };
+    }
+    return null;
+  }
   return null;
 }
 

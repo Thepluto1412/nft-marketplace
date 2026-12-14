@@ -76,3 +76,7 @@ write_alert \
   "Sao lưu dữ liệu thành công: ${FILE_NAME} (${HUMAN_SIZE})" \
   "{ file: '${FILE_NAME}', bytes: ${BYTES}, sha256: '${SHA16}', kept: ${KEPT} }" \
   || echo "Cảnh báo: không ghi được dòng BACKUP vào bảng alerts." >&2
+
+# Gửi thêm một bản đã mã hóa lên Google Drive (nếu đã cài, xem docs/DEPLOY.md).
+# Lỗi ở bước này tự ghi cảnh báo riêng và không làm hỏng bản sao lưu trên máy chủ.
+sh ./backup-offsite.sh "$FILE_PATH" || echo "Cảnh báo: chưa gửi được bản sao lưu lên Google Drive." >&2

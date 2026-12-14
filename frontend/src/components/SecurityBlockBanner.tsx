@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldBan } from 'lucide-react'
 import Banner from './Banner'
+import { useI18n } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { SECURITY_BLOCK_EVENT, type SecurityBlockDetail } from '../lib/http'
 
 interface ActiveBlock extends SecurityBlockDetail {
@@ -16,6 +18,7 @@ function formatCountdown(totalSec: number): string {
 }
 
 export default function SecurityBlockBanner() {
+  const { t } = useI18n()
   const [block, setBlock] = useState<ActiveBlock | null>(null)
   const [remainingSec, setRemainingSec] = useState<number | null>(null)
   const nextIdRef = useRef(1)
@@ -95,22 +98,21 @@ export default function SecurityBlockBanner() {
             to="/security"
             className="underline font-semibold hover:text-[var(--text)] whitespace-nowrap"
           >
-            Xem chính sách an ninh
+            {t('common.bannerSecurityPolicyLink')}
           </Link>
         }
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <ShieldBan size={14} aria-hidden="true" />
-            <span>IP của bạn đang bị chặn tạm thời</span>
+            <span>{t('common.bannerIpBlockedTitle')}</span>
           </span>
           <span>
-            {block.message} Hệ thống phát hiện nhiều yêu cầu giống tấn công từ địa chỉ IP này.
+            {errorText(block, t)} {t('common.bannerIpBlockedBody')}
           </span>
           {remainingSec !== null && remainingSec > 0 && (
             <span className="font-medium">
-              Tự mở lại sau{' '}
-              <span className="tabular font-mono">{formatCountdown(remainingSec)}</span>
+              {t('common.bannerIpBlockedCountdown', { time: formatCountdown(remainingSec) })}
             </span>
           )}
         </div>
@@ -127,16 +129,16 @@ export default function SecurityBlockBanner() {
           onClick={() => setBlock(null)}
           className="underline font-semibold hover:text-[var(--text)] cursor-pointer"
         >
-          Đóng
+          {t('common.close')}
         </button>
       }
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="inline-flex items-center gap-1.5 font-semibold">
           <ShieldAlert size={14} aria-hidden="true" />
-          <span>Yêu cầu vừa rồi bị tường lửa chặn</span>
+          <span>{t('common.bannerWafBlockedTitle')}</span>
         </span>
-        <span>{block.message}</span>
+        <span>{errorText(block, t)}</span>
       </div>
     </Banner>
   )

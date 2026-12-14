@@ -21,7 +21,7 @@ function createIpBlock({ db, blockStore, now = Date.now }) {
       });
       if (req.user) {
         const ownerAddress = await getOwnerAddress(db);
-        if (toPublicUser(req.user, ownerAddress).isAdmin) {
+        if (toPublicUser(req.user, ownerAddress, req.sessionMethod).isAdmin) {
           return next();
         }
       }

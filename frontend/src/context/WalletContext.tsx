@@ -11,6 +11,7 @@ import { BrowserProvider, type JsonRpcSigner } from 'ethers'
 import { ACTIVE_NETWORK, NETWORKS, type NetworkConfig } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { decodeError, decodeErrorText } from '../chain/errors'
+import { getCurrentLang, translateFor } from '../i18n'
 import { formatEth } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 import { loadRuntimeConfig } from '../lib/runtimeConfig'
@@ -149,7 +150,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const eth = getInjectedEthereum()
       if (!eth) {
         if (requestAccounts) {
-          setError('Chưa phát hiện ví MetaMask trong trình duyệt.')
+          setError(translateFor(getCurrentLang(), 'common.walletNoMetamask'))
         }
         return
       }
@@ -210,7 +211,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     async (target: NetworkConfig = ACTIVE_NETWORK) => {
       const eth = getInjectedEthereum()
       if (!eth) {
-        setError('Chưa phát hiện ví MetaMask trong trình duyệt.')
+        setError(translateFor(getCurrentLang(), 'common.walletNoMetamask'))
         return
       }
 

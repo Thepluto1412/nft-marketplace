@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { ExternalLink, X, CheckCircle2, AlertCircle, Loader2, Info } from 'lucide-react'
 import { ACTIVE_NETWORK, txLink } from '../chain/networks'
+import { useI18n } from '../i18n'
 
 export type ToastType = 'signing' | 'pending' | 'success' | 'error' | 'neutral'
 
@@ -55,6 +56,7 @@ function shortTxHash(hash: string): string {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [celebrationLot, setCelebrationLot] = useState<string | null>(null)
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
@@ -181,7 +183,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => removeToast(toast.id)}
                   className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1 cursor-pointer rounded"
-                  aria-label="Đóng thông báo"
+                  aria-label={t('common.dismissNotice')}
                 >
                   <X size={14} />
                 </button>
@@ -202,7 +204,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)] hover:underline"
                     >
-                      <span>Xem trên Explorer ({shortTxHash(toast.hash)})</span>
+                      <span>{t('common.toastViewExplorer', { hash: shortTxHash(toast.hash) })}</span>
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   ) : (
@@ -253,12 +255,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </div>
 
             <div className="space-y-1.5">
-              <span className="badge badge-up">Đã xác nhận on-chain</span>
+              <span className="badge badge-up">{t('common.toastOnChainConfirmed')}</span>
               <h3 id="celebration-title" className="font-sans font-semibold text-xl text-[var(--text)] pt-1">
-                Đã mua {celebrationLot}
+                {t('common.toastBoughtLot', { lot: celebrationLot })}
               </h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Tác phẩm đã được chuyển vào ví của bạn trên sổ cái {ACTIVE_NETWORK.name}.
+                {t('common.toastTransferredToWallet', { network: ACTIVE_NETWORK.name })}
               </p>
             </div>
 
@@ -269,7 +271,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 onClick={() => setCelebrationLot(null)}
                 className="btn-primary w-full text-xs py-2.5"
               >
-                Tiếp tục giao dịch
+                {t('common.toastContinueTrading')}
               </button>
             </div>
           </div>

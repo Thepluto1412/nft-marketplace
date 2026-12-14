@@ -103,7 +103,7 @@ describe('VietQR EMVCo & SePay Webhook (/api/payments/sepay/webhook)', () => {
         lastLoginAt: nowDate,
         consent: { terms: 1, privacy: 1, at: nowDate },
       });
-      const adminSid = await createSession(t.db, adminInsert.insertedId);
+      const adminSid = await createSession(t.db, adminInsert.insertedId, 'wallet');
       adminCookie = `atelier_sid=${adminSid}`;
 
       const app = createApp({

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useI18n } from '../i18n'
 
 export { usePageParam, type UsePageParamOptions } from '../hooks/usePageParam'
 
@@ -48,6 +49,7 @@ export default function Pagination({
   pageSize,
   className = '',
 }: PaginationProps) {
+  const { t, formatNumber } = useI18n()
   if (!Number.isFinite(totalPages) || totalPages <= 1) {
     return null
   }
@@ -70,19 +72,16 @@ export default function Pagination({
 
   return (
     <nav
-      aria-label="Phân trang"
+      aria-label={t('common.paginationNav')}
       className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 ${className}`.trim()}
     >
       {showRange ? (
         <p className="text-xs text-[var(--muted)] tabular">
-          Hiển thị{' '}
-          <span className="font-mono text-[var(--text)]">
-            {rangeStart.toLocaleString('vi-VN')}–{rangeEnd.toLocaleString('vi-VN')}
-          </span>{' '}
-          trên{' '}
-          <span className="font-mono text-[var(--text)]">
-            {totalItems.toLocaleString('vi-VN')}
-          </span>
+          {t('common.paginationShowing', {
+            start: formatNumber(rangeStart),
+            end: formatNumber(rangeEnd),
+            total: formatNumber(totalItems),
+          })}
         </p>
       ) : (
         <span className="hidden sm:block" aria-hidden="true" />
@@ -97,11 +96,11 @@ export default function Pagination({
           className={`${baseBtn} bg-[var(--raised)] border-[var(--line)] text-[var(--text)] hover:border-[var(--edge)] gap-1`}
         >
           <ChevronLeft size={14} aria-hidden="true" />
-          <span>Trước</span>
+          <span>{t('common.paginationPrev')}</span>
         </button>
 
         <span className="text-xs text-[var(--muted)] tabular font-mono" aria-live="polite">
-          Trang {safePage}/{totalPages}
+          {t('common.paginationPageOf', { page: safePage, total: totalPages })}
         </span>
 
         <button
@@ -110,7 +109,7 @@ export default function Pagination({
           onClick={() => onPageChange(safePage + 1)}
           className={`${baseBtn} bg-[var(--raised)] border-[var(--line)] text-[var(--text)] hover:border-[var(--edge)] gap-1`}
         >
-          <span>Sau</span>
+          <span>{t('common.paginationNext')}</span>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
@@ -124,7 +123,7 @@ export default function Pagination({
           className={`${baseBtn} bg-[var(--raised)] border-[var(--line)] text-[var(--text)] hover:border-[var(--edge)] gap-1`}
         >
           <ChevronLeft size={14} aria-hidden="true" />
-          <span>Trước</span>
+          <span>{t('common.paginationPrev')}</span>
         </button>
 
         {tokens.map((token) => {
@@ -165,7 +164,7 @@ export default function Pagination({
           onClick={() => onPageChange(safePage + 1)}
           className={`${baseBtn} bg-[var(--raised)] border-[var(--line)] text-[var(--text)] hover:border-[var(--edge)] gap-1`}
         >
-          <span>Sau</span>
+          <span>{t('common.paginationNext')}</span>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>

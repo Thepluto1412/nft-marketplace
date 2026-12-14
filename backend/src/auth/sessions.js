@@ -39,6 +39,8 @@ function readSessionToken(req) {
   return null;
 }
 
+const SESSION_METHODS = Object.freeze(['wallet', 'password', 'oauth']);
+
 /**
  * Băm token phiên bằng SHA-256 hex trước khi lưu hoặc tra cứu trong CSDL.
  */
@@ -47,19 +49,31 @@ function hashToken(token) {
 }
 
 /**
- * Tạo phiên đăng nhập mới trong CSDL và trả về token gốc để gắn vào cookie.
+ * Tạo phiên đăng nhập mới trong CSDL (kèm phương thức đăng nhập) và trả về token gốc để gắn vào cookie.
  */
-async function createSession(db, userId) {
+async function createSession(db, userId, method) {
+  // Bắt buộc ghi rõ phương thức đăng nhập: quyền quản trị chỉ có khi method === 'wallet', nên không
+  // được tự suy ra từ loại tài khoản (một lần đăng nhập OAuth vào tài khoản ví không phải là 'wallet').
+  if (!SESSION_METHODS.includes(method)) {
+    throw new TypeError(`createSession cần method là một trong: ${SESSION_METHODS.join(', ')}`);
+  }
+  const sessionMethod = method;
+
   const token = crypto.randomBytes(32).toString('base64url');
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + SESSION_TTL_MS);
 
-  await db.collection(COLLECTIONS.sessions).insertOne({
+  const sessionDoc = {
     _id: hashToken(token),
     userId,
     createdAt,
     expiresAt,
-  });
+  };
+  if (typeof sessionMethod === 'string' && sessionMethod.length > 0) {
+    sessionDoc.method = sessionMethod;
+  }
+
+  await db.collection(COLLECTIONS.sessions).insertOne(sessionDoc);
 
   return token;
 }
@@ -90,6 +104,7 @@ function attachUser({ db }) {
   return async (req, _res, next) => {
     req.user = null;
     req.sessionId = null;
+    req.sessionMethod = null;
 
     try {
       const token = readSessionToken(req);
@@ -109,6 +124,7 @@ function attachUser({ db }) {
 
       req.user = user;
       req.sessionId = sessionId;
+      req.sessionMethod = typeof session.method === 'string' ? session.method : null;
       return next();
     } catch (err) {
       return next(err);
@@ -164,13 +180,22 @@ function readNamedCookie(req, cookieName) {
 }
 
 /**
- * Chuyển document users sang dạng User công khai theo docs/API.md.
+ * Kiểm tra tài khoản có phải ví chủ sàn trên chuỗi hay không (không phụ thuộc phương thức phiên).
  */
-function toPublicUser(user, ownerAddress) {
-  const isAdmin =
-    user.kind === 'wallet' &&
+function isOwnerWalletUser(user, ownerAddress) {
+  return (
+    user?.kind === 'wallet' &&
     Boolean(ownerAddress) &&
-    user.address === String(ownerAddress).toLowerCase();
+    user.address === String(ownerAddress).toLowerCase()
+  );
+}
+
+/**
+ * Chuyển document users sang dạng User công khai theo docs/API.md.
+ * Quyền quản trị chỉ hiệu lực khi là ví chủ sàn VÀ phiên hiện tại đăng nhập bằng chữ ký ví.
+ */
+function toPublicUser(user, ownerAddress, sessionMethod = null) {
+  const isAdmin = isOwnerWalletUser(user, ownerAddress) && sessionMethod === 'wallet';
 
   const oauthProviders = {};
   for (const provider of ['google', 'github']) {
@@ -219,5 +244,6 @@ module.exports = {
   attachUser,
   requireUser,
   getOwnerAddress,
+  isOwnerWalletUser,
   toPublicUser,
 };

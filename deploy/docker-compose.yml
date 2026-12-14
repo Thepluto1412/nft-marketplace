@@ -81,6 +81,9 @@ services:
       TWOFA_ENC_KEY: ${TWOFA_ENC_KEY:-}
       # Số bit 0 đầu cần tìm (10–24); tăng 1 thì thời gian giải tăng gấp đôi
       CAPTCHA_DIFFICULTY: ${CAPTCHA_DIFFICULTY:-18}
+      # Google reCAPTCHA v2 (để trống cả hai sẽ dùng captcha proof-of-work mặc định)
+      RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
+      RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-}
       # Email, quên mật khẩu & KYC mức 1 (OTP qua email)
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
       EMAIL_FROM: ${EMAIL_FROM:-Atalier <lienhecskh@atalier.click>}
@@ -105,6 +108,11 @@ services:
       SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
       SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-}
       SEPAY_WEBHOOK_API_KEY: ${SEPAY_WEBHOOK_API_KEY:-}
+      # Thanh toán PayPal cho Cửa hàng VND (mặc định sandbox; để trống để ẩn nút)
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_ENV: ${PAYPAL_ENV:-sandbox}
+      PAYPAL_VND_PER_USD: ${PAYPAL_VND_PER_USD:-25000}
       # Bot Telegram nhận cảnh báo bảo mật và đơn hàng (để trống để tắt)
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}

@@ -132,6 +132,27 @@ Chạy trong `/opt/nft-marketplace/deploy`, bằng quyền root.
 - Kéo bản mới nhất về máy Windows (chạy ở thư mục gốc repo): `.\deploy\pull-backup.ps1`. File lưu ở thư mục `atelier-backups` cạnh thư mục repo (ngoài git), kiểm tra SHA-256 sau khi tải và giữ 14 bản.
 - Bản sao lưu không chứa `.env`. Muốn phục hồi sang máy khác thì cần mang theo cả `TWOFA_ENC_KEY` cũ (xem mục trên).
 
+### Sao lưu lên Google Drive (bản nằm ngoài máy chủ)
+
+- Sau mỗi lần `backup.sh` chạy xong, `backup-offsite.sh` mã hóa bản mới bằng gpg (AES-256) rồi gửi lên Google Drive của nhóm, thư mục `Atelier-backups`, kèm file `.sha256` của bản chưa mã hóa. Bản trên Drive giữ 30 ngày, quá hạn thì xóa hẳn (không qua thùng rác). Lỗi ở bước này ghi cảnh báo `BACKUP` có chữ "thất bại" (bot Telegram báo) và không làm hỏng bản trên máy chủ.
+- rclone chạy trong container `rclone/rclone:1.76.1` (tên `nft-marketplace-rclone-*`, tự xóa khi xong), chỉ có quyền `drive.file`: thấy và sửa được các file do chính nó tạo, không đọc được file khác trong Drive.
+- Bí mật nằm ở `/etc/nft-marketplace/backup-passphrase` (mật khẩu giải mã) và `/etc/nft-marketplace/rclone/rclone.conf` (OAuth client và quyền Drive), chỉ root đọc được. Không đưa hai file này vào git, chat hay email. Thiếu một trong hai file thì hai script tự bỏ qua.
+- **Cần OAuth client riêng.** Client dùng chung của rclone hay bị Google chặn với lỗi `403 rate_limit_exceeded`. Trong dự án Google Cloud đang dùng cho đăng nhập Google của Atalier:
+  1. Bật **Google Drive API** (APIs & Services → Library → Google Drive API → Enable).
+  2. Google Auth Platform → **Clients** → **Create client**: Application type **Desktop app**, tên `Atalier backup`. Chép **Client ID** và **Client secret**.
+  3. Nên làm: **Data access** → **Add or remove scopes** → thêm `https://www.googleapis.com/auth/drive.file`. Đây là quyền không nhạy cảm, không cần Google thẩm định.
+  4. **Audience** phải ở trạng thái **In production**. Muốn bấm được **Publish app**, trang **Branding** phải có đủ tên ứng dụng `Atalier`, trang chủ `https://atalier.click`, chính sách `https://atalier.click/privacy` và điều khoản `https://atalier.click/terms` (không tải logo, vì có logo thì Google đòi thẩm định).
+  5. Dự án này dùng chung cho đăng nhập Google của web, nên tên trên trang Branding hiện ra cho cả hai. **Không bấm Back to testing:** ở trạng thái Testing, Google chặn mọi tài khoản không nằm trong danh sách người dùng thử (cả đăng nhập Google trên web lẫn sao lưu), và quyền Drive hết hạn sau 7 ngày.
+- **Cài một lần** trên máy Windows, ở thư mục gốc repo: `winget install --id Rclone.Rclone -e`, rồi `.\deploy\setup-drive-backup.ps1`. Script hỏi Client ID và Client secret (secret không hiện ra màn hình), mở trình duyệt để cấp quyền Google Drive, hiện mật khẩu giải mã **một lần** (lưu vào trình quản lý mật khẩu hoặc giấy), rồi ghi hai file bí mật lên VPS qua ssh. Cài lại hoặc đổi tài khoản Google: chạy lại với `-Force` (các bản cũ trên Drive vẫn cần mật khẩu cũ).
+- **Đã cài ngày 14/12/2026:** lần chạy thử đầu tiên gửi được bản mã hóa lên Drive rồi tải về, giải mã, đúng SHA-256 và phục hồi thử được (25 bảng, 625 bản ghi).
+- **Kiểm tra:** `sh offsite-check.sh` (tự chạy lúc 04:15 sáng Chủ nhật giờ Việt Nam) tải bản mới nhất trên Drive về thư mục tạm, giải mã, đối chiếu SHA-256 rồi thử phục hồi vào `nft_restore_test`. Kết quả ghi vào bảng `alerts` (loại `RESTORE_TEST`).
+- **Phục hồi khi mất máy chủ:**
+  1. Vào drive.google.com, thư mục `Atelier-backups`, tải file `atelier-<thời điểm UTC>.archive.gz.gpg` mới nhất và file `.sha256` cùng tên.
+  2. Giải mã (Git Bash trên Windows và Ubuntu đều có sẵn gpg), nhập mật khẩu khi được hỏi: `gpg --pinentry-mode loopback --output atelier-<thời điểm>.archive.gz --decrypt atelier-<thời điểm>.archive.gz.gpg`
+  3. Kiểm tra: `sha256sum -c atelier-<thời điểm>.archive.gz.sha256`
+  4. Chép file lên máy chủ mới rồi chạy `sh restore.sh <file> --yes-overwrite-live`. Nhớ mang theo `TWOFA_ENC_KEY` cũ.
+- **Thu hồi quyền Google Drive:** xóa client `Atalier backup` trong Google Auth Platform → Clients. rclone không làm mới được quyền nữa, quyền đang dùng hết hạn trong vòng 1 giờ. Đăng nhập Google của web không bị ảnh hưởng vì dùng client khác. **Tắt hẳn:** xóa hai file bí mật ở trên.
+
 ## Lệnh hay dùng (chạy trong `/opt/nft-marketplace/deploy`)
 
 | Việc | Lệnh |

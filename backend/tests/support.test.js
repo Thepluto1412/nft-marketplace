@@ -190,10 +190,10 @@ describe('Trung tâm hỗ trợ, báo cáo NFT vi phạm và kiểm duyệt', ()
     otherWalletUserId = usersRes.insertedIds[3];
 
     const [sAlice, sBob, sAdmin, sOther] = await Promise.all([
-      createSession(db, aliceId),
-      createSession(db, bobId),
-      createSession(db, adminUserId),
-      createSession(db, otherWalletUserId),
+      createSession(db, aliceId, 'password'),
+      createSession(db, bobId, 'password'),
+      createSession(db, adminUserId, 'wallet'),
+      createSession(db, otherWalletUserId, 'wallet'),
     ]);
 
     aliceCookie = `atelier_sid=${sAlice}`;

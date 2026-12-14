@@ -12,6 +12,7 @@ import { ACTIVE_NETWORK } from '../chain/networks'
 import { splitFee } from '../lib/fee'
 import { formatEthExact } from '../lib/format'
 import { useWallet } from '../context/WalletContext'
+import { useI18n, type I18nKey, type TranslateFn } from '../i18n'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx, type TxState } from '../hooks/useTx'
@@ -30,26 +31,26 @@ type ListingStep = 'cancel' | 'approve' | 'price'
 
 function validateEthPriceInput(raw: string, requireNonEmpty: boolean): {
   wei: bigint | null
-  error: string | null
+  errorKey: I18nKey | null
 } {
   const trimmed = raw.trim()
   if (!trimmed) {
     return {
       wei: null,
-      error: requireNonEmpty ? 'Vui lòng nhập giá niêm yết bằng ETH.' : null,
+      errorKey: requireNonEmpty ? 'nft.listingPriceRequired' : null,
     }
   }
   if (!/^\d+(\.\d+)?$/.test(trimmed)) {
     return {
       wei: null,
-      error: 'Giá ETH chỉ được chứa chữ số và một dấu chấm thập phân (ví dụ: 0.005).',
+      errorKey: 'nft.listingPriceFormatError',
     }
   }
   const frac = trimmed.split('.')[1]
   if (frac && frac.length > 18) {
     return {
       wei: null,
-      error: 'Giá ETH tối đa 18 chữ số thập phân.',
+      errorKey: 'nft.listingPriceDecimalsError',
     }
   }
   try {
@@ -57,23 +58,23 @@ function validateEthPriceInput(raw: string, requireNonEmpty: boolean): {
     if (val <= 0n) {
       return {
         wei: null,
-        error: 'Giá niêm yết phải lớn hơn 0 ETH.',
+        errorKey: 'nft.listingPricePositiveError',
       }
     }
-    return { wei: val, error: null }
+    return { wei: val, errorKey: null }
   } catch {
     return {
       wei: null,
-      error: 'Giá ETH không hợp lệ.',
+      errorKey: 'nft.listingPriceInvalidError',
     }
   }
 }
 
-function activeTxStepLabel(state: TxState): string {
-  if (state.status === 'preflight') return 'Đang kiểm tra…'
-  if (state.status === 'awaiting_signature') return 'Chờ ký…'
-  if (state.status === 'pending') return 'Đang xác nhận…'
-  if (state.status === 'confirmed') return 'Xong'
+function activeTxStepLabel(state: TxState, t: TranslateFn): string {
+  if (state.status === 'preflight') return t('nft.listingTxPreflight')
+  if (state.status === 'awaiting_signature') return t('nft.listingTxSigning')
+  if (state.status === 'pending') return t('nft.listingTxPending')
+  if (state.status === 'confirmed') return t('nft.listingStepDone')
   return ''
 }
 
@@ -84,6 +85,7 @@ export default function ListingModal({
   onClose,
   onSuccess,
 }: ListingModalProps) {
+  const { t } = useI18n()
   const { address, signer, isWrongNetwork, switchNetwork } = useWallet()
   const gate = useTradeGate()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
@@ -95,7 +97,7 @@ export default function ListingModal({
   const [alreadyApproved, setAlreadyApproved] = useState(false)
   const [approveAll, setApproveAll] = useState(false)
   const [priceInput, setPriceInput] = useState('')
-  const [priceError, setPriceError] = useState<string | null>(null)
+  const [priceErrorKey, setPriceErrorKey] = useState<I18nKey | null>(null)
   const [completedAll, setCompletedAll] = useState(false)
 
   const checkApproval = useCallback(
@@ -125,7 +127,7 @@ export default function ListingModal({
     if (!open || !token) return
     tx.reset()
     setPriceInput('')
-    setPriceError(null)
+    setPriceErrorKey(null)
     setApproveAll(false)
     setAlreadyApproved(false)
     setCompletedAll(false)
@@ -158,16 +160,18 @@ export default function ListingModal({
     }
   }
 
+  const priceError = priceErrorKey ? t(priceErrorKey) : null
+
   const handleCancelOldStep = async () => {
     // Đổi giá: chỉ hủy khi giá mới đã hợp lệ và sàn không tạm dừng, để người dùng
     // không bị gỡ niêm yết rồi kẹt lại (listItem bị chặn khi pause).
     if (!signer || isWrongNetwork || blocked) return
     const check = validateEthPriceInput(priceInput, true)
     if (!check.wei) {
-      setPriceError(check.error)
+      setPriceErrorKey(check.errorKey)
       return
     }
-    setPriceError(null)
+    setPriceErrorKey(null)
     const mkt = getWriteMarketContract(signer)
     const res = await tx.run(
       {
@@ -176,9 +180,9 @@ export default function ListingModal({
         args: [getMyNftAddress(), BigInt(token.tokenId)],
       },
       {
-        signingTitle: `Hủy niêm yết ${token.lot}`,
-        pendingTitle: `Đang hủy niêm yết ${token.lot}…`,
-        successTitle: `Đã hủy niêm yết ${token.lot}`,
+        signingTitle: t('nft.txCancelSigningTitle', { lot: token.lot }),
+        pendingTitle: t('nft.txCancelPendingTitle', { lot: token.lot }),
+        successTitle: t('nft.actionCancelSuccessTitle', { lot: token.lot }),
         skipRefresh: true,
       },
     )
@@ -217,9 +221,9 @@ export default function ListingModal({
             args: [getMarketAddress(), BigInt(token.tokenId)],
           },
       {
-        signingTitle: 'Cho phép sàn chuyển NFT',
-        pendingTitle: 'Đang xác nhận quyền chuyển NFT…',
-        successTitle: 'Đã cho phép sàn chuyển NFT',
+        signingTitle: t('nft.listingTxApproveSigning'),
+        pendingTitle: t('nft.listingTxApprovePending'),
+        successTitle: t('nft.listingTxApproveSuccess'),
         skipRefresh: true,
       },
     )
@@ -234,10 +238,10 @@ export default function ListingModal({
     if (!signer || isWrongNetwork || blocked) return
     const check = validateEthPriceInput(priceInput, true)
     if (!check.wei) {
-      setPriceError(check.error)
+      setPriceErrorKey(check.errorKey)
       return
     }
-    setPriceError(null)
+    setPriceErrorKey(null)
     const mkt = getWriteMarketContract(signer)
     await tx.run(
       {
@@ -246,10 +250,13 @@ export default function ListingModal({
         args: [getMyNftAddress(), BigInt(token.tokenId), check.wei],
       },
       {
-        signingTitle: `Niêm yết ${token.lot}`,
-        pendingTitle: `Đang niêm yết ${token.lot}…`,
-        successTitle: `Đã niêm yết ${token.lot}`,
-        successMessage: `${token.lot} đã được mở bán với giá ${priceInput.trim()} ETH.`,
+        signingTitle: t('nft.listingTitle', { lot: token.lot }),
+        pendingTitle: t('nft.listingTxListPending', { lot: token.lot }),
+        successTitle: t('nft.listingSuccessTitle', { lot: token.lot }),
+        successMessage: t('nft.listingTxListSuccessMsg', {
+          lot: token.lot,
+          price: priceInput.trim(),
+        }),
         invalidateTokenId: token.tokenId,
         onConfirmed: () => {
           setCompletedAll(true)
@@ -266,42 +273,40 @@ export default function ListingModal({
   const priceDone = completedAll
 
   const cancelStatusText = cancelDone
-    ? 'Xong'
+    ? t('nft.listingStepDone')
     : step === 'cancel'
-    ? activeTxStepLabel(tx.state) || 'Chờ thực hiện'
-    : 'Chờ thực hiện'
+    ? activeTxStepLabel(tx.state, t) || t('nft.listingStepWaiting')
+    : t('nft.listingStepWaiting')
 
   const approveStatusText = approveDone
-    ? 'Xong'
+    ? t('nft.listingStepDone')
     : checkingApproval
-    ? 'Đang kiểm tra…'
+    ? t('nft.listingTxPreflight')
     : step === 'approve'
-    ? activeTxStepLabel(tx.state) || 'Chờ thực hiện'
-    : 'Chờ bước trước'
+    ? activeTxStepLabel(tx.state, t) || t('nft.listingStepWaiting')
+    : t('nft.listingStepWaitingPrev')
 
   const priceStatusText = priceDone
-    ? 'Xong'
+    ? t('nft.listingStepDone')
     : step === 'price'
-    ? activeTxStepLabel(tx.state) || 'Chờ đặt giá'
-    : 'Chờ bước trước'
+    ? activeTxStepLabel(tx.state, t) || t('nft.listingStepWaitingPrice')
+    : t('nft.listingStepWaitingPrev')
 
   return (
     <ModalDialog
       open={open}
       onClose={handleClose}
       disableClose={tx.isBusy}
-      title={mode === 'relist' ? 'Đổi giá niêm yết' : 'Niêm yết tác phẩm'}
+      title={mode === 'relist' ? t('nft.listingRelistModalTitle') : t('nft.listingModalTitle')}
       subtitle={token.lot}
     >
       <div className="space-y-4 text-xs">
         {token.hidden ? (
           <>
-            <p className="text-[var(--muted)] leading-relaxed">
-              Atalier đã ẩn NFT này vì vi phạm quy định nội dung nên không cho niêm yết hay đổi giá trên giao diện. Bạn vẫn hủy được niêm yết hiện có.
-            </p>
+            <p className="text-[var(--muted)] leading-relaxed">{t('nft.listingHiddenNotice')}</p>
             <div className="flex justify-end pt-1">
               <button type="button" onClick={handleClose} className="btn-secondary">
-                Đóng
+                {t('common.close')}
               </button>
             </div>
           </>
@@ -309,7 +314,7 @@ export default function ListingModal({
           <>
             {mode === 'relist' && (
               <p className="text-[var(--muted)] leading-relaxed">
-                Hợp đồng không có hàm đổi giá trực tiếp. Nhập giá mới, sau đó bạn ký 2 giao dịch: hủy niêm yết hiện tại rồi niêm yết lại với giá mới.
+                {t('nft.listingRelistExplain')}
               </p>
             )}
 
@@ -319,9 +324,7 @@ export default function ListingModal({
             className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)]"
           >
             <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              Sàn đang tạm dừng: chức năng niêm yết bị khóa cho tới khi chủ sàn mở lại.
-            </span>
+            <span>{t('nft.listingPausedWarning')}</span>
           </div>
         )}
 
@@ -337,7 +340,7 @@ export default function ListingModal({
 
         {/* Stepper hiển thị trạng thái từng bước */}
         <ol
-          aria-label="Tiến trình niêm yết"
+          aria-label={t('nft.listingStepperAria')}
           className="space-y-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3"
         >
           {mode === 'relist' && (
@@ -353,7 +356,7 @@ export default function ListingModal({
                   {cancelDone ? <Check size={12} /> : '1'}
                 </span>
                 <span className="text-[var(--text)] font-medium truncate">
-                  Hủy niêm yết hiện tại
+                  {t('nft.listingStepCancelLabel')}
                 </span>
               </div>
               <span
@@ -380,7 +383,7 @@ export default function ListingModal({
                 {approveDone ? <Check size={12} /> : mode === 'relist' ? '2' : '1'}
               </span>
               <span className="text-[var(--text)] font-medium truncate">
-                Cho phép sàn chuyển NFT
+                {t('nft.listingStepApproveLabel')}
               </span>
             </div>
             <span
@@ -409,7 +412,9 @@ export default function ListingModal({
               >
                 {priceDone ? <Check size={12} /> : mode === 'relist' ? '3' : '2'}
               </span>
-              <span className="text-[var(--text)] font-medium truncate">Đặt giá</span>
+              <span className="text-[var(--text)] font-medium truncate">
+                {t('nft.listingStepPriceLabel')}
+              </span>
             </div>
             <span
               className={`shrink-0 ${
@@ -429,8 +434,9 @@ export default function ListingModal({
         {step === 'approve' && (
           <div className="space-y-2">
             <p className="text-[var(--muted)] leading-relaxed">
-              Mặc định sàn chỉ được cấp quyền chuyển riêng{' '}
-              <span className="tabular font-mono text-[var(--text)]">{token.lot}</span>.
+              {t('nft.listingApproveDefaultPrefix')}{' '}
+              <span className="tabular font-mono text-[var(--text)]">{token.lot}</span>
+              {t('nft.listingApproveDefaultSuffix')}
             </p>
             <label className="flex items-center gap-2 text-[var(--text)] cursor-pointer py-1">
               <input
@@ -440,7 +446,7 @@ export default function ListingModal({
                 onChange={(e) => setApproveAll(e.target.checked)}
                 className="rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer"
               />
-              <span>Cho phép mọi NFT của tôi</span>
+              <span>{t('nft.listingApproveAllLabel')}</span>
             </label>
           </div>
         )}
@@ -449,7 +455,7 @@ export default function ListingModal({
         {(step === 'price' || (mode === 'relist' && step === 'cancel')) && (
           <div className="space-y-2">
             <label htmlFor="listing-price-input" className="block font-medium text-[var(--text)]">
-              {mode === 'relist' ? 'Giá mới (ETH)' : 'Giá niêm yết (ETH)'}
+              {mode === 'relist' ? t('nft.listingNewPriceLabel') : t('nft.listingSetPriceLabel')}
             </label>
             <input
               id="listing-price-input"
@@ -464,14 +470,14 @@ export default function ListingModal({
                 const next = e.target.value
                 setPriceInput(next)
                 if (next.trim()) {
-                  setPriceError(validateEthPriceInput(next, false).error)
+                  setPriceErrorKey(validateEthPriceInput(next, false).errorKey)
                 } else {
-                  setPriceError(null)
+                  setPriceErrorKey(null)
                 }
               }}
               onBlur={() => {
                 if (priceInput.trim()) {
-                  setPriceError(validateEthPriceInput(priceInput, false).error)
+                  setPriceErrorKey(validateEthPriceInput(priceInput, false).errorKey)
                 }
               }}
               className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-xs font-mono text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
@@ -490,18 +496,19 @@ export default function ListingModal({
             <p id="listing-price-helper" className="text-[var(--muted)] leading-relaxed">
               {previewFeeSplit ? (
                 <>
-                  Bạn sẽ nhận{' '}
+                  {t('nft.listingFeePreviewLead')}{' '}
                   <span className="tabular font-mono font-medium text-[var(--text)]">
                     {formatEthExact(previewFeeSplit.sellerWei)} ETH
                   </span>{' '}
-                  sau phí sàn{' '}
-                  <span className="tabular font-mono text-[var(--text)]">{feePercent}</span>.
+                  {t('nft.listingFeePreviewMid')}{' '}
+                  <span className="tabular font-mono text-[var(--text)]">{feePercent}</span>
+                  {t('nft.listingFeePreviewEnd')}
                 </>
               ) : (
                 <>
-                  Phí sàn hiện tại:{' '}
-                  <span className="tabular font-mono text-[var(--text)]">{feePercent}</span>. Nhập
-                  giá để xem số ETH bạn thực nhận.
+                  {t('nft.listingFeeCurrentPrefix')}{' '}
+                  <span className="tabular font-mono text-[var(--text)]">{feePercent}</span>
+                  {t('nft.listingFeeCurrentSuffix')}
                 </>
               )}
             </p>
@@ -517,7 +524,7 @@ export default function ListingModal({
             disabled={tx.isBusy}
             className="btn-secondary flex-1"
           >
-            Hủy bỏ
+            {t('nft.listingCancelBtn')}
           </button>
 
           {isWrongNetwork ? (
@@ -526,7 +533,7 @@ export default function ListingModal({
               onClick={() => void switchNetwork()}
               className="btn-warn flex-1"
             >
-              Chuyển sang {ACTIVE_NETWORK.name}
+              {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
             </button>
           ) : step === 'cancel' ? (
             <button
@@ -537,7 +544,7 @@ export default function ListingModal({
                 gate.blocked
                   ? (gate.note ?? undefined)
                   : paused
-                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                  ? t('nft.listingPausedRelistTitle')
                   : undefined
               }
               className="btn-primary flex-1"
@@ -545,10 +552,10 @@ export default function ListingModal({
               {tx.isBusy ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>{activeTxStepLabel(tx.state) || 'Đang đổi giá…'}</span>
+                  <span>{activeTxStepLabel(tx.state, t) || t('nft.listingRelistingBtn')}</span>
                 </>
               ) : (
-                <span>Đổi giá</span>
+                <span>{t('nft.listingRelistBtn')}</span>
               )}
             </button>
           ) : step === 'approve' ? (
@@ -560,7 +567,7 @@ export default function ListingModal({
                 gate.blocked
                   ? (gate.note ?? undefined)
                   : paused
-                  ? 'Sàn đang tạm dừng: không thể niêm yết'
+                  ? t('nft.listingPausedListTitle')
                   : undefined
               }
               className="btn-primary flex-1"
@@ -568,15 +575,15 @@ export default function ListingModal({
               {checkingApproval ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>Đang kiểm tra…</span>
+                  <span>{t('nft.listingTxPreflight')}</span>
                 </>
               ) : tx.isBusy ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>{activeTxStepLabel(tx.state) || 'Đang cấp quyền…'}</span>
+                  <span>{activeTxStepLabel(tx.state, t) || t('nft.listingApprovingBtn')}</span>
                 </>
               ) : (
-                <span>Cho phép sàn</span>
+                <span>{t('nft.listingApproveBtn')}</span>
               )}
             </button>
           ) : (
@@ -590,7 +597,7 @@ export default function ListingModal({
                 gate.blocked
                   ? (gate.note ?? undefined)
                   : paused
-                  ? 'Sàn đang tạm dừng: không thể niêm yết'
+                  ? t('nft.listingPausedListTitle')
                   : undefined
               }
               className="btn-primary flex-1"
@@ -598,10 +605,10 @@ export default function ListingModal({
               {tx.isBusy ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>{activeTxStepLabel(tx.state) || 'Đang niêm yết…'}</span>
+                  <span>{activeTxStepLabel(tx.state, t) || t('nft.listingConfirmingBtn')}</span>
                 </>
               ) : (
-                <span>Niêm yết</span>
+                <span>{t('nft.mineListBtn')}</span>
               )}
             </button>
           )}

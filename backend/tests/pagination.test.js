@@ -47,8 +47,8 @@ describe('Phân trang API (alerts, kyc, shop/orders, support/tickets, admin/shop
       },
     ]);
     userId = ins.insertedIds[0];
-    userCookie = `atelier_sid=${await createSession(t.db, userId)}`;
-    adminCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[1])}`;
+    userCookie = `atelier_sid=${await createSession(t.db, userId, 'password')}`;
+    adminCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[1], 'wallet')}`;
 
     const app = createApp({
       db: t.db,

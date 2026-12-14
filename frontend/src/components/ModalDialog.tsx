@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useI18n } from '../i18n'
 
 interface ModalDialogProps {
   open: boolean
@@ -20,6 +21,7 @@ export default function ModalDialog({
   maxWidthClass = 'max-w-md',
   children,
 }: ModalDialogProps) {
+  const { t } = useI18n()
   const panelRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   // Giữ onClose/disableClose mới nhất trong ref: nơi dùng hay truyền hàm viết tại chỗ (mỗi lần
@@ -39,9 +41,13 @@ export default function ModalDialog({
     const focusTimer = setTimeout(() => {
       const panel = panelRef.current
       if (!panel) return
-      const focusable = panel.querySelector<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )
+      // Ô đánh dấu data-autofocus (ví dụ ô nhập mã) được focus trước nút đóng hộp thoại.
+      const preferred = panel.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
+      const focusable =
+        preferred ??
+        panel.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )
       focusable?.focus()
     }, 10)
 
@@ -114,7 +120,7 @@ export default function ModalDialog({
               if (!disableClose) onClose()
             }}
             disabled={disableClose}
-            aria-label="Đóng hộp thoại"
+            aria-label={t('common.closeDialog')}
             className="text-[var(--muted)] hover:text-[var(--text)] p-1 -mr-1 rounded transition-colors duration-180 cursor-pointer disabled:opacity-40"
           >
             <X size={16} />

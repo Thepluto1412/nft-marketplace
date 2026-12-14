@@ -150,7 +150,7 @@ describe('API Quản lý người dùng (/api/admin/users)', () => {
       consent,
     });
     adminUserId = adminInsert.insertedId.toHexString();
-    const sAdmin = await createSession(t.db, adminInsert.insertedId);
+    const sAdmin = await createSession(t.db, adminInsert.insertedId, 'wallet');
     adminCookie = `atelier_sid=${sAdmin}`;
 
     ({ server, baseUrl } = await startTestApp({ db: t.db }));

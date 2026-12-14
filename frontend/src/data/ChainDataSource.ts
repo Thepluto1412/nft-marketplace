@@ -10,6 +10,7 @@ import {
 import { decodeError } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getReadProvider } from '../chain/provider'
+import { getCurrentLang } from '../i18n/store'
 import { formatLot } from '../lib/format'
 import { dedupeSaleTransfers } from '../lib/activity'
 import { decodeOnChainMetadata, type MetadataResult } from './metadata'
@@ -883,7 +884,11 @@ export class ChainDataSource implements DataSource {
     const snap = await this.ensureSynced()
     const config = this.cachedConfig
     if (!config) {
-      throw new Error('Không đọc được cấu hình hợp đồng Marketplace.')
+      throw new Error(
+        getCurrentLang() === 'en'
+          ? 'Could not read Marketplace contract configuration.'
+          : 'Không đọc được cấu hình hợp đồng Marketplace.',
+      )
     }
 
     let activeListings = 0

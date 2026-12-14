@@ -5,6 +5,7 @@ const path = require('node:path');
 const dotenv = require('dotenv');
 const { isAddress } = require('ethers');
 const { parsePublicOrigin, parseDisabledFeatures } = require('./security/parseEnv');
+const { parseRecaptchaConfig } = require('./auth/recaptcha');
 const { resolveBank } = require('./payments/vietqr');
 const { DEFAULT_TELEGRAM_ALERT_TYPES } = require('./notify/telegram');
 
@@ -35,6 +36,8 @@ const DEFAULTS = {
   COOKIE_SECURE: 'false',
   CAPTCHA_SECRET: '',
   CAPTCHA_DIFFICULTY: '18',
+  RECAPTCHA_SITE_KEY: '',
+  RECAPTCHA_SECRET_KEY: '',
   TWOFA_ENC_KEY: '',
   EMAIL_PROVIDER: 'mock',
   EMAIL_FROM: 'Atalier <lienhecskh@atalier.click>',
@@ -56,6 +59,10 @@ const DEFAULTS = {
   SEPAY_ACCOUNT_NUMBER: '',
   SEPAY_ACCOUNT_NAME: '',
   SEPAY_WEBHOOK_API_KEY: '',
+  PAYPAL_CLIENT_ID: '',
+  PAYPAL_CLIENT_SECRET: '',
+  PAYPAL_ENV: 'sandbox',
+  PAYPAL_VND_PER_USD: '25000',
   TELEGRAM_BOT_TOKEN: '',
   TELEGRAM_CHAT_ID: '',
   TELEGRAM_ALERT_TYPES: '',
@@ -355,6 +362,27 @@ function parseFiatConfig(env, errors) {
     }
   }
 
+  const paypalClientId = String(env.PAYPAL_CLIENT_ID ?? DEFAULTS.PAYPAL_CLIENT_ID).trim();
+  const paypalClientSecret = String(env.PAYPAL_CLIENT_SECRET ?? DEFAULTS.PAYPAL_CLIENT_SECRET).trim();
+  if ((paypalClientId === '') !== (paypalClientSecret === '')) {
+    errors.push('Cần khai báo đủ cả PAYPAL_CLIENT_ID và PAYPAL_CLIENT_SECRET (hoặc để trống cả hai)');
+  }
+  const paypalEnvRaw = String(env.PAYPAL_ENV ?? DEFAULTS.PAYPAL_ENV).trim().toLowerCase();
+  const paypalEnv = paypalEnvRaw === 'live' ? 'live' : 'sandbox';
+  if (paypalEnvRaw !== 'sandbox' && paypalEnvRaw !== 'live') {
+    errors.push('PAYPAL_ENV phải là sandbox hoặc live');
+  }
+  const paypalVndPerUsd = parseInteger(
+    env.PAYPAL_VND_PER_USD ?? DEFAULTS.PAYPAL_VND_PER_USD,
+    'PAYPAL_VND_PER_USD',
+    errors,
+    { min: 1000, max: 1_000_000 },
+  );
+  const paypalApiBase =
+    paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+  const paypalApproveHost =
+    paypalEnv === 'live' ? 'www.paypal.com' : 'www.sandbox.paypal.com';
+
   return Object.freeze({
     vnpay: Object.freeze({
       tmnCode: vnpTmn && vnpSecret ? vnpTmn : '',
@@ -373,6 +401,14 @@ function parseFiatConfig(env, errors) {
       accountNumber: sepayFilled === 4 && sepayResolved ? sepayAccountNumber : '',
       accountName: sepayFilled === 4 && sepayResolved ? sepayAccountName.toUpperCase() : '',
       webhookApiKey: sepayFilled === 4 && sepayResolved ? sepayWebhookApiKey : '',
+    }),
+    paypal: Object.freeze({
+      clientId: paypalClientId && paypalClientSecret ? paypalClientId : '',
+      clientSecret: paypalClientId && paypalClientSecret ? paypalClientSecret : '',
+      env: paypalEnv,
+      apiBase: paypalApiBase,
+      approveHost: paypalApproveHost,
+      vndPerUsd: paypalVndPerUsd,
     }),
     vndPerEth,
     fulfillmentMode: 'sandbox_hold',
@@ -450,6 +486,7 @@ function loadConfig(env = process.env) {
     errors,
     { min: 10, max: 24 },
   );
+  const recaptchaInfo = parseRecaptchaConfig(env, publicOrigin, errors);
   const twoFactorKeyInfo = parseTwoFactorKey(
     env.TWOFA_ENC_KEY ?? DEFAULTS.TWOFA_ENC_KEY,
     captchaSecretInfo,
@@ -467,7 +504,7 @@ function loadConfig(env = process.env) {
     throw new Error(`Cấu hình môi trường không hợp lệ:\n- ${errors.join('\n- ')}`);
   }
 
-  return Object.freeze({
+  const cfg = {
     port,
     rpcUrl,
     chainId,
@@ -490,13 +527,20 @@ function loadConfig(env = process.env) {
     captchaSecret: captchaSecretInfo.secret,
     captchaSecretGenerated: captchaSecretInfo.generated,
     captchaDifficulty,
+    captchaProvider: recaptchaInfo.captchaProvider,
+    recaptcha: recaptchaInfo.recaptcha,
     twoFactorKey: twoFactorKeyInfo.key,
     twoFactorKeySource: twoFactorKeyInfo.source,
     email,
     oauth,
     fiat,
     telegram,
+  };
+  Object.defineProperty(cfg, 'loadConfig', {
+    value: loadConfig,
+    enumerable: false,
   });
+  return Object.freeze(cfg);
 }
 
 module.exports = loadConfig();

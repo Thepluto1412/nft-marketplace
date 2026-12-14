@@ -45,12 +45,18 @@ export async function removeMyEmail(password?: string): Promise<AuthUser> {
 export async function requestPasswordReset(
   email: string,
   onStage?: (stage: 'captcha') => void,
+  captchaToken?: string,
 ): Promise<ForgotPasswordResponse> {
-  onStage?.('captcha')
-  const captcha = await getCaptcha('forgot')
+  let captchaPayload: unknown
+  if (captchaToken !== undefined) {
+    captchaPayload = captchaToken
+  } else {
+    onStage?.('captcha')
+    captchaPayload = await getCaptcha('forgot')
+  }
   return apiSend<ForgotPasswordResponse>('POST', '/api/auth/password/forgot', {
     email,
-    captcha,
+    captcha: captchaPayload,
   })
 }
 

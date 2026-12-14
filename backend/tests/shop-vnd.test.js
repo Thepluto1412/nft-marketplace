@@ -114,6 +114,7 @@ describe('Cửa hàng vật phẩm số thanh toán bằng VND (/api/shop)', () 
       bankTransfer: false,
       vnpay: true,
       momo: false,
+      paypal: false,
       sepoliaEth: true,
     });
 

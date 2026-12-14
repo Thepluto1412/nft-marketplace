@@ -97,7 +97,7 @@ function createMeRouter({ db, config, rateLimits = {}, notifier = null }) {
 
   router.get('/', async (req, res) => {
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(req.user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(req.user, ownerAddress, req.sessionMethod) });
   });
 
   router.delete('/', async (req, res) => {
@@ -205,7 +205,7 @@ function createMeRouter({ db, config, rateLimits = {}, notifier = null }) {
 
     const ownerAddress = await getOwnerAddress(db);
     res.status(200).json({
-      user: toPublicUser(updatedUser, ownerAddress),
+      user: toPublicUser(updatedUser, ownerAddress, req.sessionMethod),
       recoveryCodes: codes,
     });
   });
@@ -331,7 +331,7 @@ function createMeRouter({ db, config, rateLimits = {}, notifier = null }) {
     }
 
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(updatedUser, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(updatedUser, ownerAddress, req.sessionMethod) });
   });
 
   return router;

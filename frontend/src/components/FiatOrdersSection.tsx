@@ -3,17 +3,43 @@ import { Link } from 'react-router-dom'
 import { CreditCard, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { currentTranslate, useI18n, type TranslateFn } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { formatEth, shortAddr } from '../lib/format'
 import {
-  FIAT_PROVIDER_LABELS,
   FIAT_STATUS_BADGE,
   cancelMyFiatOrder,
-  formatVnd,
   listMyFiatOrders,
   type FiatOrder,
+  type FiatOrderStatus,
+  type FiatProvider,
 } from '../lib/fiatApi'
 
+function fiatProviderLabel(provider: FiatProvider, t: TranslateFn): string {
+  const map: Record<FiatProvider, string> = {
+    vnpay: t('account.fiatProvider_vnpay'),
+    momo: t('account.fiatProvider_momo'),
+    bank_transfer: t('account.fiatProvider_bank_transfer'),
+  }
+  return map[provider] ?? provider
+}
+
+function fiatStatusLabel(status: FiatOrderStatus, t: TranslateFn): string {
+  const map: Record<FiatOrderStatus, string> = {
+    pending: t('account.fiatStatus_pending'),
+    paid_processing: t('account.fiatStatus_paid_processing'),
+    awaiting_settlement: t('account.fiatStatus_awaiting_settlement'),
+    refund_required: t('account.fiatStatus_refund_required'),
+    refunded: t('account.fiatStatus_refunded'),
+    completed: t('account.fiatStatus_completed'),
+    failed: t('account.fiatStatus_failed'),
+    cancelled: t('account.fiatStatus_cancelled'),
+  }
+  return map[status] ?? status
+}
+
 export default function FiatOrdersSection() {
+  const { t, formatVnd } = useI18n()
   const { user } = useAuth()
   const { config } = useRuntimeConfig()
   const [orders, setOrders] = useState<FiatOrder[]>([])
@@ -32,7 +58,7 @@ export default function FiatOrdersSection() {
     try {
       setOrders(await listMyFiatOrders())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải danh sách đơn thanh toán VND.')
+      setError(errorText(err, currentTranslate(), 'account.fiatLoadFailed'))
     } finally {
       setLoading(false)
     }
@@ -52,7 +78,7 @@ export default function FiatOrdersSection() {
       const updated = await cancelMyFiatOrder(orderId)
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
+      setError(errorText(err, t, 'account.fiatCancelFailed'))
     } finally {
       setCancelBusyId(null)
     }
@@ -64,7 +90,7 @@ export default function FiatOrdersSection() {
         <div className="flex items-center gap-2">
           <CreditCard size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-            Đơn thanh toán VND thử nghiệm
+            {t('account.fiatSectionHeading')}
           </h2>
         </div>
         <button
@@ -74,7 +100,7 @@ export default function FiatOrdersSection() {
           className="btn-secondary py-1 px-2.5 min-h-[32px] text-xs"
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          <span>Làm mới</span>
+          <span>{t('common.refresh')}</span>
         </button>
       </div>
 
@@ -90,7 +116,7 @@ export default function FiatOrdersSection() {
       {loading && orders.length === 0 ? (
         <div className="h-16 skeleton-shimmer rounded-[6px]" aria-busy="true" />
       ) : orders.length === 0 ? (
-        <p className="text-xs text-[var(--muted)]">Bạn chưa tạo đơn thanh toán VND thử nghiệm nào.</p>
+        <p className="text-xs text-[var(--muted)]">{t('account.fiatOrdersEmpty')}</p>
       ) : (
         <div className="space-y-2.5 text-xs">
           {orders.map((order) => {
@@ -110,14 +136,14 @@ export default function FiatOrdersSection() {
                     </Link>
                     <span className="font-mono text-[var(--muted)]">{order.id}</span>
                   </div>
-                  <span className={badge.className}>{badge.label}</span>
+                  <span className={badge.className}>{fiatStatusLabel(order.status, t)}</span>
                 </div>
                 <p className="text-[var(--muted)]">
-                  {FIAT_PROVIDER_LABELS[order.provider]} ·{' '}
+                  {fiatProviderLabel(order.provider, t)} ·{' '}
                   <span className="tabular font-mono text-[var(--text)]">
                     {formatVnd(order.amountVnd)}
                   </span>{' '}
-                  ({formatEth(BigInt(order.priceWei))} ETH) · Ví nhận:{' '}
+                  ({formatEth(BigInt(order.priceWei))} ETH) · {t('account.fiatRecipientLabel')}{' '}
                   <span className="tabular font-mono text-[var(--text)]">
                     {shortAddr(order.recipientAddress)}
                   </span>
@@ -136,7 +162,7 @@ export default function FiatOrdersSection() {
                       {cancelBusyId === order.id ? (
                         <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                       ) : null}
-                      <span>Hủy đơn</span>
+                      <span>{t('account.fiatCancelOrderBtn')}</span>
                     </button>
                   </div>
                 )}

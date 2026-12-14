@@ -7,6 +7,8 @@ const RATE_LIMIT_POLICIES = Object.freeze({
   general: Object.freeze({ limit: 120, windowMs: 60_000 }),
   search: Object.freeze({ limit: 30, windowMs: 60_000 }),
   auth: Object.freeze({ limit: 10, windowMs: 900_000 }),
+  oauth: Object.freeze({ limit: 20, windowMs: 60_000 }),
+  oauthSignup: Object.freeze({ limit: 30, windowMs: 900_000 }),
   write: Object.freeze({ limit: 10, windowMs: 3_600_000 }),
   stream: Object.freeze({ limit: 10, windowMs: 60_000 }),
   report: Object.freeze({ limit: 30, windowMs: 60_000 }),
@@ -16,10 +18,12 @@ const RATE_LIMIT_POLICIES = Object.freeze({
 
 /**
  * Tạo middleware giới hạn tốc độ cho một nhóm endpoint theo hợp đồng docs/API.md.
+ * onLimited(req, res, retrySeconds): tùy chọn, thay câu trả lời JSON 429 mặc định. Dùng cho các
+ * đường GET mà trình duyệt mở trực tiếp (ví dụ OAuth) để chuyển hướng về trang có câu báo lỗi.
  */
 function createRateLimiter(
   name,
-  { db = null, overrides = {}, mode = 'IDS', logger = console, skip } = {},
+  { db = null, overrides = {}, mode = 'IDS', logger = console, skip, onLimited } = {},
 ) {
   if (!Object.hasOwn(RATE_LIMIT_POLICIES, name)) {
     throw new Error(`Nhóm giới hạn tốc độ không hợp lệ: ${name}`);
@@ -68,6 +72,11 @@ function createRateLimiter(
         } catch (err) {
           logger.error('[rate-limit] Lỗi ghi cảnh báo:', err);
         }
+      }
+
+      if (typeof onLimited === 'function') {
+        onLimited(req, res, retry);
+        return;
       }
 
       res.status(429).json({

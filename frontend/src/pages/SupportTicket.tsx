@@ -3,24 +3,39 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { currentTranslate, useI18n, type I18nKey } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { ApiRequestError } from '../lib/http'
 import {
   STATUS_BADGE_CLASS,
-  TICKET_CATEGORY_LABELS,
-  TICKET_STATUS_LABELS,
   closeMyTicket,
-  formatDateTime,
   getMyTicket,
   replyMyTicket,
   type Ticket,
+  type TicketCategory,
+  type TicketStatus,
 } from '../lib/supportApi'
 import ModalDialog from '../components/ModalDialog'
 import TicketThread from '../components/TicketThread'
+
+const TICKET_CATEGORY_KEYS: Record<TicketCategory, I18nKey> = {
+  transaction: 'support.catTransaction',
+  account: 'support.catAccount',
+  bug: 'support.catBug',
+  other: 'support.catOther',
+}
+
+const TICKET_STATUS_KEYS: Record<TicketStatus, I18nKey> = {
+  open: 'support.statusOpen',
+  answered: 'support.statusAnswered',
+  closed: 'support.statusClosed',
+}
 
 export default function SupportTicket() {
   const { id } = useParams<{ id: string }>()
   const { status: authStatus } = useAuth()
   const { config: runtimeConfig, status: configStatus } = useRuntimeConfig()
+  const { t, formatDate } = useI18n()
 
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [loading, setLoading] = useState(true)
@@ -32,6 +47,10 @@ export default function SupportTicket() {
   const [closeError, setCloseError] = useState<string | null>(null)
 
   const supportEnabled = Boolean(runtimeConfig?.features.support)
+
+  useEffect(() => {
+    document.title = ticket ? `${ticket.subject} — Atalier` : t('support.ticketPageTitle')
+  }, [ticket, t])
 
   useEffect(() => {
     if (!id || authStatus !== 'authenticated' || !supportEnabled) {
@@ -46,7 +65,6 @@ export default function SupportTicket() {
       .then((res) => {
         if (cancelled) return
         setTicket(res.ticket)
-        document.title = `${res.ticket.subject} — Atalier`
       })
       .catch((err) => {
         if (cancelled) return
@@ -56,7 +74,7 @@ export default function SupportTicket() {
         ) {
           setNotFound(true)
         } else {
-          setLoadError(err instanceof Error ? err.message : 'Không tải được yêu cầu hỗ trợ.')
+          setLoadError(errorText(err, currentTranslate(), 'support.loadTicketError'))
         }
       })
       .finally(() => {
@@ -80,7 +98,7 @@ export default function SupportTicket() {
       setTicket(res.ticket)
       setCloseOpen(false)
     } catch (err) {
-      setCloseError(err instanceof Error ? err.message : 'Không thể đóng yêu cầu.')
+      setCloseError(errorText(err, t, 'support.closeTicketError'))
     } finally {
       setClosing(false)
     }
@@ -93,7 +111,7 @@ export default function SupportTicket() {
         className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors duration-180"
       >
         <ArrowLeft size={14} aria-hidden="true" />
-        <span>Trung tâm hỗ trợ</span>
+        <span>{t('support.backToSupport')}</span>
       </Link>
 
       {configStatus === 'loading' || authStatus === 'loading' || loading ? (
@@ -104,17 +122,17 @@ export default function SupportTicket() {
         </section>
       ) : !runtimeConfig || !supportEnabled ? (
         <section className="panel-surface p-5">
-          <p className="text-xs text-[var(--muted)]">Máy chủ chưa bật trung tâm hỗ trợ.</p>
+          <p className="text-xs text-[var(--muted)]">{t('support.disabledNotice')}</p>
         </section>
       ) : authStatus === 'unavailable' ? (
         <section className="panel-surface p-5">
-          <p className="text-xs text-[var(--muted)]">Máy chủ chưa bật tính năng đăng nhập.</p>
+          <p className="text-xs text-[var(--muted)]">{t('auth.loginUnavailableNotice')}</p>
         </section>
       ) : notFound ? (
         <section className="panel-surface p-6 space-y-4">
-          <p className="text-sm text-[var(--muted)]">Không tìm thấy yêu cầu hỗ trợ này.</p>
+          <p className="text-sm text-[var(--muted)]">{t('support.notFound')}</p>
           <Link to="/support" className="btn-secondary">
-            Trung tâm hỗ trợ
+            {t('support.backToSupport')}
           </Link>
         </section>
       ) : loadError || !ticket ? (
@@ -122,7 +140,7 @@ export default function SupportTicket() {
           role="alert"
           className="panel-surface p-5 text-xs text-[var(--down)]"
         >
-          {loadError || 'Không tải được yêu cầu hỗ trợ.'}
+          {loadError || t('support.loadTicketError')}
         </section>
       ) : (
         <>
@@ -133,11 +151,13 @@ export default function SupportTicket() {
                   {ticket.subject}
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                  <span>{TICKET_CATEGORY_LABELS[ticket.category]}</span>
+                  <span>{t(TICKET_CATEGORY_KEYS[ticket.category])}</span>
                   <span className={STATUS_BADGE_CLASS[ticket.status]}>
-                    {TICKET_STATUS_LABELS[ticket.status]}
+                    {t(TICKET_STATUS_KEYS[ticket.status])}
                   </span>
-                  <span>Tạo lúc {formatDateTime(ticket.createdAt)}</span>
+                  <span>
+                    {t('support.createdAtValue', { date: formatDate(ticket.createdAt) })}
+                  </span>
                 </div>
               </div>
 
@@ -150,7 +170,7 @@ export default function SupportTicket() {
                   }}
                   className="btn-secondary shrink-0"
                 >
-                  Đóng yêu cầu
+                  {t('support.closeTicketBtn')}
                 </button>
               )}
             </div>
@@ -174,7 +194,7 @@ export default function SupportTicket() {
               if (!closing) setCloseOpen(false)
             }}
             disableClose={closing}
-            title="Đóng yêu cầu"
+            title={t('support.closeTicketBtn')}
           >
             <div className="space-y-4 text-xs">
               {closeError && (
@@ -186,7 +206,7 @@ export default function SupportTicket() {
                 </div>
               )}
               <p className="text-[var(--muted)] leading-relaxed">
-                Sau khi đóng, bạn không gửi thêm tin nhắn vào yêu cầu này được. Cần hỗ trợ tiếp thì tạo yêu cầu mới.
+                {t('support.closeConfirmDesc')}
               </p>
               <div className="flex gap-2 pt-1">
                 <button
@@ -195,7 +215,7 @@ export default function SupportTicket() {
                   disabled={closing}
                   className="btn-secondary flex-1"
                 >
-                  Hủy
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -203,7 +223,7 @@ export default function SupportTicket() {
                   disabled={closing}
                   className="btn-primary flex-1"
                 >
-                  {closing ? 'Đang gửi…' : 'Đóng yêu cầu'}
+                  {closing ? t('support.closingTicketBtn') : t('support.closeTicketBtn')}
                 </button>
               </div>
             </div>

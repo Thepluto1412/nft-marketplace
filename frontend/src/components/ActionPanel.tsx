@@ -7,8 +7,7 @@ import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { splitFee } from '../lib/fee'
 import { formatEth, formatEthExact, shortAddr } from '../lib/format'
-import { SUSPENDED_LABEL, SUSPENDED_NOTE } from '../lib/walletLockApi'
-import { UNVERIFIED_LABEL, UNVERIFIED_NOTE, UNVERIFIED_SELF_NOTE } from '../lib/kycApi'
+import { useI18n } from '../i18n'
 import { useWallet } from '../context/WalletContext'
 import { useToast } from '../context/ToastContext'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
@@ -26,6 +25,7 @@ interface ActionPanelProps {
 }
 
 export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: ActionPanelProps) {
+  const { t } = useI18n()
   const { address, signer, balanceWei, isWrongNetwork, connect, switchNetwork } = useWallet()
   const gate = useTradeGate()
   const { feeBps, feePercent, paused } = useMarketplaceConfig()
@@ -124,10 +124,10 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
         overrides: { value: activeBuyListing.priceWei },
       },
       {
-        signingTitle: `Mua ${token.lot}`,
-        pendingTitle: `Đang mua ${token.lot}…`,
-        successTitle: `Đã mua ${token.lot}`,
-        successMessage: 'Quyền sở hữu đã được chuyển vào ví của bạn.',
+        signingTitle: t('nft.txBuySigningTitle', { lot: token.lot }),
+        pendingTitle: t('nft.txBuyPendingTitle', { lot: token.lot }),
+        successTitle: t('nft.txBuySuccessTitle', { lot: token.lot }),
+        successMessage: t('nft.txBuySuccessMsg'),
         invalidateTokenId: token.tokenId,
         onConfirmed: () => {
           setBuyOpen(false)
@@ -149,9 +149,9 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
         args: [getMyNftAddress(), BigInt(token.tokenId)],
       },
       {
-        signingTitle: `Hủy niêm yết ${token.lot}`,
-        pendingTitle: `Đang hủy niêm yết ${token.lot}…`,
-        successTitle: `Đã hủy niêm yết ${token.lot}`,
+        signingTitle: t('nft.txCancelSigningTitle', { lot: token.lot }),
+        pendingTitle: t('nft.txCancelPendingTitle', { lot: token.lot }),
+        successTitle: t('nft.actionCancelSuccessTitle', { lot: token.lot }),
         invalidateTokenId: token.tokenId,
         onConfirmed: () => {
           setCancelOpen(false)
@@ -175,8 +175,8 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
     if (isInvalid && listing) {
       const reasonText =
         listing.status === 'stale'
-          ? 'Niêm yết không hợp lệ: NFT đã rời ví người bán'
-          : 'Niêm yết không hợp lệ: người bán đã thu hồi quyền sàn'
+          ? t('nft.actionInvalidStaleBtn')
+          : t('nft.actionInvalidUnapprovedBtn')
 
       return (
         <div className="space-y-2">
@@ -194,7 +194,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 onClick={() => switchNetwork()}
                 className="btn-warn w-full py-2.5"
               >
-                Chuyển sang {ACTIVE_NETWORK.name}
+                {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
               </button>
             ) : (
               <button
@@ -205,7 +205,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 }}
                 className="btn-danger w-full py-2.5"
               >
-                Hủy niêm yết cũ
+                {t('nft.actionCancelStaleBtn')}
               </button>
             )
           )}
@@ -218,8 +218,8 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       return (
         <div className="space-y-2">
           <div className="w-full p-3 rounded-[6px] border border-[var(--warn-border)] bg-[var(--warn-soft)] text-xs text-[var(--warn)] space-y-1">
-            <div className="font-semibold">{SUSPENDED_LABEL}</div>
-            <p className="leading-relaxed">{SUSPENDED_NOTE}</p>
+            <div className="font-semibold">{t('nft.suspendedLabel')}</div>
+            <p className="leading-relaxed">{t('nft.suspendedNote')}</p>
           </div>
           {isSeller && (
             isWrongNetwork ? (
@@ -228,7 +228,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 onClick={() => switchNetwork()}
                 className="btn-warn w-full py-2.5"
               >
-                Chuyển sang {ACTIVE_NETWORK.name}
+                {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
               </button>
             ) : (
               <button
@@ -239,7 +239,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 }}
                 className="btn-danger w-full py-2.5"
               >
-                Hủy niêm yết
+                {t('nft.actionCancelListing')}
               </button>
             )
           )}
@@ -252,15 +252,15 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       return (
         <div className="space-y-2">
           <div className="w-full p-3 rounded-[6px] border border-[var(--warn-border)] bg-[var(--warn-soft)] text-xs text-[var(--warn)] space-y-1">
-            <div className="font-semibold">{UNVERIFIED_LABEL}</div>
+            <div className="font-semibold">{t('nft.unverifiedLabel')}</div>
             <p className="leading-relaxed">
-              {isSeller ? UNVERIFIED_SELF_NOTE : UNVERIFIED_NOTE}
+              {isSeller ? t('nft.unverifiedSelfNote') : t('nft.unverifiedNote')}
             </p>
           </div>
           {isSeller && (
             <div className="flex flex-wrap gap-2">
-              <Link to="/account" className="btn-primary flex-1 py-2.5">
-                Xác minh ngay
+              <Link to="/account?tab=xac-minh" className="btn-primary flex-1 py-2.5">
+                {t('common.bannerKycVerifyNow')}
               </Link>
               {isWrongNetwork ? (
                 <button
@@ -268,7 +268,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                   onClick={() => switchNetwork()}
                   className="btn-warn flex-1 py-2.5"
                 >
-                  Chuyển sang {ACTIVE_NETWORK.name}
+                  {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
                 </button>
               ) : (
                 <button
@@ -279,7 +279,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                   }}
                   className="btn-danger flex-1 py-2.5"
                 >
-                  Hủy niêm yết
+                  {t('nft.actionCancelListing')}
                 </button>
               )}
             </div>
@@ -293,7 +293,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (token.hidden && !isSeller) {
         return (
           <button type="button" disabled className="btn-secondary w-full py-2.5">
-            NFT đã bị ẩn: không mua được trên Atalier
+            {t('nft.actionHiddenBuyDisabled')}
           </button>
         )
       }
@@ -306,7 +306,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
               rel="noreferrer"
               className="btn-primary w-full py-2.5"
             >
-              <span>Cài MetaMask để mua</span>
+              <span>{t('nft.actionInstallMetaMaskToBuy')}</span>
               <ExternalLink size={14} aria-hidden="true" />
             </a>
           )
@@ -314,7 +314,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
         return (
           <button type="button" onClick={connect} className="btn-primary w-full py-2.5">
             <Wallet size={15} aria-hidden="true" />
-            <span>Nối ví để mua</span>
+            <span>{t('nft.actionConnectToBuy')}</span>
           </button>
         )
       }
@@ -322,7 +322,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (isWrongNetwork) {
         return (
           <button type="button" onClick={() => switchNetwork()} className="btn-warn w-full py-2.5">
-            Chuyển sang {ACTIVE_NETWORK.name}
+            {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
           </button>
         )
       }
@@ -339,7 +339,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 }}
                 className="btn-danger py-2.5"
               >
-                Hủy niêm yết
+                {t('nft.actionCancelListing')}
               </button>
               <button
                 type="button"
@@ -348,15 +348,15 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                   gate.blocked
                     ? (gate.note ?? undefined)
                     : token.hidden
-                    ? 'NFT đã bị ẩn: không niêm yết lại được'
+                    ? t('nft.actionHiddenRelistTitle')
                     : paused
-                    ? 'Sàn đang tạm dừng: không thể niêm yết lại'
+                    ? t('nft.actionPausedRelistTitle')
                     : undefined
                 }
                 onClick={() => void openListDialog('relist')}
                 className="btn-secondary py-2.5"
               >
-                Đổi giá
+                {t('nft.listingRelistBtn')}
               </button>
             </div>
             {gate.blocked && gate.note && (
@@ -369,7 +369,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (paused) {
         return (
           <button type="button" disabled className="btn-primary w-full py-2.5">
-            Sàn đang tạm dừng
+            {t('nft.actionPausedBtn')}
           </button>
         )
       }
@@ -383,7 +383,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
               title={gate.note ?? undefined}
               className="btn-primary w-full py-2.5 relative overflow-hidden"
             >
-              <span>Mua ngay · {formatEth(listing.priceWei)} ETH</span>
+              <span>{t('nft.actionBuyFor', { price: formatEth(listing.priceWei) })}</span>
             </button>
             {gate.note && (
               <p className="text-xs text-[var(--down)] leading-relaxed">{gate.note}</p>
@@ -395,7 +395,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (insufficientBalance) {
         return (
           <button type="button" disabled className="btn-primary w-full py-2.5">
-            Số dư không đủ
+            {t('nft.actionInsufficientBalanceBtn')}
           </button>
         )
       }
@@ -407,7 +407,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
           disabled={tx.isBusy}
           className="btn-primary w-full py-2.5 relative overflow-hidden"
         >
-          <span>Mua ngay · {formatEth(listing.priceWei)} ETH</span>
+          <span>{t('nft.actionBuyFor', { price: formatEth(listing.priceWei) })}</span>
         </button>
       )
     }
@@ -417,21 +417,21 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
       if (token.hidden) {
         return (
           <button type="button" disabled className="btn-secondary w-full py-2.5">
-            NFT đã bị ẩn: không niêm yết được trên Atalier
+            {t('nft.actionHiddenListDisabled')}
           </button>
         )
       }
       if (isWrongNetwork) {
         return (
           <button type="button" onClick={() => switchNetwork()} className="btn-warn w-full py-2.5">
-            Chuyển sang {ACTIVE_NETWORK.name}
+            {t('nft.actionSwitchNetwork', { network: ACTIVE_NETWORK.name })}
           </button>
         )
       }
       if (paused) {
         return (
           <button type="button" disabled className="btn-secondary w-full py-2.5">
-            Sàn đang tạm dừng
+            {t('nft.actionPausedBtn')}
           </button>
         )
       }
@@ -444,7 +444,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
             title={gate.blocked ? (gate.note ?? undefined) : undefined}
             className="btn-primary w-full py-2.5"
           >
-            Niêm yết
+            {t('nft.mineListBtn')}
           </button>
           {gate.blocked && gate.note && (
             <p className="text-xs text-[var(--down)] leading-relaxed">{gate.note}</p>
@@ -455,7 +455,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
 
     return (
       <p className="text-xs text-[var(--muted)] text-center py-2 border border-[var(--line)] rounded-[6px] bg-[var(--raised)]">
-        Chưa được niêm yết
+        {t('nft.actionUnlistedLabel')}
       </p>
     )
   }
@@ -479,26 +479,26 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
           }
         }}
         disableClose={tx.isBusy}
-        title="Xác nhận mua ngay"
+        title={t('nft.actionBuyDialogTitle')}
         subtitle={token.lot}
       >
         {activeBuyListing && (
           <div className="space-y-4">
             <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3.5 space-y-2.5 text-xs">
               <div className="flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Tác phẩm</span>
+                <span className="text-[var(--muted)]">{t('nft.actionBuyItemLabel')}</span>
                 <span className="font-medium text-[var(--text)] truncate">
                   {freshToken.meta?.name || token.lot}
                 </span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Người bán</span>
+                <span className="text-[var(--muted)]">{t('nft.detailSellerLabel')}</span>
                 <span className="tabular font-mono text-[var(--text)]">
                   {shortAddr(activeBuyListing.seller)}
                 </span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Giá thanh toán</span>
+                <span className="text-[var(--muted)]">{t('nft.actionBuyPaymentPrice')}</span>
                 <span
                   className="tabular font-mono font-semibold text-[var(--text)]"
                   title={`${activeBuyListing.priceWei.toString()} wei`}
@@ -507,24 +507,26 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 </span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Phí sàn ({feePercent})</span>
+                <span className="text-[var(--muted)]">
+                  {t('nft.actionBuyFeeWithPct', { percent: feePercent })}
+                </span>
                 <span className="tabular font-mono text-[var(--muted)]">
                   {buyFeeSplit ? `${formatEthExact(buyFeeSplit.feeWei)} ETH` : '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Người bán nhận</span>
+                <span className="text-[var(--muted)]">{t('nft.actionBuySellerReceives')}</span>
                 <span className="tabular font-mono text-[var(--muted)]">
                   {buyFeeSplit ? `${formatEthExact(buyFeeSplit.sellerWei)} ETH` : '—'}
                 </span>
               </div>
               <div className="pt-2 border-t border-[var(--line)] flex justify-between items-center gap-2">
-                <span className="text-[var(--muted)]">Số dư sau mua (trước gas)</span>
+                <span className="text-[var(--muted)]">{t('nft.actionBuyBalanceAfter')}</span>
                 <span className="tabular font-mono font-medium text-[var(--text)]">
                   {balanceAfterBuy !== null
                     ? balanceAfterBuy >= 0n
                       ? `${formatEth(balanceAfterBuy)} ETH`
-                      : 'Không đủ số dư'
+                      : t('nft.actionInsufficientBalanceShort')
                     : '—'}
                 </span>
               </div>
@@ -532,7 +534,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
 
             {activeBuyListing.status !== 'active' && (
               <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)]">
-                Trạng thái niêm yết vừa thay đổi và không còn hợp lệ để mua.
+                {t('nft.actionBuyListingChangedWarn')}
               </div>
             )}
 
@@ -550,7 +552,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                 disabled={tx.isBusy}
                 className="btn-secondary flex-1"
               >
-                Hủy bỏ
+                {t('nft.listingCancelBtn')}
               </button>
               <button
                 type="button"
@@ -570,10 +572,10 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                     <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     <span>
                       {tx.state.status === 'preflight'
-                        ? 'Đang kiểm tra…'
+                        ? t('nft.listingTxPreflight')
                         : tx.state.status === 'awaiting_signature'
-                        ? 'Chờ ký ví…'
-                        : 'Đang xác nhận…'}
+                        ? t('nft.actionTxAwaitingSign')
+                        : t('nft.listingTxPending')}
                     </span>
                     {tx.state.status === 'pending' && (
                       <span
@@ -585,7 +587,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
                     )}
                   </>
                 ) : (
-                  <span>Xác nhận mua</span>
+                  <span>{t('nft.actionBuyConfirmShort')}</span>
                 )}
               </button>
             </div>
@@ -605,13 +607,14 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
           }
         }}
         disableClose={tx.isBusy}
-        title={isInvalid ? 'Hủy niêm yết cũ' : 'Hủy niêm yết'}
+        title={isInvalid ? t('nft.actionCancelStaleBtn') : t('nft.actionCancelListing')}
         subtitle={token.lot}
         maxWidthClass="max-w-sm"
       >
         <div className="space-y-4 text-xs">
           <p className="text-[var(--muted)] leading-relaxed">
-            <strong className="text-[var(--text)]">{token.lot}</strong> sẽ được gỡ khỏi bàn giao dịch. NFT vẫn nằm trong ví của bạn và bạn có thể niêm yết lại bất cứ lúc nào.
+            <strong className="text-[var(--text)]">{token.lot}</strong>
+            {t('nft.actionCancelDialogBodySuffix')}
           </p>
 
           <TxStatusBanner state={tx.state} />
@@ -628,7 +631,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
               disabled={tx.isBusy}
               className="btn-secondary flex-1"
             >
-              Giữ lại
+              {t('nft.actionKeepListingBtn')}
             </button>
             <button
               type="button"
@@ -636,7 +639,7 @@ export default function ActionPanel({ token, onSuccess, buyTrigger = 0 }: Action
               disabled={tx.isBusy || isWrongNetwork}
               className="btn-danger flex-1"
             >
-              {tx.isBusy ? 'Đang xử lý…' : 'Hủy niêm yết'}
+              {tx.isBusy ? t('nft.actionProcessing') : t('nft.actionCancelListing')}
             </button>
           </div>
         </div>

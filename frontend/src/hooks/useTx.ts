@@ -10,9 +10,9 @@ import { ACTIVE_NETWORK } from '../chain/networks'
 import { dataSource } from '../data'
 import { useToast, type ToastAction } from '../context/ToastContext'
 import { useWallet } from '../context/WalletContext'
+import { getCurrentLang, translateFor } from '../i18n'
 import { findConfigMismatch, loadRuntimeConfig } from '../lib/runtimeConfig'
-import { fetchWalletStatus, WALLET_LOCKED_TX_MESSAGE } from '../lib/walletLockApi'
-import { KYC_CHECK_FAILED_MESSAGE, KYC_TX_MESSAGE } from '../lib/kycApi'
+import { fetchWalletStatus } from '../lib/walletLockApi'
 
 const LOCK_GUARDED_METHODS = new Set([
   'mint',
@@ -111,11 +111,14 @@ export function useTx() {
 
   const run = useCallback(
     async (spec: TxCallSpec, options?: TxRunOptions): Promise<TxResult> => {
+      const tr = (key: Parameters<typeof translateFor>[1], vars?: Parameters<typeof translateFor>[2]) =>
+        translateFor(getCurrentLang(), key, vars)
+
       if (busyRef.current) {
         return {
           ok: false,
           status: 'failed',
-          reason: 'Đang có giao dịch khác đang xử lý.',
+          reason: tr('common.txBusyOther'),
         }
       }
 
@@ -129,8 +132,7 @@ export function useTx() {
         return {
           ok: false,
           status: 'failed',
-          reason:
-            'Cấu hình máy chủ không khớp với giao diện, giao dịch đã bị khóa. Tải lại trang hoặc báo nhóm phát triển.',
+          reason: tr('common.txConfigMismatch'),
         }
       }
 
@@ -144,35 +146,39 @@ export function useTx() {
           if (!signerAddress) {
             console.warn('[useTx] Không lấy được địa chỉ ví ký để kiểm tra trạng thái khóa/KYC.')
             if (!kycExplicitlyOff) {
-              setState({ status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE })
-              showToast('error', 'Chưa kiểm tra được KYC', KYC_CHECK_FAILED_MESSAGE)
+              const msg = tr('common.kycCheckFailedMessage')
+              setState({ status: 'failed', reason: msg })
+              showToast('error', tr('common.txKycCheckFailedTitle'), msg)
               busyRef.current = false
-              return { ok: false, status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE }
+              return { ok: false, status: 'failed', reason: msg }
             }
           } else {
             const status = await fetchWalletStatus(signerAddress)
             if (status.locked) {
-              setState({ status: 'failed', reason: WALLET_LOCKED_TX_MESSAGE })
-              showToast('error', 'Ví đang bị khóa', WALLET_LOCKED_TX_MESSAGE)
+              const msg = tr('common.walletLockedTxMessage')
+              setState({ status: 'failed', reason: msg })
+              showToast('error', tr('common.txWalletLockedTitle'), msg)
               void recheckWalletLock?.()
               busyRef.current = false
-              return { ok: false, status: 'failed', reason: WALLET_LOCKED_TX_MESSAGE }
+              return { ok: false, status: 'failed', reason: msg }
             }
             if (status.kycRequired && !status.kycVerified) {
-              setState({ status: 'failed', reason: KYC_TX_MESSAGE })
-              showToast('error', 'Ví chưa xác minh KYC', KYC_TX_MESSAGE)
+              const msg = tr('common.kycTxMessage')
+              setState({ status: 'failed', reason: msg })
+              showToast('error', tr('common.txKycRequiredTitle'), msg)
               void recheckWalletLock?.()
               busyRef.current = false
-              return { ok: false, status: 'failed', reason: KYC_TX_MESSAGE }
+              return { ok: false, status: 'failed', reason: msg }
             }
           }
         } catch (lockErr) {
           console.warn('[useTx] Kiểm tra trạng thái ví lỗi:', lockErr)
           if (!kycExplicitlyOff) {
-            setState({ status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE })
-            showToast('error', 'Chưa kiểm tra được KYC', KYC_CHECK_FAILED_MESSAGE)
+            const msg = tr('common.kycCheckFailedMessage')
+            setState({ status: 'failed', reason: msg })
+            showToast('error', tr('common.txKycCheckFailedTitle'), msg)
             busyRef.current = false
-            return { ok: false, status: 'failed', reason: KYC_CHECK_FAILED_MESSAGE }
+            return { ok: false, status: 'failed', reason: msg }
           }
         }
       }
@@ -184,8 +190,8 @@ export function useTx() {
       setState({ status: 'preflight' })
       const toastId = showToast(
         'signing',
-        options?.preflightTitle || 'Kiểm tra điều kiện giao dịch…',
-        'Đang mô phỏng giao dịch trước khi mở ví.',
+        options?.preflightTitle || tr('common.txPreflightTitle'),
+        tr('common.txPreflightMsg'),
       )
 
       try {
@@ -197,8 +203,8 @@ export function useTx() {
         updateToast(
           toastId,
           'signing',
-          options?.signingTitle || 'Chờ ký trong ví…',
-          options?.signingMessage || 'Vui lòng xác nhận giao dịch trong ví MetaMask của bạn.',
+          options?.signingTitle || tr('common.txSigningTitle'),
+          options?.signingMessage || tr('common.txSigningMsg'),
         )
 
         const response = (await fn.send(...callArgs)) as ContractTransactionResponse
@@ -209,17 +215,17 @@ export function useTx() {
         updateToast(
           toastId,
           'pending',
-          options?.pendingTitle || 'Đang xử lý trên blockchain…',
+          options?.pendingTitle || tr('common.txPendingTitle'),
           options?.pendingMessage ||
             (ACTIVE_NETWORK.explorer
-              ? `Giao dịch đang chờ xác nhận trên ${ACTIVE_NETWORK.name}.`
-              : `Giao dịch đang chờ xác nhận (${shortHash(hash)}).`),
+              ? tr('common.txPendingOnNetwork', { network: ACTIVE_NETWORK.name })
+              : tr('common.txPendingWithHash', { hash: shortHash(hash) })),
           hash,
         )
 
         const receipt = await response.wait(1)
         if (!receipt || receipt.status === 0) {
-          throw new Error('Giao dịch bị hoàn tác trên chuỗi.')
+          throw new Error(tr('common.txRevertedOnChain'))
         }
 
         // 4. Đã xác nhận -> làm mới DataSource + gọi callback onConfirmed
@@ -230,8 +236,8 @@ export function useTx() {
         updateToast(
           toastId,
           'success',
-          resolved?.title || options?.successTitle || 'Giao dịch thành công',
-          resolved?.message || options?.successMessage || `Đã xác nhận tại khối #${blockNumber}.`,
+          resolved?.title || options?.successTitle || tr('common.txSuccessTitle'),
+          resolved?.message || options?.successMessage || tr('common.txSuccessMsg', { block: blockNumber }),
           hash,
           resolved?.action,
         )
@@ -260,12 +266,13 @@ export function useTx() {
         const decoded = decodeError(err)
         if (decoded.isRejected) {
           setState({ status: 'rejected', reason: decoded.message })
-          updateToast(toastId, 'neutral', 'Đã hủy giao dịch', decoded.message)
+          updateToast(toastId, 'neutral', tr('common.txCancelledTitle'), decoded.message)
           return { ok: false, status: 'rejected', reason: decoded.message }
         }
 
+        const genericFail = tr('errors.CHAIN_TX_FAILED')
         const displayMsg =
-          decoded.detail && decoded.message === 'Giao dịch thất bại'
+          decoded.detail && decoded.message === genericFail
             ? `${decoded.message}: ${decoded.detail}`
             : decoded.message
 
@@ -278,7 +285,7 @@ export function useTx() {
         updateToast(
           toastId,
           'error',
-          options?.errorTitle || 'Giao dịch thất bại',
+          options?.errorTitle || tr('common.txFailedTitle'),
           displayMsg,
         )
         return { ok: false, status: 'failed', reason: displayMsg, detail: decoded.detail }

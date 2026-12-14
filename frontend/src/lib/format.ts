@@ -1,5 +1,6 @@
 import { formatEther } from 'ethers'
 import type { NftMetadata } from '../data/types'
+import { getCurrentLang, translateFor, type Lang } from '../i18n'
 
 /**
  * Định dạng số wei sang ETH với số chữ số thập phân cố định bằng BigInt (tránh sai số float).
@@ -46,18 +47,40 @@ export function shortAddr(addr: string): string {
 }
 
 /**
- * Định dạng thời gian tương đối tiếng Việt từ Unix timestamp (giây).
+ * Định dạng thời gian tương đối theo ngôn ngữ đang chọn từ Unix timestamp (giây).
  */
-export function timeAgo(timestampSec?: number): string {
+export function timeAgo(timestampSec?: number, lang?: Lang): string {
   if (timestampSec == null || !Number.isFinite(timestampSec)) return '—'
+  const activeLang = lang ?? getCurrentLang()
   const nowSec = Math.floor(Date.now() / 1000)
   const diff = Math.max(0, nowSec - Math.floor(timestampSec))
 
-  if (diff < 60) return 'vừa xong'
-  if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`
-  if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`
-  if (diff < 2592000) return `${Math.floor(diff / 86400)} ngày trước`
-  return new Date(timestampSec * 1000).toLocaleDateString('vi-VN')
+  if (diff < 60) return translateFor(activeLang, 'common.timeJustNow')
+  if (diff < 3600) {
+    const n = Math.floor(diff / 60)
+    return translateFor(
+      activeLang,
+      n === 1 ? 'common.timeMinutesAgo_one' : 'common.timeMinutesAgo_other',
+      { n },
+    )
+  }
+  if (diff < 86400) {
+    const n = Math.floor(diff / 3600)
+    return translateFor(
+      activeLang,
+      n === 1 ? 'common.timeHoursAgo_one' : 'common.timeHoursAgo_other',
+      { n },
+    )
+  }
+  if (diff < 2592000) {
+    const n = Math.floor(diff / 86400)
+    return translateFor(
+      activeLang,
+      n === 1 ? 'common.timeDaysAgo_one' : 'common.timeDaysAgo_other',
+      { n },
+    )
+  }
+  return new Date(timestampSec * 1000).toLocaleDateString(activeLang === 'en' ? 'en-US' : 'vi-VN')
 }
 
 /**

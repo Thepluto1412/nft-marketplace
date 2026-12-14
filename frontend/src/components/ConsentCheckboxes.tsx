@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useI18n } from '../i18n'
 
 export interface ConsentCheckboxesProps {
   termsChecked: boolean
@@ -15,6 +16,8 @@ export default function ConsentCheckboxes({
   invalid = false,
   disabled = false,
 }: ConsentCheckboxesProps) {
+  const { t } = useI18n()
+
   return (
     <div
       className={`space-y-2.5 rounded-[6px] border p-3 ${
@@ -34,11 +37,11 @@ export default function ConsentCheckboxes({
           className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
         />
         <span>
-          Tôi đã đọc và đồng ý{' '}
+          {t('auth.consentTermsPrefix')}
           <Link to="/terms" className="text-[var(--accent)] hover:underline">
-            Điều khoản sử dụng
-          </Link>{' '}
-          (phiên bản 1).
+            {t('auth.consentTermsLink')}
+          </Link>
+          {t('auth.consentVersionSuffix')}
         </span>
       </label>
 
@@ -53,17 +56,17 @@ export default function ConsentCheckboxes({
           className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
         />
         <span>
-          Tôi đồng ý để Atalier xử lý dữ liệu cá nhân của tôi theo{' '}
+          {t('auth.consentPrivacyPrefix')}
           <Link to="/privacy" className="text-[var(--accent)] hover:underline">
-            Chính sách dữ liệu
-          </Link>{' '}
-          (phiên bản 1).
+            {t('auth.consentPrivacyLink')}
+          </Link>
+          {t('auth.consentVersionSuffix')}
         </span>
       </label>
 
       {invalid && (
         <p role="alert" className="text-xs text-[var(--down)]">
-          Bạn cần đồng ý cả hai mục trên.
+          {t('auth.consentRequiredHint')}
         </p>
       )}
     </div>

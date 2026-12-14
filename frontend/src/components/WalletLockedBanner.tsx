@@ -2,10 +2,12 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { useI18n } from '../i18n'
 import { shortAddr } from '../lib/format'
 import Banner from './Banner'
 
 export default function WalletLockedBanner() {
+  const { t } = useI18n()
   const { address, walletLocked } = useWallet()
   const { status } = useAuth()
   const navigate = useNavigate()
@@ -27,14 +29,12 @@ export default function WalletLockedBanner() {
             }
             className="underline font-semibold hover:text-[var(--text)] cursor-pointer"
           >
-            Đăng nhập bằng ví để xem lý do
+            {t('common.bannerWalletLockedLogin')}
           </button>
         )
       }
     >
-      Ví <span className="tabular font-mono">{shortAddr(address)}</span> đang bị quản trị viên
-      Atalier khóa. Trên website, ví này không đúc, niêm yết hay mua NFT được, và tác phẩm ví này
-      đang bán chuyển sang Tạm ngừng bán. Bạn vẫn hủy niêm yết và rút tiền đã bán được.
+      {t('common.bannerWalletLocked', { addr: shortAddr(address) })}
     </Banner>
   )
 }

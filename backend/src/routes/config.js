@@ -77,6 +77,10 @@ function createConfigRouter({ db, config }) {
         google: Boolean(config.oauth?.google?.clientId && config.oauth?.google?.clientSecret),
         github: Boolean(config.oauth?.github?.clientId && config.oauth?.github?.clientSecret),
       },
+      captcha:
+        config.captchaProvider === 'recaptcha' && config.recaptcha?.siteKey
+          ? { provider: 'recaptcha', siteKey: config.recaptcha.siteKey }
+          : { provider: 'pow' },
       fiatSandbox: {
         vnpay: Boolean(config.fiat?.vnpay?.tmnCode && config.fiat?.vnpay?.hashSecret),
         momo: Boolean(

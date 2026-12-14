@@ -266,7 +266,7 @@ describe('WAF & IP Block: kiểm thử tích hợp IPS và quyền đi qua của
       lastLoginAt: now,
       consent: { terms: 1, privacy: 1, at: now },
     });
-    const sid = await createSession(t.db, userRes.insertedId);
+    const sid = await createSession(t.db, userRes.insertedId, 'wallet');
     adminCookie = `atelier_sid=${sid}`;
 
     ({ server, baseUrl } = await startTestApp({ db: t.db, mode: 'IPS' }));

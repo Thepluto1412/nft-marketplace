@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { COLLECTIONS } = require('../db');
 const { vndToWei } = require('./fiat');
+const { vndToUsd } = require('./paypal');
 const { createEmailSender, buildShopReceiptEmailHtml } = require('../auth/email');
 
 const SHOP_PROVIDER_RECEIPT_LABELS = Object.freeze({
@@ -10,6 +11,7 @@ const SHOP_PROVIDER_RECEIPT_LABELS = Object.freeze({
   sepolia_eth: 'ETH Sepolia (MetaMask)',
   vnpay: 'VNPay',
   momo: 'Ví MoMo',
+  paypal: 'PayPal',
 });
 
 /**
@@ -30,19 +32,24 @@ async function sendShopReceiptEmail({ db, config, emailTransport = null, order }
       return false;
     }
     const sender = createEmailSender({ config, transport: emailTransport });
-    const amountVndText = `${new Intl.NumberFormat('vi-VN').format(Number(order.amountVnd) || 0)} đ`;
+    const amountVndFormatted = `${new Intl.NumberFormat('vi-VN').format(Number(order.amountVnd) || 0)} đ`;
+    const amountDisplay =
+      order.currency === 'USD' && order.amountUsd
+        ? `${order.amountUsd} USD (${amountVndFormatted})`
+        : amountVndFormatted;
     const providerLabel = SHOP_PROVIDER_RECEIPT_LABELS[order.provider] ?? order.provider;
     const publicOrigin = config.publicOrigin || 'http://localhost:5173';
     const ordersUrl = `${publicOrigin}/account#my-vnd-orders`;
+    const subjectPrefix = order.testMode === true ? '[Thử nghiệm] ' : '';
     await sender.send({
       to: user.email,
-      subject: `Atalier · Biên nhận mua ${order.itemName} (${order.claimCode})`,
-      text: `Thanh toán thành công vật phẩm "${order.itemName}".\nMã đơn hàng: ${order.id ?? order._id}\nSố tiền: ${amountVndText} (${providerLabel})\nMã sở hữu của bạn: ${order.claimCode}\nXem chi tiết tại: ${ordersUrl}`,
+      subject: `${subjectPrefix}Atalier · Biên nhận mua ${order.itemName} (${order.claimCode})`,
+      text: `Thanh toán thành công vật phẩm "${order.itemName}".\nMã đơn hàng: ${order.id ?? order._id}\nSố tiền: ${amountDisplay} (${providerLabel})\nMã sở hữu của bạn: ${order.claimCode}\nXem chi tiết tại: ${ordersUrl}`,
       html: buildShopReceiptEmailHtml({
         itemName: order.itemName,
         orderId: order.id ?? order._id,
         claimCode: order.claimCode,
-        amountVndText,
+        amountVndText: amountDisplay,
         providerLabel,
         txHash: order.txHash ?? null,
         ordersUrl,
@@ -226,6 +233,8 @@ async function settleVndShopOrder({
   providerTxId = null,
   rawCode = null,
   txHash = null,
+  paypalCaptureId = null,
+  paypalStatus = null,
   simulated = false,
   allowCancelled = false,
   customStatusNote = null,
@@ -250,6 +259,8 @@ async function settleVndShopOrder({
         status: 'paid_processing',
         providerTxId: providerTxId ? String(providerTxId).slice(0, 64) : null,
         providerCode: rawCode !== null && rawCode !== undefined ? String(rawCode).slice(0, 32) : null,
+        ...(paypalCaptureId ? { paypalCaptureId: String(paypalCaptureId).slice(0, 64) } : {}),
+        ...(paypalStatus ? { paypalStatus: String(paypalStatus).slice(0, 32) } : {}),
         paidAt: nowDate,
         updatedAt: nowDate,
       },
@@ -262,14 +273,17 @@ async function settleVndShopOrder({
   }
 
   const wasCancelled = previous.status === 'cancelled';
+  const isTestMode = previous.testMode === true;
 
-  const decremented = await itemsCol.findOneAndUpdate(
-    { _id: previous.itemId, active: true, stock: { $gt: 0 } },
-    { $inc: { stock: -1, sold: 1 } },
-    { returnDocument: 'after' },
-  );
+  const itemAvailable = isTestMode
+    ? await itemsCol.findOne({ _id: previous.itemId, active: true })
+    : await itemsCol.findOneAndUpdate(
+        { _id: previous.itemId, active: true, stock: { $gt: 0 } },
+        { $inc: { stock: -1, sold: 1 } },
+        { returnDocument: 'after' },
+      );
 
-  if (!decremented) {
+  if (!itemAvailable) {
     const reason = 'Vật phẩm đã hết hàng hoặc ngừng bán tại thời điểm xác nhận thanh toán.';
     const refunded = await ordersCol.findOneAndUpdate(
       { _id: orderId },
@@ -300,16 +314,20 @@ async function settleVndShopOrder({
     return { outcome: 'ok', order: refunded };
   }
 
-  const claimCode = generateClaimCode();
+  const claimCode = isTestMode ? `TEST-${generateClaimCode()}` : generateClaimCode();
   const note = customStatusNote
     ? String(customStatusNote).slice(0, 300)
-    : wasCancelled
-      ? 'Nhận tiền sau khi đơn đã hủy; hệ thống vẫn giao vật phẩm.'
-      : txHash
-        ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-        : previous.provider === 'bank_transfer'
-          ? 'Đã nhận chuyển khoản ngân hàng qua VietQR / SePay. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
-          : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
+    : isTestMode && previous.provider === 'paypal'
+      ? 'Thanh toán PayPal thử nghiệm (sandbox) thành công. Đơn thử nghiệm: không trừ tiền thật, không trừ số lượng hàng.'
+      : wasCancelled
+        ? 'Nhận tiền sau khi đơn đã hủy; hệ thống vẫn giao vật phẩm.'
+        : txHash
+          ? 'Đã xác nhận giao dịch ETH Sepolia trên chuỗi. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+          : previous.provider === 'bank_transfer'
+            ? 'Đã nhận chuyển khoản ngân hàng qua VietQR / SePay. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+            : previous.provider === 'paypal'
+              ? 'Đã nhận thanh toán USD qua PayPal. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
+              : 'Thanh toán thử nghiệm (sandbox) thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.';
 
   const completed = await ordersCol.findOneAndUpdate(
     { _id: orderId },
@@ -338,7 +356,7 @@ function toIso(d) {
   return d instanceof Date ? d.toISOString() : String(d);
 }
 
-function toPublicVndItem(doc, vndPerEth = 80_000_000) {
+function toPublicVndItem(doc, vndPerEth = 80_000_000, paypalVndPerUsd = null) {
   return {
     id: doc._id,
     name: doc.name,
@@ -346,6 +364,7 @@ function toPublicVndItem(doc, vndPerEth = 80_000_000) {
     category: doc.category,
     description: doc.description ?? '',
     priceVnd: doc.priceVnd,
+    priceUsd: paypalVndPerUsd ? vndToUsd(doc.priceVnd, paypalVndPerUsd) : null,
     priceWei: vndToWei(doc.priceVnd, vndPerEth),
     stock: doc.stock ?? 0,
     sold: doc.sold ?? 0,
@@ -363,6 +382,9 @@ function toPublicVndOrder(doc) {
     provider: doc.provider,
     offChain: true,
     amountVnd: doc.amountVnd,
+    currency: doc.currency ?? 'VND',
+    amountUsd: doc.amountUsd ?? null,
+    testMode: doc.testMode === true,
     payToAddress: doc.payToAddress ?? null,
     expectedWei: doc.expectedWei ?? null,
     txHash: doc.txHash ?? null,
@@ -385,6 +407,7 @@ function toAdminVndOrder(doc, user) {
     ...toPublicVndOrder(doc),
     providerTxId: doc.providerTxId ?? null,
     providerCode: doc.providerCode ?? null,
+    paypalCaptureId: doc.paypalCaptureId ?? null,
     user: toUserRef(user),
   };
 }

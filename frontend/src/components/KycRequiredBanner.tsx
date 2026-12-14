@@ -2,10 +2,12 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { useI18n } from '../i18n'
 import { shortAddr } from '../lib/format'
 import Banner from './Banner'
 
 export default function KycRequiredBanner() {
+  const { t } = useI18n()
   const { address, kycRequired, walletKycVerified, walletLocked } = useWallet()
   const { user } = useAuth()
 
@@ -23,19 +25,17 @@ export default function KycRequiredBanner() {
       variant="warning"
       action={
         loggedInSameWallet ? (
-          <Link to="/account" className="btn-secondary">
-            Xác minh ngay
+          <Link to="/account?tab=xac-minh" className="btn-secondary">
+            {t('common.bannerKycVerifyNow')}
           </Link>
         ) : (
-          <Link to="/login?next=/account" className="btn-secondary">
-            Đăng nhập bằng ví để xác minh
+          <Link to="/login?next=%2Faccount%3Ftab%3Dxac-minh" className="btn-secondary">
+            {t('common.bannerKycLoginToVerify')}
           </Link>
         )
       }
     >
-      Ví <span className="tabular font-mono">{shortAddr(address)}</span> chưa được xác minh KYC.
-      Atalier có nội dung dành cho người từ 18 tuổi trở lên, nên trên website ví chưa xác minh không
-      đúc, niêm yết hay mua NFT được. Nếu đã gửi hồ sơ, hãy chờ quản trị viên duyệt.
+      {t('common.bannerKycMessage', { addr: shortAddr(address) })}
     </Banner>
   )
 }

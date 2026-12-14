@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { useI18n, type I18nKey } from '../i18n'
 import { fetchMyVndOrders } from '../lib/shopApi'
 import { useTradeGate } from '../hooks/useTradeGate'
 import { useTx } from '../hooks/useTx'
@@ -36,9 +37,15 @@ import { decodeErrorText } from '../chain/errors'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { embeddedImageSrc, formatEth, formatEthExact, formatLot, shortAddr } from '../lib/format'
+import { categoryLabel, type CategoryId } from '../lib/categories'
+import {
+  GAME_ITEM_TYPE_KEYS,
+  GAME_RARITY_KEYS,
+  MUSIC_GENRE_KEYS,
+  TICKET_TIER_KEYS,
+  localizeRegion,
+} from '../lib/contentI18n'
 import { copyText } from '../lib/clipboard'
-import { SUSPENDED_LABEL, SUSPENDED_NOTE } from '../lib/walletLockApi'
-import { UNVERIFIED_LABEL, UNVERIFIED_SELF_NOTE } from '../lib/kycApi'
 import GenerativeArt, {
   PATTERNS,
   type ArtPattern,
@@ -78,41 +85,43 @@ const PORTFOLIO_PAGE_SIZE = 12
 type PortfolioTab = 'owned' | 'listed' | 'mint' | 'vnd-shop'
 type MintSourceMode = 'generative' | 'game' | 've-su-kien' | 'am-nhac' | 'uri'
 
-const GENERATIVE_CATEGORY_OPTIONS = [
-  'Nghệ thuật sinh tự động',
-  'Nghệ thuật số',
-  'Sưu tầm, ảnh đại diện',
-  'Đất ảo',
-] as const
+// Keep on-chain metadata values in Vietnamese for backend/categoryOf compatibility; translate UI labels via categoryLabel.
+const GENERATIVE_CATEGORY_OPTIONS: { value: string; categoryId: CategoryId }[] = [
+  { value: 'Nghệ thuật sinh tự động', categoryId: 'nghe-thuat-sinh' },
+  { value: 'Nghệ thuật số', categoryId: 'nghe-thuat-so' },
+  { value: 'Sưu tầm, ảnh đại diện', categoryId: 'suu-tam' },
+  { value: 'Đất ảo', categoryId: 'dat-ao' },
+]
 
 const MINT_CONTENT_OPTIONS: {
   id: MintSourceMode
-  label: string
+  labelKey: I18nKey
   icon: typeof Sparkles
 }[] = [
-  { id: 'generative', label: 'Tranh sinh tự động', icon: Sparkles },
-  { id: 'game', label: 'Vật phẩm game', icon: Gamepad2 },
-  { id: 've-su-kien', label: 'Vé sự kiện', icon: Ticket },
-  { id: 'am-nhac', label: 'Bìa nhạc', icon: Music },
-  { id: 'uri', label: 'Đường dẫn tokenURI', icon: LinkIcon },
+  { id: 'generative', labelKey: 'nft.mineMintOptGenerative', icon: Sparkles },
+  { id: 'game', labelKey: 'nft.mineTemplateKindGame', icon: Gamepad2 },
+  { id: 've-su-kien', labelKey: 'nft.mineTemplateKindTicket', icon: Ticket },
+  { id: 'am-nhac', labelKey: 'nft.mineTemplateKindMusic', icon: Music },
+  { id: 'uri', labelKey: 'nft.mineMintOptUri', icon: LinkIcon },
 ]
 
 // Ngưỡng khuyến nghị cho tokenURI on-chain: metadata của bộ sưu tập Địa hình nằm trong 1.8–3.1 KB.
 const MAX_RECOMMENDED_BYTES = 4096
 
 function MetadataSizeCard({ byteSize }: { byteSize: number }) {
+  const { t, formatNumber } = useI18n()
   const isOversized = byteSize > MAX_RECOMMENDED_BYTES
   return (
     <>
       <div className="bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3 space-y-2 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--muted)]">Kích thước metadata</span>
+          <span className="text-[var(--muted)]">{t('nft.mineMetaSizeLabel')}</span>
           <span
             className={`tabular font-mono font-semibold ${
               isOversized ? 'text-[var(--warn)]' : 'text-[var(--up)]'
             }`}
           >
-            {byteSize.toLocaleString('vi-VN')} byte
+            {t('nft.mineMetaSizeBytes', { count: formatNumber(byteSize) })}
           </span>
         </div>
 
@@ -131,8 +140,11 @@ function MetadataSizeCard({ byteSize }: { byteSize: number }) {
         </div>
 
         <p className="text-[var(--muted)]">
-          Ngưỡng khuyến nghị: ≤{' '}
-          <span className="tabular font-mono text-[var(--text)]">4 096</span> byte (4 KB).
+          {t('nft.mineMetaSizeRecommendedPrefix')}
+          <span className="tabular font-mono text-[var(--text)]">
+            {formatNumber(MAX_RECOMMENDED_BYTES)}
+          </span>
+          {t('nft.mineMetaSizeRecommendedSuffix')}
         </p>
       </div>
 
@@ -142,29 +154,27 @@ function MetadataSizeCard({ byteSize }: { byteSize: number }) {
           className="flex items-start gap-2 p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
         >
           <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Metadata vượt quá 4 KB nên phí gas khi mint sẽ cao. Rút ngắn mô tả hoặc bớt thuộc tính để giảm dung lượng.
-          </span>
+          <span>{t('nft.mineMetaSizeOversizedWarn')}</span>
         </div>
       )}
     </>
   )
 }
 
-const TABS: { id: PortfolioTab; label: string }[] = [
-  { id: 'owned', label: 'Đang sở hữu' },
-  { id: 'listed', label: 'Đang niêm yết' },
-  { id: 'mint', label: 'Mint mới' },
-  { id: 'vnd-shop', label: 'Vật phẩm VND' },
+const TABS: { id: PortfolioTab; labelKey: I18nKey }[] = [
+  { id: 'owned', labelKey: 'nft.mineTabOwnedShort' },
+  { id: 'listed', labelKey: 'nft.mineTabListedShort' },
+  { id: 'mint', labelKey: 'nft.mineTabMintShort' },
+  { id: 'vnd-shop', labelKey: 'nft.mineTabVndShop' },
 ]
 
-function validateExternalTokenUri(raw: string): string | null {
+function validateExternalTokenUri(raw: string): I18nKey | null {
   const trimmed = raw.trim()
   if (!trimmed) {
-    return 'Vui lòng nhập đường dẫn tokenURI (ipfs:// hoặc https://).'
+    return 'nft.mineUriEmptyError'
   }
   if (!trimmed.startsWith('ipfs://') && !trimmed.startsWith('https://')) {
-    return 'URI phải bắt đầu bằng ipfs:// hoặc https://.'
+    return 'nft.mineUriProtocolError'
   }
   return null
 }
@@ -190,6 +200,7 @@ function TokenThumb({ token }: { token: NftItem }) {
 }
 
 export default function Mine() {
+  const { t, lang } = useI18n()
   const { status: authStatus } = useAuth()
   const {
     signer,
@@ -213,7 +224,7 @@ export default function Mine() {
   const [myTokens, setMyTokens] = useState<NftItem[]>([])
   const [proceeds, setProceeds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadErrorObj, setLoadErrorObj] = useState<unknown>(null)
   const [copiedAddress, setCopiedAddress] = useState(false)
   const [vndOwnedCount, setVndOwnedCount] = useState<number | null>(null)
   const [ownedPage, setOwnedPage] = useState(1)
@@ -230,44 +241,44 @@ export default function Mine() {
   // Mint mới state
   const [mintMode, setMintMode] = useState<MintSourceMode>('generative')
   const [mintName, setMintName] = useState('')
-  const [mintNameError, setMintNameError] = useState<string | null>(null)
+  const [mintNameErrorKey, setMintNameErrorKey] = useState<I18nKey | null>(null)
   const [mintDesc, setMintDesc] = useState('')
   const [generativeCategory, setGenerativeCategory] = useState<string>('Nghệ thuật sinh tự động')
   const [selectedPattern, setSelectedPattern] = useState<ArtPattern>('vinh')
   const [mintSeed, setMintSeed] = useState<number>(1)
   const [customAttrs, setCustomAttrs] = useState<CustomArtAttribute[]>([])
   const [customUri, setCustomUri] = useState('')
-  const [customUriError, setCustomUriError] = useState<string | null>(null)
+  const [customUriErrorKey, setCustomUriErrorKey] = useState<I18nKey | null>(null)
 
   // State mẫu Vật phẩm game
   const [gameName, setGameName] = useState('')
-  const [gameNameError, setGameNameError] = useState<string | null>(null)
+  const [gameNameErrorKey, setGameNameErrorKey] = useState<I18nKey | null>(null)
   const [gameTitle, setGameTitle] = useState('Atalier Quest')
   const [gameType, setGameType] = useState<GameItemType>('Vũ khí')
   const [gameRarity, setGameRarity] = useState<GameRarity>('Hiếm')
   const [gamePower, setGamePower] = useState<string>('50')
-  const [gamePowerError, setGamePowerError] = useState<string | null>(null)
+  const [gamePowerErrorKey, setGamePowerErrorKey] = useState<I18nKey | null>(null)
   const [gameSeed, setGameSeed] = useState<number>(1)
 
   // State mẫu Vé sự kiện
   const [eventName, setEventName] = useState('')
-  const [eventNameError, setEventNameError] = useState<string | null>(null)
+  const [eventNameErrorKey, setEventNameErrorKey] = useState<I18nKey | null>(null)
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [eventDateError, setEventDateError] = useState<string | null>(null)
+  const [eventDateErrorKey, setEventDateErrorKey] = useState<I18nKey | null>(null)
   const [eventVenue, setEventVenue] = useState('')
-  const [eventVenueError, setEventVenueError] = useState<string | null>(null)
+  const [eventVenueErrorKey, setEventVenueErrorKey] = useState<I18nKey | null>(null)
   const [ticketTier, setTicketTier] = useState<TicketTier>('Phổ thông')
   const [ticketCode, setTicketCode] = useState(() => ticketCodeFromSeed(1))
-  const [ticketCodeError, setTicketCodeError] = useState<string | null>(null)
+  const [ticketCodeErrorKey, setTicketCodeErrorKey] = useState<I18nKey | null>(null)
 
   // State mẫu Bìa nhạc
   const [musicTitle, setMusicTitle] = useState('')
-  const [musicTitleError, setMusicTitleError] = useState<string | null>(null)
+  const [musicTitleErrorKey, setMusicTitleErrorKey] = useState<I18nKey | null>(null)
   const [musicArtist, setMusicArtist] = useState('')
-  const [musicArtistError, setMusicArtistError] = useState<string | null>(null)
+  const [musicArtistErrorKey, setMusicArtistErrorKey] = useState<I18nKey | null>(null)
   const [musicGenre, setMusicGenre] = useState<MusicGenre>('Pop')
   const [musicDuration, setMusicDuration] = useState('3:45')
-  const [musicDurationError, setMusicDurationError] = useState<string | null>(null)
+  const [musicDurationErrorKey, setMusicDurationErrorKey] = useState<I18nKey | null>(null)
   const [musicSeed, setMusicSeed] = useState<number>(1)
 
   const hasInjected = Boolean(getInjectedEthereum())
@@ -282,7 +293,7 @@ export default function Mine() {
     loadInFlightRef.current = true
     if (!silent) {
       setLoading(true)
-      setLoadError(null)
+      setLoadErrorObj(null)
     }
     try {
       const [mine, p] = await Promise.all([
@@ -292,10 +303,10 @@ export default function Mine() {
       if (addressRef.current !== address) return
       setMyTokens(mine)
       setProceeds(p)
-      setLoadError(null)
+      setLoadErrorObj(null)
     } catch (err) {
       if (!silent && addressRef.current === address) {
-        setLoadError(decodeErrorText(err))
+        setLoadErrorObj(err)
       }
     } finally {
       loadInFlightRef.current = false
@@ -306,11 +317,27 @@ export default function Mine() {
   }, [address])
 
   useEffect(() => {
-    document.title = 'NFT của tôi — Atalier'
+    document.title = t('nft.minePageTitle')
+  }, [t])
+
+  useEffect(() => {
     if (address) {
       void load()
     }
   }, [address, load])
+
+  const loadError = loadErrorObj ? decodeErrorText(loadErrorObj, lang) : null
+  const mintNameError = mintNameErrorKey ? t(mintNameErrorKey) : null
+  const customUriError = customUriErrorKey ? t(customUriErrorKey) : null
+  const gameNameError = gameNameErrorKey ? t(gameNameErrorKey) : null
+  const gamePowerError = gamePowerErrorKey ? t(gamePowerErrorKey) : null
+  const eventNameError = eventNameErrorKey ? t(eventNameErrorKey) : null
+  const eventDateError = eventDateErrorKey ? t(eventDateErrorKey) : null
+  const eventVenueError = eventVenueErrorKey ? t(eventVenueErrorKey) : null
+  const ticketCodeError = ticketCodeErrorKey ? t(ticketCodeErrorKey) : null
+  const musicTitleError = musicTitleErrorKey ? t(musicTitleErrorKey) : null
+  const musicArtistError = musicArtistErrorKey ? t(musicArtistErrorKey) : null
+  const musicDurationError = musicDurationErrorKey ? t(musicDurationErrorKey) : null
 
   useEffect(() => {
     if (authStatus !== 'authenticated') {
@@ -552,11 +579,11 @@ export default function Mine() {
     }
   }, [])
 
-  const validateGamePower = (raw: string): string | null => {
-    if (!/^\d+$/.test(raw.trim())) return 'Sức mạnh phải là số nguyên từ 1 đến 100.'
+  const validateGamePower = (raw: string): I18nKey | null => {
+    if (!/^\d+$/.test(raw.trim())) return 'nft.mineGamePowerError'
     const n = Number(raw.trim())
     if (!Number.isInteger(n) || n < 1 || n > 100) {
-      return 'Sức mạnh phải là số nguyên từ 1 đến 100.'
+      return 'nft.mineGamePowerError'
     }
     return null
   }
@@ -570,49 +597,51 @@ export default function Mine() {
     let finalUri = ''
     if (mintMode === 'generative') {
       if (!mintName.trim()) {
-        setMintNameError('Vui lòng nhập tên tác phẩm trước khi mint.')
+        setMintNameErrorKey('nft.mineMintNameRequiredBeforeMint')
         return
       }
-      setMintNameError(null)
+      setMintNameErrorKey(null)
       finalUri = generatedDataUri
     } else if (mintMode === 'game') {
-      const nameErr = !gameName.trim() ? 'Vui lòng nhập tên vật phẩm.' : null
+      const nameErr: I18nKey | null = !gameName.trim() ? 'nft.mineGameNameRequired' : null
       const powerErr = validateGamePower(gamePower)
-      setGameNameError(nameErr)
-      setGamePowerError(powerErr)
+      setGameNameErrorKey(nameErr)
+      setGamePowerErrorKey(powerErr)
       if (nameErr || powerErr) return
       finalUri = templateDataUri
     } else if (mintMode === 've-su-kien') {
-      const evNameErr = !eventName.trim() ? 'Vui lòng nhập tên sự kiện.' : null
-      const dateErr = !eventDate.trim() ? 'Vui lòng chọn ngày tổ chức.' : null
-      const venueErr = !eventVenue.trim() ? 'Vui lòng nhập địa điểm.' : null
-      const codeErr = !/^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(ticketCode.trim().toUpperCase())
-        ? 'Mã vé phải có dạng AT-XXXX-XXXX (chữ hoa, số).'
+      const evNameErr: I18nKey | null = !eventName.trim() ? 'nft.mineEventNameRequired' : null
+      const dateErr: I18nKey | null = !eventDate.trim() ? 'nft.mineEventDateRequired' : null
+      const venueErr: I18nKey | null = !eventVenue.trim() ? 'nft.mineEventVenueRequired' : null
+      const codeErr: I18nKey | null = !/^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(
+        ticketCode.trim().toUpperCase(),
+      )
+        ? 'nft.mineTicketCodeError'
         : null
-      setEventNameError(evNameErr)
-      setEventDateError(dateErr)
-      setEventVenueError(venueErr)
-      setTicketCodeError(codeErr)
+      setEventNameErrorKey(evNameErr)
+      setEventDateErrorKey(dateErr)
+      setEventVenueErrorKey(venueErr)
+      setTicketCodeErrorKey(codeErr)
       if (evNameErr || dateErr || venueErr || codeErr) return
       finalUri = templateDataUri
     } else if (mintMode === 'am-nhac') {
-      const titleErr = !musicTitle.trim() ? 'Vui lòng nhập tên bài hát.' : null
-      const artistErr = !musicArtist.trim() ? 'Vui lòng nhập tên nghệ sĩ.' : null
-      const durErr = !isValidDuration(musicDuration)
-        ? 'Thời lượng phải đúng định dạng m:ss (ví dụ 3:45).'
+      const titleErr: I18nKey | null = !musicTitle.trim() ? 'nft.mineMusicTitleRequired' : null
+      const artistErr: I18nKey | null = !musicArtist.trim() ? 'nft.mineMusicArtistRequired' : null
+      const durErr: I18nKey | null = !isValidDuration(musicDuration)
+        ? 'nft.mineMusicDurationError'
         : null
-      setMusicTitleError(titleErr)
-      setMusicArtistError(artistErr)
-      setMusicDurationError(durErr)
+      setMusicTitleErrorKey(titleErr)
+      setMusicArtistErrorKey(artistErr)
+      setMusicDurationErrorKey(durErr)
       if (titleErr || artistErr || durErr) return
       finalUri = templateDataUri
     } else {
       const uriErr = validateExternalTokenUri(customUri)
       if (uriErr) {
-        setCustomUriError(uriErr)
+        setCustomUriErrorKey(uriErr)
         return
       }
-      setCustomUriError(null)
+      setCustomUriErrorKey(null)
       finalUri = customUri.trim()
     }
 
@@ -624,9 +653,9 @@ export default function Mine() {
         args: [address, finalUri],
       },
       {
-        signingTitle: 'Mint tác phẩm mới',
-        pendingTitle: `Đang mint trên ${ACTIVE_NETWORK.name}…`,
-        errorTitle: 'Mint thất bại',
+        signingTitle: t('nft.mineTxMintSigningTitle'),
+        pendingTitle: t('nft.mineTxMintPendingTitle', { network: ACTIVE_NETWORK.name }),
+        errorTitle: t('nft.mineTxMintErrorTitle'),
         resolveSuccess: ({ receipt }) => {
           let mintedTokenId: number | undefined
           for (const log of receipt.logs) {
@@ -647,11 +676,11 @@ export default function Mine() {
           if (mintedTokenId !== undefined) {
             const mintedLot = formatLot(mintedTokenId)
             return {
-              title: `Đã mint ${mintedLot}`,
-              message: `${mintedLot} đã được ghi nhận vào ví của bạn.`,
+              title: t('nft.mineTxMintSuccessLotTitle', { lot: mintedLot }),
+              message: t('nft.mineTxMintSuccessLotMsg', { lot: mintedLot }),
               invalidateTokenId: mintedTokenId,
               action: {
-                label: 'Niêm yết ngay',
+                label: t('nft.mineTxMintListNow'),
                 onClick: () => {
                   void handleOpenListAfterMint(mintedTokenId!)
                 },
@@ -660,32 +689,32 @@ export default function Mine() {
           }
 
           return {
-            title: 'Đã mint tác phẩm mới',
-            message: 'Tác phẩm mới đã được ghi nhận vào ví của bạn.',
+            title: t('nft.mineTxMintSuccessGenericTitle'),
+            message: t('nft.mineTxMintSuccessGenericMsg'),
           }
         },
         onConfirmed: () => {
           setMintName('')
-          setMintNameError(null)
+          setMintNameErrorKey(null)
           setMintDesc('')
           setCustomAttrs([])
           setCustomUri('')
-          setCustomUriError(null)
+          setCustomUriErrorKey(null)
           setGameName('')
-          setGameNameError(null)
+          setGameNameErrorKey(null)
           setGamePower('50')
-          setGamePowerError(null)
+          setGamePowerErrorKey(null)
           setEventName('')
-          setEventNameError(null)
+          setEventNameErrorKey(null)
           setEventVenue('')
-          setEventVenueError(null)
-          setTicketCodeError(null)
+          setEventVenueErrorKey(null)
+          setTicketCodeErrorKey(null)
           setMusicTitle('')
-          setMusicTitleError(null)
+          setMusicTitleErrorKey(null)
           setMusicArtist('')
-          setMusicArtistError(null)
+          setMusicArtistErrorKey(null)
           setMusicDuration('3:45')
-          setMusicDurationError(null)
+          setMusicDurationErrorKey(null)
           setActiveTab('owned')
           void load()
         },
@@ -708,10 +737,10 @@ export default function Mine() {
         args: [getMyNftAddress(), BigInt(cancellingToken.tokenId)],
       },
       {
-        signingTitle: `Hủy niêm yết ${lot}`,
-        pendingTitle: `Đang hủy niêm yết ${lot}…`,
-        successTitle: `Đã hủy niêm yết ${lot}`,
-        successMessage: `${lot} đã được gỡ khỏi phòng tranh.`,
+        signingTitle: t('nft.txCancelSigningTitle', { lot }),
+        pendingTitle: t('nft.txCancelPendingTitle', { lot }),
+        successTitle: t('nft.actionCancelSuccessTitle', { lot }),
+        successMessage: t('nft.mineTxCancelSuccessMsg', { lot }),
         invalidateTokenId: cancellingToken.tokenId,
         onConfirmed: () => {
           setCancellingToken(null)
@@ -736,10 +765,12 @@ export default function Mine() {
         args: [],
       },
       {
-        signingTitle: 'Rút về ví',
-        pendingTitle: 'Đang chuyển tiền bán về ví…',
-        successTitle: `Đã rút ${formatEthExact(amountToWithdraw)} ETH về ví`,
-        successMessage: 'Toàn bộ tiền bán chờ rút đã chuyển vào ví của bạn.',
+        signingTitle: t('nft.mineWithdrawShortBtn'),
+        pendingTitle: t('nft.mineTxWithdrawPendingTitle'),
+        successTitle: t('nft.mineTxWithdrawSuccessTitle', {
+          amount: formatEthExact(amountToWithdraw),
+        }),
+        successMessage: t('nft.mineTxWithdrawSuccessMsg'),
         onConfirmed: () => {
           void load()
         },
@@ -764,9 +795,9 @@ export default function Mine() {
             authStatus === 'authenticated' ? 'max-w-xl mx-auto' : ''
           }`}
         >
-          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">NFT của tôi</h1>
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">{t('nft.mineTitle')}</h1>
           <p className="text-sm text-[var(--muted)] leading-relaxed">
-            Nối ví để xem tác phẩm bạn đang sở hữu trên chuỗi, quản lý niêm yết, rút tiền bán và mint tác phẩm mới.
+            {t('nft.mineNotConnectedDesc')}
           </p>
           <div className="pt-2">
             {hasInjected ? (
@@ -777,7 +808,7 @@ export default function Mine() {
                 className="btn-primary px-5 py-2.5"
               >
                 <Wallet size={15} aria-hidden="true" />
-                <span>{isConnecting ? 'Đang nối ví…' : 'Nối ví'}</span>
+                <span>{isConnecting ? t('nft.mineConnectingBtn') : t('nft.mineConnectShortBtn')}</span>
               </button>
             ) : (
               <a
@@ -786,7 +817,7 @@ export default function Mine() {
                 rel="noreferrer"
                 className="btn-primary px-5 py-2.5"
               >
-                <span>Cài MetaMask</span>
+                <span>{t('nft.mineInstallMetamaskShort')}</span>
                 <ExternalLink size={14} aria-hidden="true" />
               </a>
             )}
@@ -815,10 +846,8 @@ export default function Mine() {
       {/* Đầu trang */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">NFT của tôi</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Quản lý tác phẩm sở hữu, niêm yết, tiền bán chờ rút và mint tác phẩm mới.
-          </p>
+          <h1 className="font-sans font-bold text-2xl text-[var(--text)]">{t('nft.mineTitle')}</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">{t('nft.mineConnectedSubtitle')}</p>
         </div>
 
         <button
@@ -830,7 +859,7 @@ export default function Mine() {
           className="btn-secondary self-start sm:self-auto"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          <span>Làm mới</span>
+          <span>{t('nft.mineRefreshBtn')}</span>
         </button>
       </div>
 
@@ -842,16 +871,14 @@ export default function Mine() {
         >
           <div className="flex items-start gap-2">
             <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              Ví đang ở mạng khác. Hãy chuyển sang {ACTIVE_NETWORK.name} để thực hiện niêm yết, hủy, rút tiền hoặc mint.
-            </span>
+            <span>{t('nft.mineWrongNetworkAlert', { network: ACTIVE_NETWORK.name })}</span>
           </div>
           <button
             type="button"
             onClick={() => void switchNetwork()}
             className="btn-warn shrink-0"
           >
-            Chuyển sang {ACTIVE_NETWORK.name}
+            {t('nft.mineWrongNetworkBtn', { network: ACTIVE_NETWORK.name })}
           </button>
         </div>
       )}
@@ -862,9 +889,7 @@ export default function Mine() {
           className="flex items-start gap-2 p-3.5 rounded-[10px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)]"
         >
           <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Sàn đang tạm dừng: chức năng niêm yết mới bị khóa. Hủy niêm yết và rút về ví vẫn hoạt động.
-          </span>
+          <span>{t('nft.minePausedAlert')}</span>
         </div>
       )}
 
@@ -872,7 +897,7 @@ export default function Mine() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Thẻ 1: Địa chỉ & Số dư ETH */}
         <div className="panel-surface p-4 space-y-2">
-          <div className="text-xs text-[var(--muted)]">Ví đang kết nối</div>
+          <div className="text-xs text-[var(--muted)]">{t('nft.mineCardWalletLabel')}</div>
           <div className="flex items-center gap-2">
             <span title={address} className="tabular font-mono text-lg font-semibold text-[var(--text)]">
               {shortAddr(address)}
@@ -880,8 +905,8 @@ export default function Mine() {
             <button
               type="button"
               onClick={copyWalletAddress}
-              aria-label="Sao chép địa chỉ ví"
-              title="Sao chép địa chỉ ví"
+              aria-label={t('nft.mineCopyWalletAria')}
+              title={t('nft.mineCopyWalletAria')}
               className="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
             >
               {copiedAddress ? (
@@ -892,7 +917,7 @@ export default function Mine() {
             </button>
           </div>
           <div className="text-xs text-[var(--muted)]">
-            Số dư:{' '}
+            {t('nft.mineCardBalanceLabel')}{' '}
             <span className="tabular font-mono text-[var(--text)] font-medium">
               {balanceEth ?? '—'} ETH
             </span>
@@ -901,15 +926,15 @@ export default function Mine() {
 
         {/* Thẻ 2: Tác phẩm */}
         <div className="panel-surface p-4 space-y-2">
-          <div className="text-xs text-[var(--muted)]">Tác phẩm của bạn</div>
+          <div className="text-xs text-[var(--muted)]">{t('nft.mineCardWorksLabel')}</div>
           <div className="flex items-baseline gap-2">
             <span className="tabular font-mono text-xl font-bold text-[var(--text)]">
               {ownedTokens.length}
             </span>
-            <span className="text-xs text-[var(--muted)]">đang sở hữu</span>
+            <span className="text-xs text-[var(--muted)]">{t('nft.mineCardOwnedUnit')}</span>
           </div>
           <div className="text-xs text-[var(--muted)]">
-            Đang niêm yết:{' '}
+            {t('nft.mineCardListedLabel')}{' '}
             <span className="tabular font-mono text-[var(--accent)] font-medium">
               {listedTokens.length}
             </span>
@@ -920,7 +945,7 @@ export default function Mine() {
         <div className="panel-surface p-4 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs text-[var(--muted)]">Tiền bán chờ rút</div>
+              <div className="text-xs text-[var(--muted)]">{t('nft.mineProceedsTitle')}</div>
               <div className="flex items-baseline gap-1.5">
                 <span
                   className="tabular font-mono text-xl font-bold text-[var(--up)]"
@@ -943,9 +968,9 @@ export default function Mine() {
               }
               title={
                 isWrongNetwork
-                  ? `Hãy chuyển sang ${ACTIVE_NETWORK.name}`
+                  ? t('nft.mineSwitchToNetworkTitle', { network: ACTIVE_NETWORK.name })
                   : proceeds === 0n
-                  ? 'Chưa có tiền bán để rút'
+                  ? t('nft.mineNoProceedsTitle')
                   : undefined
               }
               className="btn-primary shrink-0"
@@ -953,18 +978,16 @@ export default function Mine() {
               {withdrawTx.isBusy ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>Đang rút…</span>
+                  <span>{t('nft.mineWithdrawingBtn')}</span>
                 </>
               ) : (
-                <span>Rút về ví</span>
+                <span>{t('nft.mineWithdrawShortBtn')}</span>
               )}
             </button>
           </div>
 
           {proceeds === 0n && (
-            <p className="text-xs text-[var(--muted)]">
-              Chưa có tiền bán để rút (tiền thu từ giao dịch bán sẽ cộng vào mục này).
-            </p>
+            <p className="text-xs text-[var(--muted)]">{t('nft.mineNoProceedsHint')}</p>
           )}
 
           <TxStatusBanner state={withdrawTx.state} />
@@ -973,7 +996,7 @@ export default function Mine() {
 
       {/* Thanh Tab (role="tablist" chuẩn a11y, phím mũi tên) */}
       <div ref={listSectionRef} className="border-b border-[var(--hairline)]">
-        <div role="tablist" aria-label="Các mục trong trang NFT của tôi" className="flex flex-wrap gap-1">
+        <div role="tablist" aria-label={t('nft.mineTablistAria')} className="flex flex-wrap gap-1">
           {TABS.map((tab, idx) => {
             const count = getTabCount(tab.id)
             const selected = activeTab === tab.id
@@ -997,7 +1020,7 @@ export default function Mine() {
                     : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
                 {count !== null && (
                   <span
                     className={`tabular font-mono text-xs px-1.5 py-0.5 rounded-[6px] ${
@@ -1023,11 +1046,11 @@ export default function Mine() {
         >
           <div className="flex items-start gap-2 text-[var(--down)]">
             <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-            <span>Không đọc được danh sách NFT của bạn: {loadError}</span>
+            <span>{t('nft.mineLoadError', { error: loadError })}</span>
           </div>
           <button type="button" onClick={() => void load()} className="btn-secondary shrink-0">
             <RefreshCw size={13} aria-hidden="true" />
-            <span>Thử lại</span>
+            <span>{t('common.retry')}</span>
           </button>
         </div>
       )}
@@ -1046,10 +1069,10 @@ export default function Mine() {
           ) : ownedTokens.length === 0 ? (
             <div className="panel-surface p-10 text-center space-y-3">
               <p className="font-sans font-semibold text-base text-[var(--text)]">
-                Bạn chưa sở hữu tác phẩm nào
+                {t('nft.mineEmptyOwnedTitle')}
               </p>
               <p className="text-xs text-[var(--muted)] max-w-md mx-auto leading-relaxed">
-                Bạn có thể mint tác phẩm mới ngay tại đây hoặc mua tác phẩm từ Phòng tranh.
+                {t('nft.mineEmptyOwnedDesc')}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-2.5">
                 <button
@@ -1058,10 +1081,10 @@ export default function Mine() {
                   className="btn-primary"
                 >
                   <Plus size={14} aria-hidden="true" />
-                  <span>Mint mới</span>
+                  <span>{t('nft.mineTabMintShort')}</span>
                 </button>
                 <Link to="/" className="btn-secondary">
-                  Khám phá Phòng tranh
+                  {t('nft.mineExploreGalleryBtn')}
                 </Link>
               </div>
             </div>
@@ -1072,11 +1095,11 @@ export default function Mine() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] select-none [&>th]:font-semibold">
-                      <th className="py-2.5 px-4">Lot</th>
-                      <th className="py-2.5 px-3">Tác phẩm</th>
-                      <th className="py-2.5 px-3">Trạng thái</th>
-                      <th className="py-2.5 px-3 text-right">Giá niêm yết</th>
-                      <th className="py-2.5 px-4 text-right">Thao tác</th>
+                      <th className="py-2.5 px-4">{t('nft.mineColLot')}</th>
+                      <th className="py-2.5 px-3">{t('nft.mineColWork')}</th>
+                      <th className="py-2.5 px-3">{t('nft.mineColStatus')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('nft.detailPriceLabel')}</th>
+                      <th className="py-2.5 px-4 text-right">{t('nft.mineColActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
@@ -1128,19 +1151,19 @@ export default function Mine() {
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {isActiveSelf ? (
-                              <span className="badge badge-accent">Đang bán</span>
+                              <span className="badge badge-accent">{t('nft.detailStatusListed')}</span>
                             ) : isSuspendedSelf ? (
-                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
-                                {SUSPENDED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.suspendedNote')}>
+                                {t('nft.suspendedLabel')}
                               </span>
                             ) : isUnverifiedSelf ? (
-                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
-                                {UNVERIFIED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.unverifiedSelfNote')}>
+                                {t('nft.unverifiedLabel')}
                               </span>
                             ) : isInvalidSelf ? (
-                              <span className="badge badge-warn">Không hợp lệ</span>
+                              <span className="badge badge-warn">{t('nft.detailStatusInvalid')}</span>
                             ) : (
-                              <span className="badge">Chưa niêm yết</span>
+                              <span className="badge">{t('nft.detailUnlistedStatus')}</span>
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-right tabular font-mono whitespace-nowrap">
@@ -1163,13 +1186,13 @@ export default function Mine() {
                                       gate.blocked
                                         ? (gate.note ?? undefined)
                                         : paused
-                                        ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                        ? t('nft.listingPausedRelistTitle')
                                         : undefined
                                     }
                                     onClick={() => setListingModal({ token, mode: 'relist' })}
                                     className="btn-secondary py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Đổi giá
+                                    {t('nft.listingRelistBtn')}
                                   </button>
                                   <button
                                     type="button"
@@ -1180,7 +1203,7 @@ export default function Mine() {
                                     }}
                                     className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Hủy niêm yết
+                                    {t('nft.actionCancelListing')}
                                   </button>
                                 </>
                               ) : isSuspendedSelf ? (
@@ -1193,15 +1216,15 @@ export default function Mine() {
                                   }}
                                   className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                 >
-                                  Hủy niêm yết
+                                  {t('nft.actionCancelListing')}
                                 </button>
                               ) : isUnverifiedSelf ? (
                                 <>
                                   <Link
-                                    to="/account"
+                                    to="/account?tab=xac-minh"
                                     className="btn-primary py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Xác minh ngay
+                                    {t('common.bannerKycVerifyNow')}
                                   </Link>
                                   <button
                                     type="button"
@@ -1212,7 +1235,7 @@ export default function Mine() {
                                     }}
                                     className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Hủy niêm yết
+                                    {t('nft.actionCancelListing')}
                                   </button>
                                 </>
                               ) : isInvalidSelf ? (
@@ -1225,7 +1248,7 @@ export default function Mine() {
                                   }}
                                   className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                 >
-                                  Hủy niêm yết cũ
+                                  {t('nft.actionCancelStaleBtn')}
                                 </button>
                               ) : (
                                 <button
@@ -1235,14 +1258,14 @@ export default function Mine() {
                                     gate.blocked
                                       ? (gate.note ?? undefined)
                                       : paused
-                                      ? 'Sàn đang tạm dừng: không thể niêm yết'
+                                      ? t('nft.listingPausedListTitle')
                                       : undefined
                                   }
                                   onClick={() => setListingModal({ token, mode: 'list' })}
                                   className="btn-primary py-1 px-3 min-h-[32px] text-xs"
                                 >
                                   <Tag size={13} aria-hidden="true" />
-                                  <span>Niêm yết</span>
+                                  <span>{t('nft.mineListBtn')}</span>
                                 </button>
                               )}
 
@@ -1250,7 +1273,7 @@ export default function Mine() {
                                 to={`/item/${token.tokenId}`}
                                 className="btn-secondary py-1 px-2.5 min-h-[32px] text-xs"
                               >
-                                Chi tiết
+                                {t('nft.mineViewDetailBtn')}
                               </Link>
                             </div>
                           </td>
@@ -1289,19 +1312,19 @@ export default function Mine() {
                               {token.lot}
                             </span>
                             {isActiveSelf ? (
-                              <span className="badge badge-accent">Đang bán</span>
+                              <span className="badge badge-accent">{t('nft.detailStatusListed')}</span>
                             ) : isSuspendedSelf ? (
-                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
-                                {SUSPENDED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.suspendedNote')}>
+                                {t('nft.suspendedLabel')}
                               </span>
                             ) : isUnverifiedSelf ? (
-                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
-                                {UNVERIFIED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.unverifiedSelfNote')}>
+                                {t('nft.unverifiedLabel')}
                               </span>
                             ) : isInvalidSelf ? (
-                              <span className="badge badge-warn">Không hợp lệ</span>
+                              <span className="badge badge-warn">{t('nft.detailStatusInvalid')}</span>
                             ) : (
-                              <span className="badge">Chưa niêm yết</span>
+                              <span className="badge">{t('nft.detailUnlistedStatus')}</span>
                             )}
                           </div>
                           <Link
@@ -1315,7 +1338,7 @@ export default function Mine() {
 
                       {isSelfSeller && token.listing && (
                         <div className="flex items-center justify-between text-xs border-t border-[var(--line)] pt-2.5">
-                          <span className="text-[var(--muted)]">Giá niêm yết</span>
+                          <span className="text-[var(--muted)]">{t('nft.detailPriceLabel')}</span>
                           <span className="tabular font-mono font-semibold text-[var(--text)]">
                             {formatEth(token.listing.priceWei)} ETH
                           </span>
@@ -1332,13 +1355,13 @@ export default function Mine() {
                                 gate.blocked
                                   ? (gate.note ?? undefined)
                                   : paused
-                                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                  ? t('nft.listingPausedRelistTitle')
                                   : undefined
                               }
                               onClick={() => setListingModal({ token, mode: 'relist' })}
                               className="btn-secondary flex-1 min-h-[44px]"
                             >
-                              Đổi giá
+                              {t('nft.listingRelistBtn')}
                             </button>
                             <button
                               type="button"
@@ -1349,7 +1372,7 @@ export default function Mine() {
                               }}
                               className="btn-danger flex-1 min-h-[44px]"
                             >
-                              Hủy niêm yết
+                              {t('nft.actionCancelListing')}
                             </button>
                           </>
                         ) : isSuspendedSelf ? (
@@ -1362,12 +1385,12 @@ export default function Mine() {
                             }}
                             className="btn-danger flex-1 min-h-[44px]"
                           >
-                            Hủy niêm yết
+                            {t('nft.actionCancelListing')}
                           </button>
                         ) : isUnverifiedSelf ? (
                           <>
-                            <Link to="/account" className="btn-primary flex-1 min-h-[44px]">
-                              Xác minh ngay
+                            <Link to="/account?tab=xac-minh" className="btn-primary flex-1 min-h-[44px]">
+                              {t('common.bannerKycVerifyNow')}
                             </Link>
                             <button
                               type="button"
@@ -1378,7 +1401,7 @@ export default function Mine() {
                               }}
                               className="btn-danger flex-1 min-h-[44px]"
                             >
-                              Hủy niêm yết
+                              {t('nft.actionCancelListing')}
                             </button>
                           </>
                         ) : isInvalidSelf ? (
@@ -1391,7 +1414,7 @@ export default function Mine() {
                             }}
                             className="btn-danger flex-1 min-h-[44px]"
                           >
-                            Hủy niêm yết cũ
+                            {t('nft.actionCancelStaleBtn')}
                           </button>
                         ) : (
                           <button
@@ -1401,13 +1424,13 @@ export default function Mine() {
                               gate.blocked
                                 ? (gate.note ?? undefined)
                                 : paused
-                                ? 'Sàn đang tạm dừng: không thể niêm yết'
+                                ? t('nft.listingPausedListTitle')
                                 : undefined
                             }
                             onClick={() => setListingModal({ token, mode: 'list' })}
                             className="btn-primary flex-1 min-h-[44px]"
                           >
-                            Niêm yết
+                            {t('nft.mineListBtn')}
                           </button>
                         )}
                       </div>
@@ -1445,18 +1468,16 @@ export default function Mine() {
           ) : listedTokens.length === 0 ? (
             <div className="panel-surface p-10 text-center space-y-3">
               <p className="font-sans font-semibold text-base text-[var(--text)]">
-                Bạn chưa có tác phẩm nào đang niêm yết
+                {t('nft.mineEmptyListedTitle')}
               </p>
-              <p className="text-xs text-[var(--muted)]">
-                Chọn một tác phẩm ở mục Đang sở hữu để đặt giá mở bán trên sàn.
-              </p>
+              <p className="text-xs text-[var(--muted)]">{t('nft.mineEmptyListedDesc')}</p>
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setActiveTab('owned')}
                   className="btn-primary"
                 >
-                  Xem tác phẩm đang sở hữu
+                  {t('nft.mineViewOwnedBtn')}
                 </button>
               </div>
             </div>
@@ -1466,11 +1487,11 @@ export default function Mine() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] select-none [&>th]:font-semibold">
-                      <th className="py-2.5 px-4">Lot</th>
-                      <th className="py-2.5 px-3">Tác phẩm</th>
-                      <th className="py-2.5 px-3">Trạng thái</th>
-                      <th className="py-2.5 px-3 text-right">Giá niêm yết</th>
-                      <th className="py-2.5 px-4 text-right">Thao tác</th>
+                      <th className="py-2.5 px-4">{t('nft.mineColLot')}</th>
+                      <th className="py-2.5 px-3">{t('nft.mineColWork')}</th>
+                      <th className="py-2.5 px-3">{t('nft.mineColStatus')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('nft.detailPriceLabel')}</th>
+                      <th className="py-2.5 px-4 text-right">{t('nft.mineColActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
@@ -1513,12 +1534,12 @@ export default function Mine() {
                                 {!isActive && (
                                   <div className="text-xs text-[var(--warn)]">
                                     {isSuspended
-                                      ? SUSPENDED_NOTE
+                                      ? t('nft.suspendedNote')
                                       : isUnverified
-                                      ? UNVERIFIED_SELF_NOTE
+                                      ? t('nft.unverifiedSelfNote')
                                       : isStale
-                                      ? 'NFT đã rời ví của bạn (StaleListing)'
-                                      : 'Sàn chưa được cấp quyền chuyển NFT'}
+                                      ? t('nft.mineListingStaleNote')
+                                      : t('nft.mineListingUnapprovedNote')}
                                   </div>
                                 )}
                               </div>
@@ -1526,17 +1547,17 @@ export default function Mine() {
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {isActive ? (
-                              <span className="badge badge-accent">Đang bán</span>
+                              <span className="badge badge-accent">{t('nft.detailStatusListed')}</span>
                             ) : isSuspended ? (
-                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
-                                {SUSPENDED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.suspendedNote')}>
+                                {t('nft.suspendedLabel')}
                               </span>
                             ) : isUnverified ? (
-                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
-                                {UNVERIFIED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.unverifiedSelfNote')}>
+                                {t('nft.unverifiedLabel')}
                               </span>
                             ) : (
-                              <span className="badge badge-warn">Không hợp lệ</span>
+                              <span className="badge badge-warn">{t('nft.detailStatusInvalid')}</span>
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-right tabular font-mono whitespace-nowrap">
@@ -1555,13 +1576,13 @@ export default function Mine() {
                                       gate.blocked
                                         ? (gate.note ?? undefined)
                                         : paused
-                                        ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                        ? t('nft.listingPausedRelistTitle')
                                         : undefined
                                     }
                                     onClick={() => setListingModal({ token, mode: 'relist' })}
                                     className="btn-secondary py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Đổi giá
+                                    {t('nft.listingRelistBtn')}
                                   </button>
                                   <button
                                     type="button"
@@ -1572,7 +1593,7 @@ export default function Mine() {
                                     }}
                                     className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Hủy niêm yết
+                                    {t('nft.actionCancelListing')}
                                   </button>
                                 </>
                               ) : isSuspended ? (
@@ -1585,15 +1606,15 @@ export default function Mine() {
                                   }}
                                   className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                 >
-                                  Hủy niêm yết
+                                  {t('nft.actionCancelListing')}
                                 </button>
                               ) : isUnverified ? (
                                 <>
                                   <Link
-                                    to="/account"
+                                    to="/account?tab=xac-minh"
                                     className="btn-primary py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Xác minh ngay
+                                    {t('common.bannerKycVerifyNow')}
                                   </Link>
                                   <button
                                     type="button"
@@ -1604,7 +1625,7 @@ export default function Mine() {
                                     }}
                                     className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                   >
-                                    Hủy niêm yết
+                                    {t('nft.actionCancelListing')}
                                   </button>
                                 </>
                               ) : (
@@ -1617,14 +1638,14 @@ export default function Mine() {
                                   }}
                                   className="btn-danger py-1 px-2.5 min-h-[32px] text-xs"
                                 >
-                                  Hủy niêm yết cũ
+                                  {t('nft.actionCancelStaleBtn')}
                                 </button>
                               )}
                               <Link
                                 to={`/item/${token.tokenId}`}
                                 className="btn-secondary py-1 px-2.5 min-h-[32px] text-xs"
                               >
-                                Chi tiết
+                                {t('nft.mineViewDetailBtn')}
                               </Link>
                             </div>
                           </td>
@@ -1657,17 +1678,17 @@ export default function Mine() {
                               {token.lot}
                             </span>
                             {isActive ? (
-                              <span className="badge badge-accent">Đang bán</span>
+                              <span className="badge badge-accent">{t('nft.detailStatusListed')}</span>
                             ) : isSuspended ? (
-                              <span className="badge badge-warn" title={SUSPENDED_NOTE}>
-                                {SUSPENDED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.suspendedNote')}>
+                                {t('nft.suspendedLabel')}
                               </span>
                             ) : isUnverified ? (
-                              <span className="badge badge-warn" title={UNVERIFIED_SELF_NOTE}>
-                                {UNVERIFIED_LABEL}
+                              <span className="badge badge-warn" title={t('nft.unverifiedSelfNote')}>
+                                {t('nft.unverifiedLabel')}
                               </span>
                             ) : (
-                              <span className="badge badge-warn">Không hợp lệ</span>
+                              <span className="badge badge-warn">{t('nft.detailStatusInvalid')}</span>
                             )}
                           </div>
                           <Link
@@ -1682,17 +1703,17 @@ export default function Mine() {
                       {!isActive && (
                         <p className="text-xs text-[var(--warn)]">
                           {isSuspended
-                            ? SUSPENDED_NOTE
+                            ? t('nft.suspendedNote')
                             : isUnverified
-                            ? UNVERIFIED_SELF_NOTE
+                            ? t('nft.unverifiedSelfNote')
                             : isStale
-                            ? 'NFT đã rời ví của bạn (StaleListing).'
-                            : 'Sàn chưa được cấp quyền chuyển NFT.'}
+                            ? t('nft.mineListingStaleNote')
+                            : t('nft.mineListingUnapprovedNote')}
                         </p>
                       )}
 
                       <div className="flex items-center justify-between text-xs border-t border-[var(--line)] pt-2.5">
-                        <span className="text-[var(--muted)]">Giá niêm yết</span>
+                        <span className="text-[var(--muted)]">{t('nft.detailPriceLabel')}</span>
                         <span className="tabular font-mono font-semibold text-[var(--text)]">
                           {formatEth(listing.priceWei)} ETH
                         </span>
@@ -1708,13 +1729,13 @@ export default function Mine() {
                                 gate.blocked
                                   ? (gate.note ?? undefined)
                                   : paused
-                                  ? 'Sàn đang tạm dừng: không thể đổi giá'
+                                  ? t('nft.listingPausedRelistTitle')
                                   : undefined
                               }
                               onClick={() => setListingModal({ token, mode: 'relist' })}
                               className="btn-secondary flex-1 min-h-[44px]"
                             >
-                              Đổi giá
+                              {t('nft.listingRelistBtn')}
                             </button>
                             <button
                               type="button"
@@ -1725,7 +1746,7 @@ export default function Mine() {
                               }}
                               className="btn-danger flex-1 min-h-[44px]"
                             >
-                              Hủy niêm yết
+                              {t('nft.actionCancelListing')}
                             </button>
                           </>
                         ) : isSuspended ? (
@@ -1738,12 +1759,12 @@ export default function Mine() {
                             }}
                             className="btn-danger flex-1 min-h-[44px]"
                           >
-                            Hủy niêm yết
+                            {t('nft.actionCancelListing')}
                           </button>
                         ) : isUnverified ? (
                           <>
-                            <Link to="/account" className="btn-primary flex-1 min-h-[44px]">
-                              Xác minh ngay
+                            <Link to="/account?tab=xac-minh" className="btn-primary flex-1 min-h-[44px]">
+                              {t('common.bannerKycVerifyNow')}
                             </Link>
                             <button
                               type="button"
@@ -1754,7 +1775,7 @@ export default function Mine() {
                               }}
                               className="btn-danger flex-1 min-h-[44px]"
                             >
-                              Hủy niêm yết
+                              {t('nft.actionCancelListing')}
                             </button>
                           </>
                         ) : (
@@ -1767,7 +1788,7 @@ export default function Mine() {
                             }}
                             className="btn-danger flex-1 min-h-[44px]"
                           >
-                            Hủy niêm yết cũ
+                            {t('nft.actionCancelStaleBtn')}
                           </button>
                         )}
                       </div>
@@ -1809,7 +1830,7 @@ export default function Mine() {
           {/* Lựa chọn Loại nội dung dạng segmented có icon */}
           <div className="space-y-2">
             <span id="mint-content-type-label" className="block text-xs font-medium text-[var(--muted)]">
-              Loại nội dung
+              {t('nft.mineMintContentTypeLabel')}
             </span>
             <div
               role="group"
@@ -1832,7 +1853,7 @@ export default function Mine() {
                     }`}
                   >
                     <Icon size={14} aria-hidden="true" />
-                    <span>{opt.label}</span>
+                    <span>{t(opt.labelKey)}</span>
                   </button>
                 )
               })}
@@ -1845,7 +1866,7 @@ export default function Mine() {
               <div className="lg:col-span-7 panel-surface p-5 space-y-4 text-xs">
                 <div className="space-y-1.5">
                   <label htmlFor="mint-name" className="block font-medium text-[var(--text)]">
-                    Tên tác phẩm <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                    {t('nft.mineMintNameLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                   </label>
                   <input
                     id="mint-name"
@@ -1856,16 +1877,16 @@ export default function Mine() {
                     aria-describedby={mintNameError ? 'mint-name-error' : undefined}
                     onChange={(e) => {
                       setMintName(e.target.value)
-                      if (mintNameError && e.target.value.trim()) {
-                        setMintNameError(null)
+                      if (mintNameErrorKey && e.target.value.trim()) {
+                        setMintNameErrorKey(null)
                       }
                     }}
                     onBlur={() => {
                       if (!mintName.trim()) {
-                        setMintNameError('Vui lòng nhập tên tác phẩm.')
+                        setMintNameErrorKey('nft.mineMintNameRequired')
                       }
                     }}
-                    placeholder="Ví dụ: Vịnh đá vôi lúc chiều"
+                    placeholder={t('nft.mineMintGenNamePlaceholder')}
                     className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                       mintNameError
                         ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -1881,7 +1902,7 @@ export default function Mine() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="mint-gen-category" className="block font-medium text-[var(--text)]">
-                    Danh mục
+                    {t('nft.mineMintCategoryLabel')}
                   </label>
                   <select
                     id="mint-gen-category"
@@ -1889,9 +1910,9 @@ export default function Mine() {
                     onChange={(e) => setGenerativeCategory(e.target.value)}
                     className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
                   >
-                    {GENERATIVE_CATEGORY_OPTIONS.map((label) => (
-                      <option key={label} value={label}>
-                        {label}
+                    {GENERATIVE_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {categoryLabel(opt.categoryId, lang)}
                       </option>
                     ))}
                   </select>
@@ -1899,14 +1920,14 @@ export default function Mine() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="mint-desc" className="block font-medium text-[var(--text)]">
-                    Mô tả
+                    {t('nft.mineMintDescLabel')}
                   </label>
                   <textarea
                     id="mint-desc"
                     rows={2}
                     value={mintDesc}
                     onChange={(e) => setMintDesc(e.target.value)}
-                    placeholder="Ghi chú ngắn về bố cục hoặc ý tưởng tác phẩm"
+                    placeholder={t('nft.mineMintGenDescPlaceholder')}
                     className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
                   />
                 </div>
@@ -1914,10 +1935,10 @@ export default function Mine() {
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <span id="mint-motif-label" className="block font-medium text-[var(--text)]">
-                      Mô-típ
+                      {t('nft.mineMintMotifHeading')}
                     </span>
                     <span className="text-xs text-[var(--muted)]">
-                      {PATTERNS.length} mô-típ của bộ sưu tập Địa hình
+                      {t('nft.mineMintMotifCount', { count: PATTERNS.length })}
                     </span>
                   </div>
                   <div
@@ -1933,7 +1954,7 @@ export default function Mine() {
                           type="button"
                           onClick={() => setSelectedPattern(p.id)}
                           aria-pressed={active}
-                          title={`${p.name} · ${p.region}`}
+                          title={`${p.name} · ${localizeRegion(p.region, lang)}`}
                           className={`group flex flex-col rounded-[6px] border overflow-hidden text-left transition-colors duration-180 cursor-pointer ${
                             active
                               ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
@@ -1960,7 +1981,7 @@ export default function Mine() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="mint-seed" className="block font-medium text-[var(--text)]">
-                    Seed
+                    {t('nft.mineMintSeedShort')}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -1981,7 +2002,7 @@ export default function Mine() {
                       className="btn-secondary h-10"
                     >
                       <Shuffle size={14} aria-hidden="true" />
-                      <span>Ngẫu nhiên</span>
+                      <span>{t('nft.mineMintRandomSeed')}</span>
                     </button>
                   </div>
                 </div>
@@ -1989,7 +2010,9 @@ export default function Mine() {
                 {/* Thuộc tính tùy chọn */}
                 <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[var(--text)]">Thuộc tính tùy chọn</span>
+                    <span className="font-medium text-[var(--text)]">
+                      {t('nft.mineMintCustomAttrsLabel')}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -1998,7 +2021,7 @@ export default function Mine() {
                       className="btn-secondary py-1 px-2.5 min-h-[30px] text-xs"
                     >
                       <Plus size={13} aria-hidden="true" />
-                      <span>Thêm thuộc tính</span>
+                      <span>{t('nft.mineMintAddAttrBtn')}</span>
                     </button>
                   </div>
 
@@ -2008,8 +2031,8 @@ export default function Mine() {
                         <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                           <input
                             type="text"
-                            aria-label={`Tên thuộc tính ${idx + 1}`}
-                            placeholder="Tên thuộc tính"
+                            aria-label={t('nft.mineMintAttrNameAria', { index: idx + 1 })}
+                            placeholder={t('nft.mineMintAttrNamePlaceholder')}
                             value={attr.trait_type}
                             onChange={(e) => {
                               const next = customAttrs.slice()
@@ -2020,8 +2043,8 @@ export default function Mine() {
                           />
                           <input
                             type="text"
-                            aria-label={`Giá trị thuộc tính ${idx + 1}`}
-                            placeholder="Giá trị"
+                            aria-label={t('nft.mineMintAttrValueAria', { index: idx + 1 })}
+                            placeholder={t('nft.mineMintAttrValuePlaceholder')}
                             value={attr.value}
                             onChange={(e) => {
                               const next = customAttrs.slice()
@@ -2032,7 +2055,7 @@ export default function Mine() {
                           />
                           <button
                             type="button"
-                            aria-label={`Xóa thuộc tính ${idx + 1}`}
+                            aria-label={t('nft.mineMintRemoveAttrAria', { index: idx + 1 })}
                             onClick={() =>
                               setCustomAttrs((prev) => prev.filter((_, i) => i !== idx))
                             }
@@ -2057,10 +2080,10 @@ export default function Mine() {
                     {mintTx.isBusy ? (
                       <>
                         <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                        <span>Đang mint…</span>
+                        <span>{t('nft.mineMintingShortBtn')}</span>
                       </>
                     ) : (
-                      <span>Mint</span>
+                      <span>{t('nft.mineMintShortBtn')}</span>
                     )}
                   </button>
                   <TxStatusBanner state={mintTx.state} />
@@ -2071,10 +2094,11 @@ export default function Mine() {
               <div className="lg:col-span-5 panel-surface p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[var(--text)]">
-                    Xem trước tác phẩm
+                    {t('nft.minePreviewLabel')}
                   </span>
                   <span className="text-xs text-[var(--muted)]">
-                    Seed <span className="tabular font-mono text-[var(--text)]">{mintSeed}</span>
+                    {t('nft.mineMintSeedShort')}{' '}
+                    <span className="tabular font-mono text-[var(--text)]">{mintSeed}</span>
                   </span>
                 </div>
 
@@ -2082,12 +2106,15 @@ export default function Mine() {
                   <GenerativeArt
                     tokenId={mintSeed}
                     pattern={selectedPattern}
-                    label={`Xem trước: ${selectedMotif.name}, hạt giống ${mintSeed}`}
+                    label={t('nft.mineMintGenPreviewAria', {
+                      name: selectedMotif.name,
+                      seed: mintSeed,
+                    })}
                   />
                 </div>
                 <p className="text-center text-xs text-[var(--muted)]">
                   <span className="block text-sm text-[var(--text)] font-medium">{selectedMotif.name}</span>
-                  Cảm hứng từ {selectedMotif.region}
+                  {t('nft.mineMintInspiredBy', { region: localizeRegion(selectedMotif.region, lang) })}
                 </p>
 
                 <MetadataSizeCard byteSize={metadataByteSize} />
@@ -2097,7 +2124,8 @@ export default function Mine() {
             <div className="max-w-xl panel-surface p-5 space-y-4 text-xs">
               <div className="space-y-1.5">
                 <label htmlFor="mint-custom-uri" className="block font-medium text-[var(--text)]">
-                  Token URI (<span className="font-mono">ipfs://</span> hoặc{' '}
+                  {t('nft.mineUriPrefix')}
+                  <span className="font-mono">ipfs://</span> {t('nft.mineUriOr')}{' '}
                   <span className="font-mono">https://</span>)
                 </label>
                 <input
@@ -2109,13 +2137,13 @@ export default function Mine() {
                   onChange={(e) => {
                     const next = e.target.value
                     setCustomUri(next)
-                    if (customUriError) {
-                      setCustomUriError(validateExternalTokenUri(next))
+                    if (customUriErrorKey) {
+                      setCustomUriErrorKey(validateExternalTokenUri(next))
                     }
                   }}
                   onBlur={() => {
                     if (customUri.trim()) {
-                      setCustomUriError(validateExternalTokenUri(customUri))
+                      setCustomUriErrorKey(validateExternalTokenUri(customUri))
                     }
                   }}
                   placeholder="ipfs://bafybeih.../metadata.json"
@@ -2131,12 +2159,11 @@ export default function Mine() {
                   </p>
                 )}
                 <p id="mint-uri-helper" className="text-[var(--muted)]">
-                  Token sẽ được mint trực tiếp về ví đang kết nối (
-                  <span className="tabular font-mono text-[var(--text)]">{shortAddr(address)}</span>).
+                  {t('nft.mineUriHelperPrefix')}
+                  <span className="tabular font-mono text-[var(--text)]">{shortAddr(address)}</span>
+                  {t('nft.mineUriHelperSuffix')}
                 </p>
-                <p className="text-[var(--muted)] leading-relaxed">
-                  NFT dùng tokenURI ngoài được xếp vào danh mục Khác, vì máy chủ không tải metadata từ địa chỉ bên ngoài (chống tấn công SSRF).
-                </p>
+                <p className="text-[var(--muted)] leading-relaxed">{t('nft.mineUriSsrfNote')}</p>
               </div>
 
               <button
@@ -2149,10 +2176,10 @@ export default function Mine() {
                 {mintTx.isBusy ? (
                   <>
                     <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                    <span>Đang mint…</span>
+                    <span>{t('nft.mineMintingShortBtn')}</span>
                   </>
                 ) : (
-                  <span>Mint</span>
+                  <span>{t('nft.mineMintShortBtn')}</span>
                 )}
               </button>
 
@@ -2166,7 +2193,7 @@ export default function Mine() {
                   <>
                     <div className="space-y-1.5">
                       <label htmlFor="game-name" className="block font-medium text-[var(--text)]">
-                        Tên vật phẩm <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        {t('nft.mineGameNameLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                       </label>
                       <input
                         id="game-name"
@@ -2178,12 +2205,12 @@ export default function Mine() {
                         aria-describedby={gameNameError ? 'game-name-error' : undefined}
                         onChange={(e) => {
                           setGameName(e.target.value)
-                          if (gameNameError && e.target.value.trim()) setGameNameError(null)
+                          if (gameNameErrorKey && e.target.value.trim()) setGameNameErrorKey(null)
                         }}
                         onBlur={() => {
-                          if (!gameName.trim()) setGameNameError('Vui lòng nhập tên vật phẩm.')
+                          if (!gameName.trim()) setGameNameErrorKey('nft.mineGameNameRequired')
                         }}
-                        placeholder="Ví dụ: Kiếm ánh sáng"
+                        placeholder={t('nft.mineGameNamePlaceholder')}
                         className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] transition-colors duration-180 ${
                           gameNameError
                             ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -2200,7 +2227,7 @@ export default function Mine() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label htmlFor="game-title" className="block font-medium text-[var(--text)]">
-                          Trò chơi
+                          {t('nft.mineGameTitleLabel')}
                         </label>
                         <input
                           id="game-title"
@@ -2215,7 +2242,7 @@ export default function Mine() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="game-type" className="block font-medium text-[var(--text)]">
-                          Loại
+                          {t('nft.mineGameTypeLabel')}
                         </label>
                         <select
                           id="game-type"
@@ -2223,9 +2250,9 @@ export default function Mine() {
                           onChange={(e) => setGameType(e.target.value as GameItemType)}
                           className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] focus:border-[var(--accent)] cursor-pointer"
                         >
-                          {GAME_ITEM_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
+                          {GAME_ITEM_TYPES.map((itemType) => (
+                            <option key={itemType} value={itemType}>
+                              {t(GAME_ITEM_TYPE_KEYS[itemType])}
                             </option>
                           ))}
                         </select>
@@ -2235,7 +2262,7 @@ export default function Mine() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label htmlFor="game-rarity" className="block font-medium text-[var(--text)]">
-                          Độ hiếm
+                          {t('nft.mineGameRarityLabel')}
                         </label>
                         <select
                           id="game-rarity"
@@ -2245,7 +2272,7 @@ export default function Mine() {
                         >
                           {GAME_RARITIES.map((r) => (
                             <option key={r} value={r}>
-                              {r}
+                              {t(GAME_RARITY_KEYS[r])}
                             </option>
                           ))}
                         </select>
@@ -2253,7 +2280,7 @@ export default function Mine() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="game-power" className="block font-medium text-[var(--text)]">
-                          Sức mạnh
+                          {t('nft.mineGamePowerLabel')}
                         </label>
                         <input
                           id="game-power"
@@ -2266,7 +2293,7 @@ export default function Mine() {
                           aria-describedby={gamePowerError ? 'game-power-error' : undefined}
                           onChange={(e) => {
                             setGamePower(e.target.value)
-                            setGamePowerError(validateGamePower(e.target.value))
+                            setGamePowerErrorKey(validateGamePower(e.target.value))
                           }}
                           className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm tabular font-mono text-[var(--text)] ${
                             gamePowerError
@@ -2284,7 +2311,7 @@ export default function Mine() {
 
                     <div className="space-y-1.5">
                       <label htmlFor="game-seed" className="block font-medium text-[var(--text)]">
-                        Hạt giống
+                        {t('nft.mineSeedWord')}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
@@ -2305,7 +2332,7 @@ export default function Mine() {
                           className="btn-secondary h-10"
                         >
                           <Shuffle size={14} aria-hidden="true" />
-                          <span>Ngẫu nhiên</span>
+                          <span>{t('nft.mineMintRandomSeed')}</span>
                         </button>
                       </div>
                     </div>
@@ -2316,7 +2343,7 @@ export default function Mine() {
                   <>
                     <div className="space-y-1.5">
                       <label htmlFor="event-name" className="block font-medium text-[var(--text)]">
-                        Tên sự kiện <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        {t('nft.mineEventNameLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                       </label>
                       <input
                         id="event-name"
@@ -2328,12 +2355,12 @@ export default function Mine() {
                         aria-describedby={eventNameError ? 'event-name-error' : undefined}
                         onChange={(e) => {
                           setEventName(e.target.value)
-                          if (eventNameError && e.target.value.trim()) setEventNameError(null)
+                          if (eventNameErrorKey && e.target.value.trim()) setEventNameErrorKey(null)
                         }}
                         onBlur={() => {
-                          if (!eventName.trim()) setEventNameError('Vui lòng nhập tên sự kiện.')
+                          if (!eventName.trim()) setEventNameErrorKey('nft.mineEventNameRequired')
                         }}
-                        placeholder="Ví dụ: Đêm nhạc Atalier"
+                        placeholder={t('nft.mineEventNamePlaceholder')}
                         className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
                           eventNameError
                             ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -2350,7 +2377,7 @@ export default function Mine() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label htmlFor="event-date" className="block font-medium text-[var(--text)]">
-                          Ngày <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                          {t('nft.mineEventDateLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                         </label>
                         <input
                           id="event-date"
@@ -2361,10 +2388,10 @@ export default function Mine() {
                           aria-describedby={eventDateError ? 'event-date-error' : undefined}
                           onChange={(e) => {
                             setEventDate(e.target.value)
-                            if (eventDateError && e.target.value.trim()) setEventDateError(null)
+                            if (eventDateErrorKey && e.target.value.trim()) setEventDateErrorKey(null)
                           }}
                           onBlur={() => {
-                            if (!eventDate.trim()) setEventDateError('Vui lòng chọn ngày tổ chức.')
+                            if (!eventDate.trim()) setEventDateErrorKey('nft.mineEventDateRequired')
                           }}
                           className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm font-mono text-[var(--text)] ${
                             eventDateError
@@ -2381,7 +2408,7 @@ export default function Mine() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="event-tier" className="block font-medium text-[var(--text)]">
-                          Hạng vé
+                          {t('nft.mineEventTierLabel')}
                         </label>
                         <select
                           id="event-tier"
@@ -2391,7 +2418,7 @@ export default function Mine() {
                         >
                           {TICKET_TIERS.map((tier) => (
                             <option key={tier} value={tier}>
-                              {tier}
+                              {t(TICKET_TIER_KEYS[tier])}
                             </option>
                           ))}
                         </select>
@@ -2400,7 +2427,7 @@ export default function Mine() {
 
                     <div className="space-y-1.5">
                       <label htmlFor="event-venue" className="block font-medium text-[var(--text)]">
-                        Địa điểm <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        {t('nft.mineEventVenueLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                       </label>
                       <input
                         id="event-venue"
@@ -2412,12 +2439,12 @@ export default function Mine() {
                         aria-describedby={eventVenueError ? 'event-venue-error' : undefined}
                         onChange={(e) => {
                           setEventVenue(e.target.value)
-                          if (eventVenueError && e.target.value.trim()) setEventVenueError(null)
+                          if (eventVenueErrorKey && e.target.value.trim()) setEventVenueErrorKey(null)
                         }}
                         onBlur={() => {
-                          if (!eventVenue.trim()) setEventVenueError('Vui lòng nhập địa điểm.')
+                          if (!eventVenue.trim()) setEventVenueErrorKey('nft.mineEventVenueRequired')
                         }}
-                        placeholder="Ví dụ: Nhà hát Lớn Hà Nội"
+                        placeholder={t('nft.mineEventVenuePlaceholder')}
                         className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
                           eventVenueError
                             ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -2433,7 +2460,7 @@ export default function Mine() {
 
                     <div className="space-y-1.5">
                       <label htmlFor="ticket-code" className="block font-medium text-[var(--text)]">
-                        Mã vé
+                        {t('nft.mineTicketCodeLabel')}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
@@ -2446,8 +2473,8 @@ export default function Mine() {
                           onChange={(e) => {
                             const val = e.target.value.toUpperCase()
                             setTicketCode(val)
-                            if (ticketCodeError && /^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(val.trim())) {
-                              setTicketCodeError(null)
+                            if (ticketCodeErrorKey && /^AT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(val.trim())) {
+                              setTicketCodeErrorKey(null)
                             }
                           }}
                           className={`w-48 h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm tabular font-mono text-[var(--text)] ${
@@ -2461,12 +2488,12 @@ export default function Mine() {
                           onClick={() => {
                             const nextSeed = Math.floor(Math.random() * 1_000_000)
                             setTicketCode(ticketCodeFromSeed(nextSeed))
-                            setTicketCodeError(null)
+                            setTicketCodeErrorKey(null)
                           }}
                           className="btn-secondary h-10"
                         >
                           <Shuffle size={14} aria-hidden="true" />
-                          <span>Đổi</span>
+                          <span>{t('nft.mineTicketRegenerateBtn')}</span>
                         </button>
                       </div>
                       {ticketCodeError && (
@@ -2482,7 +2509,7 @@ export default function Mine() {
                   <>
                     <div className="space-y-1.5">
                       <label htmlFor="music-title" className="block font-medium text-[var(--text)]">
-                        Tên bài hát <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                        {t('nft.mineMusicTitleLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                       </label>
                       <input
                         id="music-title"
@@ -2494,12 +2521,12 @@ export default function Mine() {
                         aria-describedby={musicTitleError ? 'music-title-error' : undefined}
                         onChange={(e) => {
                           setMusicTitle(e.target.value)
-                          if (musicTitleError && e.target.value.trim()) setMusicTitleError(null)
+                          if (musicTitleErrorKey && e.target.value.trim()) setMusicTitleErrorKey(null)
                         }}
                         onBlur={() => {
-                          if (!musicTitle.trim()) setMusicTitleError('Vui lòng nhập tên bài hát.')
+                          if (!musicTitle.trim()) setMusicTitleErrorKey('nft.mineMusicTitleRequired')
                         }}
-                        placeholder="Ví dụ: Chạng vạng"
+                        placeholder={t('nft.mineMusicTitlePlaceholder')}
                         className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
                           musicTitleError
                             ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -2516,7 +2543,7 @@ export default function Mine() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label htmlFor="music-artist" className="block font-medium text-[var(--text)]">
-                          Nghệ sĩ <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                          {t('nft.mineMusicArtistLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                         </label>
                         <input
                           id="music-artist"
@@ -2528,12 +2555,12 @@ export default function Mine() {
                           aria-describedby={musicArtistError ? 'music-artist-error' : undefined}
                           onChange={(e) => {
                             setMusicArtist(e.target.value)
-                            if (musicArtistError && e.target.value.trim()) setMusicArtistError(null)
+                            if (musicArtistErrorKey && e.target.value.trim()) setMusicArtistErrorKey(null)
                           }}
                           onBlur={() => {
-                            if (!musicArtist.trim()) setMusicArtistError('Vui lòng nhập tên nghệ sĩ.')
+                            if (!musicArtist.trim()) setMusicArtistErrorKey('nft.mineMusicArtistRequired')
                           }}
-                          placeholder="Ví dụ: Minh Anh"
+                          placeholder={t('nft.mineMusicArtistPlaceholder')}
                           className={`w-full h-10 px-3 bg-[var(--raised)] border rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] ${
                             musicArtistError
                               ? 'border-[var(--down)] focus:border-[var(--down)]'
@@ -2549,7 +2576,7 @@ export default function Mine() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="music-genre" className="block font-medium text-[var(--text)]">
-                          Thể loại
+                          {t('nft.mineMusicGenreLabel')}
                         </label>
                         <select
                           id="music-genre"
@@ -2559,7 +2586,7 @@ export default function Mine() {
                         >
                           {MUSIC_GENRES.map((g) => (
                             <option key={g} value={g}>
-                              {g}
+                              {t(MUSIC_GENRE_KEYS[g])}
                             </option>
                           ))}
                         </select>
@@ -2569,7 +2596,7 @@ export default function Mine() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label htmlFor="music-duration" className="block font-medium text-[var(--text)]">
-                          Thời lượng <span aria-hidden="true" className="text-[var(--down)]">*</span>
+                          {t('nft.mineMusicDurationLabel')} <span aria-hidden="true" className="text-[var(--down)]">*</span>
                         </label>
                         <input
                           id="music-duration"
@@ -2579,10 +2606,10 @@ export default function Mine() {
                           aria-describedby={musicDurationError ? 'music-duration-error' : undefined}
                           onChange={(e) => {
                             setMusicDuration(e.target.value)
-                            setMusicDurationError(
+                            setMusicDurationErrorKey(
                               isValidDuration(e.target.value)
                                 ? null
-                                : 'Thời lượng phải đúng định dạng m:ss (ví dụ 3:45).',
+                                : 'nft.mineMusicDurationError',
                             )
                           }}
                           placeholder="3:45"
@@ -2601,7 +2628,7 @@ export default function Mine() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="music-seed" className="block font-medium text-[var(--text)]">
-                          Hạt giống
+                          {t('nft.mineSeedWord')}
                         </label>
                         <div className="flex items-center gap-2">
                           <input
@@ -2622,7 +2649,7 @@ export default function Mine() {
                             className="btn-secondary h-10"
                           >
                             <Shuffle size={14} aria-hidden="true" />
-                            <span>Ngẫu nhiên</span>
+                            <span>{t('nft.mineMintRandomSeed')}</span>
                           </button>
                         </div>
                       </div>
@@ -2632,14 +2659,14 @@ export default function Mine() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="template-desc" className="block font-medium text-[var(--text)]">
-                    Mô tả
+                    {t('nft.mineMintDescLabel')}
                   </label>
                   <textarea
                     id="template-desc"
                     rows={2}
                     value={mintDesc}
                     onChange={(e) => setMintDesc(e.target.value)}
-                    placeholder="Để trống để tự sinh mô tả mặc định từ thông tin đã nhập"
+                    placeholder={t('nft.mineTemplateDescPlaceholder')}
                     className="w-full px-3 py-2 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
                   />
                 </div>
@@ -2655,10 +2682,10 @@ export default function Mine() {
                     {mintTx.isBusy ? (
                       <>
                         <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                        <span>Đang mint…</span>
+                        <span>{t('nft.mineMintingShortBtn')}</span>
                       </>
                     ) : (
-                      <span>Mint</span>
+                      <span>{t('nft.mineMintShortBtn')}</span>
                     )}
                   </button>
                   <TxStatusBanner state={mintTx.state} />
@@ -2670,14 +2697,14 @@ export default function Mine() {
                 <div className="lg:col-span-5 panel-surface p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[var(--text)]">
-                      Xem trước tác phẩm
+                      {t('nft.minePreviewLabel')}
                     </span>
                     <span className="text-xs text-[var(--muted)]">
                       {mintMode === 've-su-kien' ? (
                         <span className="tabular font-mono text-[var(--text)]">{ticketCode}</span>
                       ) : (
                         <>
-                          Hạt giống{' '}
+                          {t('nft.mineSeedWord')}{' '}
                           <span className="tabular font-mono text-[var(--text)]">
                             {mintMode === 'game' ? gameSeed : musicSeed}
                           </span>
@@ -2689,14 +2716,16 @@ export default function Mine() {
                   <div className="aspect-square w-full max-w-[300px] mx-auto bg-[var(--raised)] border border-[var(--line)] rounded-[10px] overflow-hidden">
                     <img
                       src={templatePreviewMeta.image}
-                      alt={`Xem trước: ${templatePreviewMeta.name || 'Mẫu on-chain'}`}
+                      alt={t('nft.mineTemplatePreviewAlt', {
+                        name: templatePreviewMeta.name || t('nft.mineTemplateDefaultName'),
+                      })}
                       className="w-full h-full object-contain"
                     />
                   </div>
 
                   <div className="space-y-2">
                     <span className="block text-xs font-medium text-[var(--text)]">
-                      Thuộc tính sẽ ghi
+                      {t('nft.mineTemplateAttrsHeading')}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                       {templatePreviewMeta.attributes.map((attr) => (
@@ -2732,11 +2761,9 @@ export default function Mine() {
             <ShopOrdersSection onCompletedCountChange={setVndOwnedCount} />
           ) : (
             <div className="panel-surface p-6 text-center space-y-3 text-xs">
-              <p className="text-[var(--muted)]">
-                Hãy đăng nhập tài khoản Atalier để xem các vật phẩm &amp; mã sở hữu đã mua ở Cửa hàng VND.
-              </p>
+              <p className="text-[var(--muted)]">{t('nft.mineVndShopLoginNote')}</p>
               <Link to="/login?next=/portfolio" className="btn-primary inline-flex px-4 py-2">
-                Đăng nhập tài khoản
+                {t('nft.mineVndShopLoginBtn')}
               </Link>
             </div>
           )}
@@ -2769,8 +2796,8 @@ export default function Mine() {
         title={
           cancellingToken?.listing?.status === 'stale' ||
           cancellingToken?.listing?.status === 'unapproved'
-            ? 'Hủy niêm yết cũ'
-            : 'Hủy niêm yết'
+            ? t('nft.actionCancelStaleBtn')
+            : t('nft.actionCancelListing')
         }
         subtitle={cancellingToken?.lot}
         maxWidthClass="max-w-sm"
@@ -2778,7 +2805,8 @@ export default function Mine() {
         {cancellingToken && (
           <div className="space-y-4 text-xs">
             <p className="text-[var(--muted)] leading-relaxed">
-              <strong className="text-[var(--text)]">{cancellingToken.lot}</strong> sẽ được gỡ khỏi phòng tranh. NFT vẫn nằm trong ví của bạn và bạn có thể niêm yết lại bất cứ lúc nào.
+              <strong className="text-[var(--text)]">{cancellingToken.lot}</strong>
+              {t('nft.mineCancelDialogBodySuffix')}
             </p>
 
             <TxStatusBanner state={cancelTx.state} />
@@ -2795,7 +2823,7 @@ export default function Mine() {
                 disabled={cancelTx.isBusy}
                 className="btn-secondary flex-1"
               >
-                Giữ lại
+                {t('nft.actionKeepListingBtn')}
               </button>
               <button
                 type="button"
@@ -2803,7 +2831,7 @@ export default function Mine() {
                 disabled={cancelTx.isBusy || isWrongNetwork}
                 className="btn-danger flex-1"
               >
-                {cancelTx.isBusy ? 'Đang xử lý…' : 'Hủy niêm yết'}
+                {cancelTx.isBusy ? t('nft.actionProcessing') : t('nft.actionCancelListing')}
               </button>
             </div>
           </div>

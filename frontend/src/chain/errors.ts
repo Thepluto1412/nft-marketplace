@@ -1,5 +1,6 @@
 import { marketInterface, nftInterface } from './contracts'
 import { ACTIVE_NETWORK } from './networks'
+import { getCurrentLang, translateFor, type I18nKey, type Lang } from '../i18n'
 
 export interface DecodedError {
   message: string
@@ -8,25 +9,25 @@ export interface DecodedError {
   detail?: string
 }
 
-const ERROR_MESSAGES: Record<string, string> = {
-  PriceZero: 'Giá phải lớn hơn 0.',
-  NotOwner: 'Bạn không sở hữu NFT này.',
-  NotApproved: 'Sàn chưa được cho phép chuyển NFT này. Hãy thực hiện bước Cho phép trước.',
-  AlreadyListed: 'NFT này đã được bạn niêm yết. Muốn đổi giá, hãy hủy rồi niêm yết lại.',
-  NotListed: 'NFT này hiện không được niêm yết.',
-  NotSeller: 'Chỉ người niêm yết mới hủy được.',
-  WrongPayment: 'Số ETH gửi không khớp giá niêm yết (giá có thể vừa thay đổi).',
-  StaleListing: 'Niêm yết không còn hợp lệ: NFT đã rời ví người bán.',
-  CannotBuyOwnItem: 'Bạn không thể mua NFT của chính mình.',
-  NoProceeds: 'Bạn chưa có tiền bán để rút.',
-  NoFees: 'Chưa có phí sàn để rút.',
-  FeeTooHigh: 'Phí tối đa là 1000 bps (10%).',
-  TransferFailed: 'Chuyển ETH thất bại.',
-  EnforcedPause: 'Sàn đang tạm dừng.',
-  OwnableUnauthorizedAccount: 'Chỉ chủ sàn được thực hiện.',
-  ERC721InsufficientApproval: 'Người bán đã thu hồi quyền của sàn, không thể mua.',
-  ERC721NonexistentToken: 'NFT này chưa được mint hoặc không tồn tại.',
-  ReentrancyGuardReentrantCall: 'Giao dịch bị chặn do gọi lặp.',
+const CONTRACT_ERROR_KEYS: Record<string, I18nKey> = {
+  PriceZero: 'errors.CHAIN_PriceZero',
+  NotOwner: 'errors.CHAIN_NotOwner',
+  NotApproved: 'errors.CHAIN_NotApproved',
+  AlreadyListed: 'errors.CHAIN_AlreadyListed',
+  NotListed: 'errors.CHAIN_NotListed',
+  NotSeller: 'errors.CHAIN_NotSeller',
+  WrongPayment: 'errors.CHAIN_WrongPayment',
+  StaleListing: 'errors.CHAIN_StaleListing',
+  CannotBuyOwnItem: 'errors.CHAIN_CannotBuyOwnItem',
+  NoProceeds: 'errors.CHAIN_NoProceeds',
+  NoFees: 'errors.CHAIN_NoFees',
+  FeeTooHigh: 'errors.CHAIN_FeeTooHigh',
+  TransferFailed: 'errors.CHAIN_TransferFailed',
+  EnforcedPause: 'errors.CHAIN_EnforcedPause',
+  OwnableUnauthorizedAccount: 'errors.CHAIN_OwnableUnauthorizedAccount',
+  ERC721InsufficientApproval: 'errors.CHAIN_ERC721InsufficientApproval',
+  ERC721NonexistentToken: 'errors.CHAIN_ERC721NonexistentToken',
+  ReentrancyGuardReentrantCall: 'errors.CHAIN_ReentrancyGuardReentrantCall',
 }
 
 function extractRevertData(err: unknown): string | null {
@@ -92,9 +93,10 @@ function parseCustomErrorName(err: unknown): string | undefined {
 }
 
 /**
- * Giải mã lỗi contract / ethers / ví sang thông báo tiếng Việt theo §7.2.
+ * Giải mã lỗi contract / ethers / ví sang thông báo theo ngôn ngữ hiện tại.
  */
-export function decodeError(err: unknown): DecodedError {
+export function decodeError(err: unknown, lang?: Lang): DecodedError {
+  const activeLang = lang ?? getCurrentLang()
   const code = extractCode(err)
   const rawMessage = extractRawMessage(err)
   const lowerMsg = rawMessage.toLowerCase()
@@ -102,7 +104,7 @@ export function decodeError(err: unknown): DecodedError {
   // 1. Người dùng từ chối ký (ACTION_REJECTED / 4001)
   if (code === 'ACTION_REJECTED' || code === 4001) {
     return {
-      message: 'Bạn đã hủy ký giao dịch.',
+      message: translateFor(activeLang, 'errors.CHAIN_ACTION_REJECTED'),
       errorName: 'ACTION_REJECTED',
       isRejected: true,
     }
@@ -110,9 +112,9 @@ export function decodeError(err: unknown): DecodedError {
 
   // 2. Giải mã custom error bằng Interface.parseError trên cả hai ABI
   const errorName = parseCustomErrorName(err)
-  if (errorName && ERROR_MESSAGES[errorName]) {
+  if (errorName && CONTRACT_ERROR_KEYS[errorName]) {
     return {
-      message: ERROR_MESSAGES[errorName],
+      message: translateFor(activeLang, CONTRACT_ERROR_KEYS[errorName]),
       errorName,
       isRejected: false,
       detail: rawMessage,
@@ -122,7 +124,7 @@ export function decodeError(err: unknown): DecodedError {
   // 3. Không đủ số dư ETH
   if (code === 'INSUFFICIENT_FUNDS' || lowerMsg.includes('insufficient funds')) {
     return {
-      message: 'Số dư không đủ trả giá + phí gas.',
+      message: translateFor(activeLang, 'errors.CHAIN_INSUFFICIENT_FUNDS'),
       errorName: 'INSUFFICIENT_FUNDS',
       isRejected: false,
       detail: rawMessage,
@@ -136,7 +138,9 @@ export function decodeError(err: unknown): DecodedError {
     lowerMsg.includes('underlying network changed')
   ) {
     return {
-      message: `Ví đang ở mạng khác. Hãy chuyển sang ${ACTIVE_NETWORK.name}.`,
+      message: translateFor(activeLang, 'errors.CHAIN_WRONG_NETWORK', {
+        network: ACTIVE_NETWORK.name,
+      }),
       errorName: 'WRONG_NETWORK',
       isRejected: false,
       detail: rawMessage,
@@ -144,16 +148,18 @@ export function decodeError(err: unknown): DecodedError {
   }
 
   return {
-    message: 'Giao dịch thất bại',
+    message: translateFor(activeLang, 'errors.CHAIN_TX_FAILED'),
     errorName,
     isRejected: false,
     detail: rawMessage.length > 220 ? `${rawMessage.slice(0, 220)}…` : rawMessage,
   }
 }
 
-export function decodeErrorText(err: unknown): string {
-  const decoded = decodeError(err)
-  return decoded.detail && decoded.message === 'Giao dịch thất bại'
+export function decodeErrorText(err: unknown, lang?: Lang): string {
+  const activeLang = lang ?? getCurrentLang()
+  const decoded = decodeError(err, activeLang)
+  const genericMsg = translateFor(activeLang, 'errors.CHAIN_TX_FAILED')
+  return decoded.detail && decoded.message === genericMsg
     ? `${decoded.message}: ${decoded.detail}`
     : decoded.message
 }

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { useI18n } from '../i18n'
+import { errorText } from '../lib/errorText'
 import {
   TEXT_LIMITS,
-  formatDateTime,
   type TicketMessage,
   type TicketStatus,
 } from '../lib/supportApi'
@@ -21,6 +22,7 @@ export default function TicketThread({
   requesterLabel,
   onReply,
 }: TicketThreadProps) {
+  const { t, formatDate, formatNumber } = useI18n()
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -32,9 +34,9 @@ export default function TicketThread({
 
   const senderLabel = (from: 'user' | 'staff') => {
     if (viewer === 'user') {
-      return from === 'user' ? 'Bạn' : 'Hỗ trợ Atalier'
+      return from === 'user' ? t('support.senderYou') : t('support.senderStaff')
     }
-    return from === 'user' ? (requesterLabel || 'Người dùng') : 'Quản trị viên'
+    return from === 'user' ? (requesterLabel || t('support.senderUser')) : t('support.senderAdmin')
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -46,7 +48,7 @@ export default function TicketThread({
       await onReply(trimmed)
       setBody('')
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể gửi trả lời.')
+      setErrorMsg(errorText(err, t, 'support.replyError'))
     } finally {
       setSubmitting(false)
     }
@@ -71,7 +73,7 @@ export default function TicketThread({
                   {senderLabel(msg.from)}
                 </span>
                 <span className="text-xs text-[var(--muted)] tabular font-mono">
-                  {formatDateTime(msg.at)}
+                  {formatDate(msg.at)}
                 </span>
               </div>
               <p className="text-sm text-[var(--text)] whitespace-pre-wrap break-words leading-relaxed">
@@ -84,11 +86,11 @@ export default function TicketThread({
 
       {status === 'closed' ? (
         <p className="text-xs text-[var(--muted)] bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3">
-          Yêu cầu đã đóng.
+          {t('support.ticketClosedShort')}
         </p>
       ) : messages.length >= 50 ? (
         <p className="text-xs text-[var(--muted)] bg-[var(--raised)] border border-[var(--line)] rounded-[6px] p-3">
-          Yêu cầu đã đủ 50 tin nhắn. Hãy tạo yêu cầu mới.
+          {t('support.ticketFullNote', { max: formatNumber(50) })}
         </p>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
@@ -105,10 +107,10 @@ export default function TicketThread({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="ticket-reply-input" className="font-medium text-[var(--text)]">
-                {viewer === 'admin' ? 'Trả lời người dùng' : 'Trả lời'}
+                {viewer === 'admin' ? t('support.replyAdminLabel') : t('support.replyLabel')}
               </label>
               <span className="tabular font-mono text-[var(--muted)]">
-                {body.length}/{TEXT_LIMITS.body.max}
+                {formatNumber(body.length)}/{formatNumber(TEXT_LIMITS.body.max)}
               </span>
             </div>
             <textarea
@@ -125,7 +127,7 @@ export default function TicketThread({
 
           <div className="flex justify-end">
             <button type="submit" disabled={!canSubmit} className="btn-primary">
-              {submitting ? 'Đang gửi…' : 'Gửi'}
+              {submitting ? t('support.sendingReplyBtn') : t('support.sendReplyBtn')}
             </button>
           </div>
         </form>

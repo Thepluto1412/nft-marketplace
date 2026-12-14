@@ -21,6 +21,7 @@ const SHOP_PROVIDER_SHORT_LABELS = Object.freeze({
   sepolia_eth: 'ETH Sepolia',
   vnpay: 'VNPay',
   momo: 'MoMo',
+  paypal: 'PayPal',
 });
 
 const ALERT_TYPE_LABELS = Object.freeze({
@@ -473,12 +474,16 @@ function createTelegramNotifier({
       const shortOrder = orderId.length > 12 ? `${orderId.slice(0, 6)}…${orderId.slice(-4)}` : orderId;
       const providerLabel = SHOP_PROVIDER_SHORT_LABELS[order.provider] ?? String(order.provider ?? '');
       const itemName = String(order.itemName ?? 'Vật phẩm số');
-      const amountText = formatVnd(order.amountVnd);
+      const amountText =
+        order.currency === 'USD' && order.amountUsd
+          ? `${order.amountUsd} USD (${formatVnd(order.amountVnd)})`
+          : formatVnd(order.amountVnd);
+      const testTag = order.testMode === true ? ' (thử nghiệm)' : '';
 
       const headline =
         status === 'completed'
-          ? `💰 <b>Đơn ${escapeHtml(shortOrder)} đã thanh toán ${escapeHtml(amountText)} qua ${escapeHtml(providerLabel)}</b> — ${escapeHtml(itemName)}`
-          : `⚠️ <b>Đơn ${escapeHtml(shortOrder)} cần hoàn tiền ${escapeHtml(amountText)} (${escapeHtml(providerLabel)})</b> — ${escapeHtml(itemName)}`;
+          ? `💰 <b>Đơn ${escapeHtml(shortOrder)} đã thanh toán ${escapeHtml(amountText)} qua ${escapeHtml(providerLabel)}${testTag}</b> — ${escapeHtml(itemName)}`
+          : `⚠️ <b>Đơn ${escapeHtml(shortOrder)} cần hoàn tiền ${escapeHtml(amountText)} (${escapeHtml(providerLabel)}${testTag})</b> — ${escapeHtml(itemName)}`;
 
       const htmlText = [
         headline,

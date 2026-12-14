@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, Banknote } from 'lucide-react'
 import ModalDialog from './ModalDialog'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { useI18n } from '../i18n'
 
 interface ProjectNoticeProps {
   open: boolean
@@ -14,6 +15,7 @@ export default function ProjectNotice({
   onAcknowledge,
   onDismissForever,
 }: ProjectNoticeProps) {
+  const { t } = useI18n()
   const { config } = useRuntimeConfig()
   // Chỉ nói tới tiền thật khi máy chủ thật sự bật chuyển khoản ngân hàng cho Cửa hàng VND.
   const realMoneyShop = Boolean(
@@ -25,18 +27,11 @@ export default function ProjectNotice({
       open={open}
       onClose={onAcknowledge}
       maxWidthClass="max-w-lg"
-      subtitle="Đồ án môn học"
-      title={
-        realMoneyShop
-          ? 'Website đồ án — đọc trước khi giao dịch'
-          : 'Website đồ án — không giao dịch tiền thật'
-      }
+      subtitle={t('nav.noticeSubtitle')}
+      title={realMoneyShop ? t('nav.noticeTitleRealMoney') : t('nav.noticeTitleTestnet')}
     >
       <div className="space-y-4">
-        <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Atalier là sản phẩm đồ án môn học. Mua bán NFT chạy trên mạng thử nghiệm Ethereum Sepolia và
-          dùng ETH Sepolia — loại ETH chỉ để thử nghiệm, không có giá trị tiền tệ.
-        </p>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">{t('nav.noticeIntro')}</p>
 
         {realMoneyShop && (
           <div className="flex items-start gap-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] p-3.5">
@@ -47,17 +42,16 @@ export default function ProjectNotice({
             />
             <div className="space-y-1 min-w-0">
               <div className="text-sm font-semibold text-[var(--text)]">
-                Cửa hàng VND dùng tiền thật
+                {t('nav.noticeRealMoneyHeading')}
               </div>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Nếu bạn chuyển khoản ngân hàng (VietQR) ở Cửa hàng VND, đó là tiền thật. Bạn nhận mã sở
-                hữu một ấn bản số lưu trong tài khoản Atalier, không phải NFT. Xem cách hoàn tiền trong{' '}
+                {t('nav.noticeRealMoneyBodyPrefix')}
                 <Link
                   to="/terms"
                   onClick={onAcknowledge}
                   className="text-[var(--accent)] hover:underline"
                 >
-                  Điều khoản sử dụng
+                  {t('nav.noticeRealMoneyTermsLink')}
                 </Link>
                 .
               </p>
@@ -73,11 +67,10 @@ export default function ProjectNotice({
           />
           <div className="space-y-1 min-w-0">
             <div className="text-sm font-semibold text-[var(--text)]">
-              Không dùng ví chứa tài sản thật
+              {t('nav.noticeWalletHeading')}
             </div>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Hãy dùng một ví MetaMask riêng cho thử nghiệm. Không gửi ETH mạng chính tới bất kỳ địa chỉ
-              nào trên trang. Trang này không bao giờ hỏi cụm từ khôi phục (12 từ) của bạn.
+              {t('nav.noticeWalletBody')}
             </p>
           </div>
         </div>
@@ -88,7 +81,7 @@ export default function ProjectNotice({
             onClick={onAcknowledge}
             className="inline-block text-xs text-[var(--accent)] hover:underline"
           >
-            Lần đầu mua NFT? Xem hướng dẫn
+            {t('nav.noticeFirstTimeLink')}
           </Link>
         </div>
 
@@ -98,20 +91,18 @@ export default function ProjectNotice({
             onClick={onDismissForever}
             className="btn-secondary w-full sm:w-auto"
           >
-            Không hiện lại
+            {t('nav.noticeDontShowAgain')}
           </button>
           <button
             type="button"
             onClick={onAcknowledge}
             className="btn-primary w-full sm:w-auto"
           >
-            Tôi đã hiểu
+            {t('nav.noticeUnderstood')}
           </button>
         </div>
 
-        <p className="text-xs text-[var(--muted)] text-center">
-          Lựa chọn “Không hiện lại” chỉ áp dụng trên trình duyệt này.
-        </p>
+        <p className="text-xs text-[var(--muted)] text-center">{t('nav.noticeBrowserOnly')}</p>
       </div>
     </ModalDialog>
   )

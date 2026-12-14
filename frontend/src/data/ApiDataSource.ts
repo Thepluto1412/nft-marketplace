@@ -1,5 +1,6 @@
 import { ZeroAddress, getAddress } from 'ethers'
 import { getMarketAddress, getReadNftContract } from '../chain/contracts'
+import { getCurrentLang } from '../i18n/store'
 import { formatLot } from '../lib/format'
 import { ApiRequestError, emitSecurityBlock } from '../lib/http'
 import { loadRuntimeConfig } from '../lib/runtimeConfig'
@@ -301,7 +302,8 @@ export class ApiDataSource implements DataSource {
         credentials: 'same-origin',
       })
       if (!res.ok) {
-        let message = `API lỗi ${res.status}`
+        let message =
+          getCurrentLang() === 'en' ? `API error ${res.status}` : `API lỗi ${res.status}`
         let code: string | undefined
         const rawRetry = res.headers.get('Retry-After')
         const retryAfterSec =
@@ -757,7 +759,11 @@ export class ApiDataSource implements DataSource {
       paused === null ||
       owner === null
     ) {
-      throw new Error('Máy chủ chưa đồng bộ xong dữ liệu sàn. Thử lại sau ít giây.')
+      throw new Error(
+        getCurrentLang() === 'en'
+          ? 'The server has not finished syncing marketplace data yet. Please try again in a few seconds.'
+          : 'Máy chủ chưa đồng bộ xong dữ liệu sàn. Thử lại sau ít giây.',
+      )
     }
 
     return {

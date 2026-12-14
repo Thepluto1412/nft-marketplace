@@ -5,7 +5,7 @@ Thời lượng khoảng 20 phút. Người demo điều khiển hai cửa sổ 
 - **Bên trái, kẻ tấn công**: bảng điều khiển demo tấn công `http://127.0.0.1:7070`, chạy trên laptop. Mỗi nút gửi một kiểu tấn công thật tới web.
 - **Bên phải, người phòng thủ**: trang **Giám sát an ninh** `https://atalier.click/admin/security`, đăng nhập bằng ví chủ sàn. Cảnh báo hiện ra trong khoảng 3 giây.
 
-Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần tự, tối đa 45 yêu cầu mỗi lượt. Công cụ không gây quá tải và không giải captcha.
+Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần tự, tối đa 45 yêu cầu mỗi lượt. Công cụ không gây quá tải và không vượt được ô xác minh Google reCAPTCHA.
 
 > **Giới hạn đăng nhập.** Mỗi IP chỉ được 10 lượt đăng nhập (bằng mật khẩu hay bằng ví), đăng ký hoặc nhập mã 2FA trong 15 phút. Buổi demo dùng khoảng 9 lượt. Vì vậy:
 > - làm xong mục 1 trước giờ demo ít nhất 15 phút;
@@ -55,7 +55,7 @@ Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần t�
 
 ## 3. Đăng nhập an toàn: xác thực hai lớp (2 phút)
 
-Làm trước các đòn tấn công, khi IP chưa có lần đăng nhập sai nào nên chưa bị đòi captcha.
+Làm trước các đòn tấn công, khi IP chưa có lần đăng nhập sai nào nên chưa bị đòi xác minh reCAPTCHA.
 
 1. Trong cửa sổ ẩn danh, đăng nhập `demo_2fa` bằng mật khẩu.
 2. Trang chuyển sang bước xác thực hai lớp và đòi mã 6 số.
@@ -106,7 +106,7 @@ Bấm vào một dòng cảnh báo để mở chi tiết: đường dẫn, tham 
 
 | Bấm kịch bản | Kết quả | Lớp chặn |
 | --- | --- | --- |
-| **Dò mật khẩu** | 2 lần sai (**Bị từ chối**), lần 3 **Đã chặn** vì máy chủ đòi **captcha**, công cụ dừng | Sau 3 lần sai của IP (tính cả lượt đăng nhập SQL Injection ở mục 4), mỗi lần thử phải kèm lời giải captcha (bài toán tính toán nặng); sai 5 lần thì tên đăng nhập bị khóa 15 phút. Bên phải hiện các dòng **Đăng nhập sai** |
+| **Dò mật khẩu** | 2 lần sai (**Bị từ chối**), lần 3 **Đã chặn** vì máy chủ đòi **reCAPTCHA**, công cụ không vượt được ô "Tôi không phải là người máy" nên dừng | Sau 3 lần sai của IP (tính cả lượt đăng nhập SQL Injection ở mục 4), trình duyệt hiện ô "Tôi không phải là người máy" của Google reCAPTCHA; công cụ tấn công không vượt được ô này nên dừng, còn người dùng thật chỉ cần đánh dấu ô. Sai 5 lần thì tên đăng nhập bị khóa 15 phút. Bên phải hiện các dòng **Đăng nhập sai** |
 | **Spam yêu cầu** | lưới ô xanh, khoảng từ yêu cầu thứ 31 chuyển đỏ (429). Nếu trong 1 phút trước đó vừa chạy kịch bản có ô tìm kiếm thì ô đỏ đến sớm hơn (ví dụ thứ 27) | Mỗi IP chỉ được tìm kiếm 30 lần mỗi phút; ngoài cùng có Nginx (20 yêu cầu/giây) và Cloudflare (DDoS). Bên phải hiện dòng **Vượt giới hạn tần suất** |
 | **Giả mạo yêu cầu (CSRF)** | 3 bước **Đã chặn**, lớp "Chống CSRF" (403) | Yêu cầu có Origin lạ hoặc thiếu Origin bị từ chối; cookie đặt SameSite=Strict. Bên phải hiện 3 dòng **Giả mạo yêu cầu (CSRF)** |
 | **Nhúng trang (clickjacking)** | **Đã chặn**, khung nhúng bên dưới để trống | Trình duyệt từ chối vì X-Frame-Options: DENY và frame-ancestors 'none' |
@@ -190,7 +190,7 @@ Trước khi bắt đầu: nếu mục **IP đang bị chặn** ở bên phải 
 | Trang giám sát báo quá nhiều yêu cầu (429) | Chờ 1 phút: trình duyệt và công cụ dùng chung giới hạn 120 yêu cầu mỗi phút |
 | Đăng nhập báo tên đăng nhập đang bị khóa | Tên đó bị khóa 15 phút; dùng tài khoản khác hoặc chờ |
 | Đăng nhập báo gửi quá nhiều yêu cầu | Đã dùng hết 10 lượt trong 15 phút; chờ, hoặc chỉ trình bày bằng lời |
-| Đăng nhập 2FA báo đang xác minh chống máy tự động | Bình thường khi IP đã có 3 lần đăng nhập sai: trình duyệt tự giải captcha trong vài giây |
+| Đăng nhập mật khẩu hiện ô reCAPTCHA | Bình thường khi IP đã có 3 lần đăng nhập sai: trình duyệt hiện ô "Tôi không phải là người máy" của Google, người dùng thật chỉ cần đánh dấu ô rồi bấm Đăng nhập lại |
 | Mạng hoặc web thật không vào được | Chạy bản trên máy (backend, frontend) và đổi đích bảng điều khiển sang **Máy local** |
 | Đăng nhập bằng ví chủ sàn đòi mã 2FA mà không có điện thoại | Nhập một trong 8 mã khôi phục đã lưu (mỗi mã chỉ dùng một lần) |
 | Phòng tranh không còn tác phẩm **Đang bán**, các tác phẩm ghi **Chờ xác minh** | Ví chủ sàn chưa được duyệt KYC hoặc vừa bị thu hồi. Vào **Tài khoản** gửi lại hồ sơ, rồi **Quản trị → Xác minh KYC** bấm **Duyệt** |

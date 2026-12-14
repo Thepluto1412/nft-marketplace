@@ -21,7 +21,7 @@ const SHOP_ORDER_STATUSES = [
   'failed',
   'cancelled',
 ];
-const SHOP_PROVIDERS = ['bank_transfer', 'vnpay', 'momo', 'sepolia_eth'];
+const SHOP_PROVIDERS = ['bank_transfer', 'vnpay', 'momo', 'paypal', 'sepolia_eth'];
 const THIRTY_DAYS_MS = 30 * 24 * 3600_000;
 
 function parseShopOrderId(raw) {

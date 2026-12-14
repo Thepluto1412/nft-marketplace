@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { BadgeCheck, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { currentTranslate, useI18n, type TranslateFn } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { shortAddr } from '../lib/format'
 import {
   MAX_KYC_AGE,
@@ -15,32 +17,74 @@ import {
   type KycStatus,
   type MyKyc,
 } from '../lib/kycApi'
-import { prepareKycImage } from '../lib/kycImage'
+import { KycImageError, prepareKycImage } from '../lib/kycImage'
 import { ApiRequestError } from '../lib/http'
 
-const STATUS_BADGE: Record<KycStatus, { className: string; label: string }> = {
-  none: { className: 'badge badge-down', label: 'Chưa xác minh' },
-  pending: { className: 'badge badge-warn', label: 'Chờ duyệt' },
-  approved: { className: 'badge badge-up', label: 'Đã xác minh' },
-  rejected: { className: 'badge badge-down', label: 'Bị từ chối' },
+const STATUS_BADGE_CLASS: Record<KycStatus, string> = {
+  none: 'badge badge-down',
+  pending: 'badge badge-warn',
+  approved: 'badge badge-up',
+  rejected: 'badge badge-down',
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  fullName: 'Họ và tên',
-  birthDate: 'Ngày sinh',
-  confirmAdult: 'Xác nhận đủ 18 tuổi',
-  consent: 'Đồng ý xử lý dữ liệu',
+function getKycStatusLabel(status: KycStatus, t: TranslateFn): string {
+  switch (status) {
+    case 'none':
+      return t('account.kycStatusNone')
+    case 'pending':
+      return t('account.kycStatusPending')
+    case 'approved':
+      return t('account.kycStatusApproved')
+    case 'rejected':
+      return t('account.kycStatusRejected')
+  }
+}
+
+function getFieldLabel(field: string, t: TranslateFn): string {
+  switch (field) {
+    case 'fullName':
+      return t('account.kycFieldFullName')
+    case 'birthDate':
+      return t('account.kycFieldBirthDate')
+    case 'confirmAdult':
+      return t('account.kycFieldConfirmAdult')
+    case 'consent':
+      return t('account.kycFieldConsent')
+    default:
+      return field
+  }
+}
+
+function localizeImageError(err: unknown, t: TranslateFn): string {
+  if (err instanceof KycImageError) {
+    switch (err.code) {
+      case 'KYC_IMAGE_TYPE':
+        return t('account.kycImageTypeErr')
+      case 'KYC_IMAGE_TOO_LARGE':
+        return t('account.kycImageTooLargeErr')
+      case 'KYC_IMAGE_UNREADABLE':
+        return t('account.kycImageReadErr')
+      case 'KYC_IMAGE_STILL_TOO_LARGE':
+        return t('account.kycImageStillTooLargeErr')
+    }
+  }
+  return errorText(err, t, 'account.kycImageReadErr')
 }
 
 // Lỗi kiểm trường của máy chủ chỉ có câu chung "Tham số không hợp lệ"; nêu rõ ô nào sai
-function describeSubmitError(err: unknown): string {
+function describeSubmitError(err: unknown, t: TranslateFn): string {
   if (err instanceof ApiRequestError && err.code === 'VALIDATION_ERROR' && err.details?.length) {
-    return err.details.map((d) => `${FIELD_LABELS[d.field] ?? d.field}: ${d.message}`).join('; ')
+    return err.details.map((d) => `${getFieldLabel(d.field, t)}: ${d.message}`).join('; ')
   }
-  return err instanceof Error ? err.message : 'Không thể gửi hồ sơ xác minh.'
+  return errorText(err, t, 'account.kycSubmitFailed')
 }
 
-export default function KycSection() {
+interface KycSectionProps {
+  onStatusChange?: (kyc: MyKyc) => void
+}
+
+export default function KycSection({ onStatusChange }: KycSectionProps = {}) {
+  const { t, formatDate } = useI18n()
   const { user } = useAuth()
   const { kycRequired, recheckWalletLock } = useWallet()
 
@@ -91,12 +135,13 @@ export default function KycSection() {
     try {
       const data = await getMyKyc()
       setKyc(data)
+      onStatusChange?.(data)
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Không thể tải trạng thái KYC.')
+      setLoadError(errorText(err, currentTranslate(), 'account.kycLoadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [kycRequired, isWalletUser])
+  }, [kycRequired, isWalletUser, onStatusChange])
 
   useEffect(() => {
     if (!kycRequired || !isWalletUser) return
@@ -140,7 +185,7 @@ export default function KycSection() {
       setPreparedBlob(blob)
       replacePreviewUrl(url)
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : 'Không đọc được ảnh. Hãy chọn ảnh khác.')
+      setImageError(localizeImageError(err, t))
     } finally {
       setPreparingImage(false)
     }
@@ -159,6 +204,7 @@ export default function KycSection() {
         birthDate,
       })
       setKyc(updated)
+      onStatusChange?.(updated)
       setFullName('')
       setBirthDate('')
       setPreparedBlob(null)
@@ -171,7 +217,7 @@ export default function KycSection() {
       }
       void recheckWalletLock()
     } catch (err) {
-      setSubmitError(describeSubmitError(err))
+      setSubmitError(describeSubmitError(err, t))
     } finally {
       setSubmitStage(null)
     }
@@ -187,13 +233,15 @@ export default function KycSection() {
       await loadKyc()
       void recheckWalletLock()
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Không thể rút hồ sơ.')
+      setSubmitError(errorText(err, t, 'account.kycWithdrawFailed'))
     } finally {
       setWithdrawing(false)
     }
   }
 
-  const badge = kyc ? STATUS_BADGE[kyc.status] : null
+  const badge = kyc
+    ? { className: STATUS_BADGE_CLASS[kyc.status], label: getKycStatusLabel(kyc.status, t) }
+    : null
 
   return (
     <section id="kyc" className="panel-surface p-5 space-y-4">
@@ -201,7 +249,7 @@ export default function KycSection() {
         <div className="flex items-center gap-2">
           <BadgeCheck size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-            Xác minh KYC (đủ 18 tuổi)
+            {t('account.kycHeading')}
           </h2>
         </div>
         {isWalletUser && badge && <span className={badge.className}>{badge.label}</span>}
@@ -209,7 +257,7 @@ export default function KycSection() {
 
       {!isWalletUser ? (
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Xác minh KYC chỉ dành cho tài khoản ví, vì giao dịch NFT gắn với ví. Hãy đăng nhập bằng ví để xác minh.
+          {t('account.kycWalletOnlyNote')}
         </p>
       ) : loading ? (
         <div className="space-y-2.5" aria-busy="true">
@@ -226,9 +274,7 @@ export default function KycSection() {
         </div>
       ) : kyc ? (
         <div className="space-y-4">
-          <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Atalier có nội dung dành cho người từ 18 tuổi trở lên. Trên website, ví chưa được xác minh không đúc, niêm yết hay mua NFT được.
-          </p>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">{t('account.kycIntro')}</p>
 
           {submitError && (
             <div
@@ -241,18 +287,26 @@ export default function KycSection() {
 
           {kyc.status === 'approved' ? (
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Ví{' '}
+              {t('account.kycApprovedPrefix')}
               <span className="tabular font-mono text-[var(--text)]">
                 {shortAddr(user.address ?? '')}
-              </span>{' '}
-              đã được xác minh đủ 18 tuổi từ{' '}
-              {kyc.reviewedAt ? new Date(kyc.reviewedAt).toLocaleDateString('vi-VN') : ''}. Ảnh giấy tờ, họ tên và ngày sinh đã được xóa khỏi máy chủ.
+              </span>
+              {kyc.reviewedAt
+                ? t('account.kycApprovedSuffix', {
+                    date: formatDate(kyc.reviewedAt, {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                    }),
+                  })
+                : t('account.kycApprovedSuffixNoDate')}
             </p>
           ) : kyc.status === 'pending' ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Hồ sơ gửi lúc{' '}
-                {kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleString('vi-VN') : ''} đang chờ quản trị viên duyệt. Trong lúc chờ, ví này chưa giao dịch được trên website.
+                {kyc.submittedAt
+                  ? t('account.kycPendingMsg', { time: formatDate(kyc.submittedAt) })
+                  : t('account.kycPendingMsgNoTime')}
               </p>
 
               {!withdrawConfirmOpen ? (
@@ -264,12 +318,12 @@ export default function KycSection() {
                   }}
                   className="btn-secondary"
                 >
-                  Rút hồ sơ
+                  {t('account.kycWithdrawBtn')}
                 </button>
               ) : (
                 <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-2.5 text-xs">
                   <p className="text-[var(--text)] leading-relaxed">
-                    Rút hồ sơ? Ảnh và thông tin đã gửi sẽ bị xóa.
+                    {t('account.kycWithdrawConfirm')}
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -278,7 +332,7 @@ export default function KycSection() {
                       onClick={() => setWithdrawConfirmOpen(false)}
                       className="btn-secondary flex-1"
                     >
-                      Không
+                      {t('account.kycWithdrawNoBtn')}
                     </button>
                     <button
                       type="button"
@@ -289,10 +343,10 @@ export default function KycSection() {
                       {withdrawing ? (
                         <>
                           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                          <span>Rút hồ sơ</span>
+                          <span>{t('account.kycWithdrawBtn')}</span>
                         </>
                       ) : (
-                        <span>Rút hồ sơ</span>
+                        <span>{t('account.kycWithdrawBtn')}</span>
                       )}
                     </button>
                   </div>
@@ -306,13 +360,13 @@ export default function KycSection() {
                   role="alert"
                   className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
                 >
-                  Hồ sơ trước bị từ chối. Lý do: {kyc.rejectReason}. Bạn có thể sửa rồi gửi lại.
+                  {t('account.kycRejectedMsg', { reason: kyc.rejectReason ?? '' })}
                 </div>
               )}
 
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
                 <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed">
-                  Đây là KYC mô phỏng của đồ án. Không tải ảnh CCCD hay giấy tờ thật; hãy dùng ảnh giấy tờ giả do bạn tự tạo.
+                  {t('account.kycMockNotice')}
                 </div>
 
                 <div className="space-y-1.5">
@@ -320,7 +374,7 @@ export default function KycSection() {
                     htmlFor="kyc-full-name"
                     className="block text-xs font-medium text-[var(--text)]"
                   >
-                    Họ và tên (như trên giấy tờ)
+                    {t('account.kycFullNameLabel')}
                   </label>
                   <input
                     id="kyc-full-name"
@@ -339,7 +393,7 @@ export default function KycSection() {
                     htmlFor="kyc-birth-date"
                     className="block text-xs font-medium text-[var(--text)]"
                   >
-                    Ngày sinh
+                    {t('account.kycBirthDateLabel')}
                   </label>
                   <input
                     id="kyc-birth-date"
@@ -353,22 +407,22 @@ export default function KycSection() {
                   />
                   {isInvalidDate && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
-                      Ngày sinh không hợp lệ. Hãy kiểm tra lại.
+                      {t('account.kycDateInvalid')}
                     </p>
                   )}
                   {isFutureDate && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
-                      Ngày sinh không được sau hôm nay.
+                      {t('account.kycDateFuture')}
                     </p>
                   )}
                   {isTooOld && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
-                      Ngày sinh không hợp lệ (không được cách hiện tại quá {MAX_KYC_AGE} năm).
+                      {t('account.kycDateTooOld', { maxAge: MAX_KYC_AGE })}
                     </p>
                   )}
                   {isUnderage && (
                     <p role="alert" className="text-xs text-[var(--down)] leading-relaxed">
-                      Bạn chưa đủ 18 tuổi nên không thể xác minh để giao dịch trên Atalier.
+                      {t('account.kycDateUnderage')}
                     </p>
                   )}
                 </div>
@@ -378,7 +432,7 @@ export default function KycSection() {
                     htmlFor="kyc-document"
                     className="block text-xs font-medium text-[var(--text)]"
                   >
-                    Ảnh giấy tờ giả (JPEG hoặc PNG)
+                    {t('account.kycDocLabel')}
                   </label>
                   <input
                     ref={fileInputRef}
@@ -397,12 +451,12 @@ export default function KycSection() {
                   {previewUrl && (
                     <img
                       src={previewUrl}
-                      alt="Ảnh giấy tờ đã chọn"
+                      alt={t('account.kycDocPreviewAlt')}
                       className="max-h-48 object-contain rounded-[6px] border border-[var(--line)]"
                     />
                   )}
                   <p className="text-xs text-[var(--muted)] leading-relaxed">
-                    Ảnh được nén lại ngay trên máy bạn, đồng thời bỏ thông tin đi kèm ảnh như vị trí chụp (EXIF), rồi mới gửi.
+                    {t('account.kycDocNote')}
                   </p>
                 </div>
 
@@ -419,7 +473,7 @@ export default function KycSection() {
                       onChange={(e) => setConfirmAdult(e.target.checked)}
                       className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
                     />
-                    <span>Tôi xác nhận tôi đã đủ 18 tuổi.</span>
+                    <span>{t('account.kycConfirmAdultCheckbox')}</span>
                   </label>
 
                   <label
@@ -434,9 +488,7 @@ export default function KycSection() {
                       onChange={(e) => setConsent(e.target.checked)}
                       className="mt-0.5 rounded border-[var(--edge)] bg-[var(--raised)] accent-[var(--accent)] cursor-pointer shrink-0"
                     />
-                    <span>
-                      Tôi đồng ý cho Atalier dùng họ tên, ngày sinh và ảnh giấy tờ này chỉ để xác minh độ tuổi. Chỉ quản trị viên xem ảnh khi duyệt; ảnh, họ tên và ngày sinh bị xóa ngay sau khi duyệt hoặc từ chối.
-                    </span>
+                    <span>{t('account.kycConsentCheckbox')}</span>
                   </label>
                 </div>
 
@@ -449,11 +501,13 @@ export default function KycSection() {
                     <>
                       <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                       <span>
-                        {submitStage === 'uploading' ? 'Đang tải ảnh…' : 'Đang gửi…'}
+                        {submitStage === 'uploading'
+                          ? t('account.kycUploadingBtn')
+                          : t('account.kycSubmittingBtn')}
                       </span>
                     </>
                   ) : (
-                    <span>Gửi hồ sơ xác minh</span>
+                    <span>{t('account.kycSubmitBtn')}</span>
                   )}
                 </button>
               </form>

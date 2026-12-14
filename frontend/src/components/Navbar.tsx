@@ -15,12 +15,59 @@ import {
 } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useAuth } from '../context/AuthContext'
+import { useI18n } from '../i18n'
 import { useMarketplaceConfig } from '../hooks/useMarketplaceConfig'
 import { ACTIVE_NETWORK } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { shortAddr } from '../lib/format'
 
+function LanguageSwitch({ mobile = false }: { mobile?: boolean }) {
+  const { lang, setLang } = useI18n()
+  const btnBase = mobile
+    ? 'min-h-[44px] min-w-[44px] px-3 text-xs font-mono font-medium transition-colors duration-180 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]'
+    : 'h-full px-2 text-[11px] font-mono font-medium transition-colors duration-180 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]'
+
+  return (
+    <div
+      role="group"
+      aria-label="Ngôn ngữ / Language"
+      className={`inline-flex items-center rounded-[6px] border border-[var(--edge)] bg-[var(--panel)] overflow-hidden shrink-0 ${
+        mobile ? 'h-[44px]' : 'h-9'
+      }`}
+    >
+      <button
+        type="button"
+        aria-pressed={lang === 'vi'}
+        aria-label="Tiếng Việt"
+        onClick={() => setLang('vi')}
+        className={`${btnBase} ${
+          lang === 'vi'
+            ? 'bg-[var(--raised)] text-[var(--text)] font-semibold'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'
+        }`}
+      >
+        VI
+      </button>
+      <span className="w-px h-4 bg-[var(--hairline)]" aria-hidden="true" />
+      <button
+        type="button"
+        aria-pressed={lang === 'en'}
+        aria-label="English"
+        onClick={() => setLang('en')}
+        className={`${btnBase} ${
+          lang === 'en'
+            ? 'bg-[var(--raised)] text-[var(--text)] font-semibold'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'
+        }`}
+      >
+        EN
+      </button>
+    </div>
+  )
+}
+
 export default function Navbar() {
+  const { t } = useI18n()
   const {
     address,
     balanceEth,
@@ -60,11 +107,11 @@ export default function Navbar() {
       : ''
   const authTitle =
     authUser?.kind === 'password'
-      ? `Tài khoản Atalier: ${authUser.username ?? ''}. Tài khoản mật khẩu không gắn với ví nào.`
+      ? t('nav.accountTitlePassword', { username: authUser.username ?? '' })
       : authUser?.kind === 'oauth'
-      ? `Tài khoản liên kết Atalier: ${authUser.displayName || authUser.username || ''}. Không gắn với ví nào.`
+      ? t('nav.accountTitleOAuth', { name: authUser.displayName || authUser.username || '' })
       : authUser?.kind === 'wallet'
-      ? `Tài khoản Atalier đăng nhập bằng ví ${authUser.address ?? ''}`
+      ? t('nav.accountTitleWallet', { address: authUser.address ?? '' })
       : ''
 
   const isDeskRoute = location.pathname === '/'
@@ -145,12 +192,12 @@ export default function Navbar() {
   }, [walletMenuOpen])
 
   const navLinks = [
-    { to: '/', label: 'Phòng tranh', end: true },
-    { to: '/shop', label: 'Cửa hàng VND', end: false },
-    { to: '/portfolio', label: 'NFT của tôi', end: false },
-    { to: '/activity', label: 'Hoạt động', end: false },
-    { to: '/guide', label: 'Hướng dẫn', end: false },
-    ...(showAdminLink ? [{ to: '/admin', label: 'Quản trị', end: false }] : []),
+    { to: '/', label: t('nav.gallery'), end: true },
+    { to: '/shop', label: t('nav.vndShop'), end: false },
+    { to: '/portfolio', label: t('nav.myNfts'), end: false },
+    { to: '/activity', label: t('nav.activity'), end: false },
+    { to: '/guide', label: t('nav.guide'), end: false },
+    ...(showAdminLink ? [{ to: '/admin', label: t('nav.admin'), end: false }] : []),
   ]
 
   return (
@@ -161,7 +208,7 @@ export default function Navbar() {
           <Link
             to="/"
             className="flex items-center gap-2 shrink-0 group rounded px-1 py-1"
-            aria-label="Atalier: Trang chủ Phòng tranh"
+            aria-label={t('nav.homeAria')}
           >
             <svg
               width="16"
@@ -178,7 +225,7 @@ export default function Navbar() {
             </span>
           </Link>
 
-          <nav aria-label="Điều hướng chính" className="hidden md:flex items-center gap-1">
+          <nav aria-label={t('nav.mainNavAria')} className="hidden md:flex items-center gap-1">
             {navLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -198,10 +245,10 @@ export default function Navbar() {
           </nav>
         </div>
 
-        {/* Giữa/Phải: Tìm kiếm (/), Network pill, Nút ví */}
+        {/* Giữa/Phải: Tìm kiếm (/), Ngôn ngữ, Network pill, Nút ví */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-1 md:flex-initial justify-end min-w-0">
           {/* Ô tìm kiếm phím "/" */}
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-[240px] hidden sm:block">
+          <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-[220px] hidden sm:block">
             <Search
               size={14}
               aria-hidden="true"
@@ -212,15 +259,15 @@ export default function Navbar() {
               type="search"
               value={searchValue}
               onChange={(e) => updateSearch(e.target.value)}
-              placeholder="Tìm tranh, Lot"
-              aria-label="Tìm tranh hoặc Lot"
+              placeholder={t('nav.searchPlaceholder')}
+              aria-label={t('nav.searchAria')}
               className="w-full h-9 pl-8 pr-8 bg-[var(--panel)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
             />
             {searchValue ? (
               <button
                 type="button"
                 onClick={() => updateSearch('')}
-                aria-label="Xóa từ khóa tìm kiếm"
+                aria-label={t('nav.clearSearchAria')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] p-0.5 transition-colors duration-180 cursor-pointer"
               >
                 <X size={13} />
@@ -235,6 +282,11 @@ export default function Navbar() {
             )}
           </form>
 
+          {/* Chuyển ngôn ngữ VI | EN (máy tính) */}
+          <div className="hidden md:inline-flex">
+            <LanguageSwitch />
+          </div>
+
           {/* Network Pill */}
           {address && isWrongNetwork ? (
             <button
@@ -243,12 +295,17 @@ export default function Navbar() {
               className="h-9 px-2.5 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[rgb(245_194_107_/_0.2)] transition-colors duration-180 cursor-pointer whitespace-nowrap"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--warn)] shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Chuyển sang {ACTIVE_NETWORK.name}</span>
-              <span className="sm:hidden">Sai mạng</span>
+              <span className="hidden sm:inline">
+                {t('nav.switchToNetwork', { network: ACTIVE_NETWORK.name })}
+              </span>
+              <span className="sm:hidden">{t('nav.wrongNetworkShort')}</span>
             </button>
           ) : (
             <div
-              title={`Mạng mục tiêu: ${ACTIVE_NETWORK.name} (Chain ID ${ACTIVE_NETWORK.chainId})`}
+              title={t('nav.targetNetworkTitle', {
+                network: ACTIVE_NETWORK.name,
+                chainId: ACTIVE_NETWORK.chainId,
+              })}
               className="hidden lg:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--hairline)] text-xs text-[var(--text)] items-center gap-1.5 whitespace-nowrap"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--up)] shrink-0" aria-hidden="true" />
@@ -260,7 +317,7 @@ export default function Navbar() {
           {authStatus === 'authenticated' && authUser ? (
             <Link
               to="/account"
-              aria-label="Tài khoản của bạn"
+              aria-label={t('nav.yourAccountAria')}
               title={authTitle}
               className="hidden sm:inline-flex h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] items-center gap-1.5 transition-colors duration-180 whitespace-nowrap"
             >
@@ -274,7 +331,7 @@ export default function Navbar() {
               to="/login"
               className="hidden sm:inline-flex btn-secondary text-xs h-9 px-3 whitespace-nowrap"
             >
-              Đăng nhập
+              {t('nav.login')}
             </Link>
           ) : null}
 
@@ -286,7 +343,7 @@ export default function Navbar() {
               rel="noreferrer"
               className="btn-secondary text-xs h-9 px-3 whitespace-nowrap"
             >
-              <span>Cài MetaMask</span>
+              <span>{t('nav.installMetamask')}</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>
           ) : address ? (
@@ -296,7 +353,7 @@ export default function Navbar() {
                 onClick={() => setWalletMenuOpen((o) => !o)}
                 aria-expanded={walletMenuOpen}
                 aria-haspopup="menu"
-                title="Ví đang chọn trong MetaMask. Giao dịch được ký bằng ví này."
+                title={t('nav.walletButtonTitle')}
                 className="h-9 px-2.5 rounded-[6px] bg-[var(--panel)] border border-[var(--edge)] hover:border-[var(--edge-hover)] text-xs text-[var(--text)] inline-flex items-center gap-2 transition-colors duration-180 cursor-pointer"
               >
                 <span className="tabular font-mono">{shortAddr(address)}</span>
@@ -309,7 +366,7 @@ export default function Navbar() {
                   className="absolute right-0 mt-1.5 w-60 bg-[var(--panel)] border border-[var(--hairline)] rounded-[10px] p-2 float-shadow z-50 space-y-1 anim-dialog-pop"
                 >
                   <div className="px-2.5 py-2 border-b border-[var(--hairline)]">
-                    <div className="text-[11px] text-[var(--muted)]">Số dư ví</div>
+                    <div className="text-[11px] text-[var(--muted)]">{t('nav.walletBalance')}</div>
                     <div className="tabular font-mono text-sm font-semibold text-[var(--text)] mt-0.5">
                       {balanceEth ?? '—'} ETH
                     </div>
@@ -326,13 +383,13 @@ export default function Navbar() {
                     >
                       {authUser.kind === 'password' ? (
                         <>
-                          Ví này dùng để ký giao dịch, không gắn với tài khoản{' '}
+                          {t('nav.walletNotePassword')}{' '}
                           <span className="text-[var(--text)]">{authUser.username}</span>.
                         </>
                       ) : authUser.address?.toLowerCase() === address.toLowerCase() ? (
-                        'Cũng là ví bạn dùng để đăng nhập.'
+                        t('nav.walletNoteSame')
                       ) : (
-                        `Khác ví bạn dùng để đăng nhập (${shortAddr(authUser.address ?? '')}).`
+                        t('nav.walletNoteDifferent', { addr: shortAddr(authUser.address ?? '') })
                       )}
                     </div>
                   )}
@@ -345,7 +402,7 @@ export default function Navbar() {
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] text-xs text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180 cursor-pointer"
                   >
-                    <span>{copied ? 'Đã sao chép địa chỉ' : 'Sao chép địa chỉ'}</span>
+                    <span>{copied ? t('nav.copiedAddress') : t('nav.copyAddress')}</span>
                     {copied ? (
                       <Check size={14} className="text-[var(--up)]" aria-hidden="true" />
                     ) : (
@@ -359,7 +416,7 @@ export default function Navbar() {
                     onClick={() => setWalletMenuOpen(false)}
                     className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] text-xs text-[var(--text)] hover:bg-[var(--raised)] transition-colors duration-180"
                   >
-                    <span>NFT của tôi</span>
+                    <span>{t('nav.myNfts')}</span>
                     <Briefcase size={14} className="text-[var(--muted)]" aria-hidden="true" />
                   </Link>
 
@@ -372,7 +429,7 @@ export default function Navbar() {
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] text-xs text-[var(--down)] hover:bg-[var(--down-soft)] transition-colors duration-180 cursor-pointer"
                   >
-                    <span>Ngắt kết nối</span>
+                    <span>{t('nav.disconnect')}</span>
                     <LogOut size={14} aria-hidden="true" />
                   </button>
                 </div>
@@ -386,7 +443,7 @@ export default function Navbar() {
               className="btn-primary text-xs h-9 px-3 whitespace-nowrap"
             >
               <Wallet size={14} aria-hidden="true" />
-              <span>{isConnecting ? 'Đang nối…' : 'Nối ví'}</span>
+              <span>{isConnecting ? t('nav.connecting') : t('nav.connectWallet')}</span>
             </button>
           )}
 
@@ -395,7 +452,7 @@ export default function Navbar() {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] border border-[var(--edge)] bg-[var(--panel)] rounded-[6px] cursor-pointer"
-            aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
+            aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
             aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
@@ -416,8 +473,8 @@ export default function Navbar() {
               type="search"
               value={searchValue}
               onChange={(e) => updateSearch(e.target.value)}
-              placeholder="Tìm tranh, Lot"
-              aria-label="Tìm tranh hoặc Lot"
+              placeholder={t('nav.searchPlaceholder')}
+              aria-label={t('nav.searchAria')}
               className="w-full h-10 pl-8 pr-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-sm text-[var(--text)] placeholder-[var(--muted)]"
             />
           </form>
@@ -443,7 +500,7 @@ export default function Navbar() {
           {authStatus === 'authenticated' && authUser ? (
             <Link
               to="/account"
-              aria-label="Tài khoản của bạn"
+              aria-label={t('nav.yourAccountAria')}
               title={authTitle}
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-2 text-sm py-2.5 px-3 rounded-[6px] text-[var(--text)] hover:bg-[var(--raised)] transition-colors"
@@ -459,12 +516,17 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(false)}
               className="block text-sm py-2.5 px-3 rounded-[6px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] transition-colors"
             >
-              Đăng nhập
+              {t('nav.login')}
             </Link>
           ) : null}
 
+          <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between gap-2 text-xs text-[var(--muted)] px-1">
+            <span>{t('nav.languageLabel')}</span>
+            <LanguageSwitch mobile />
+          </div>
+
           <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between text-xs text-[var(--muted)] px-1">
-            <span>Mạng: {ACTIVE_NETWORK.name}</span>
+            <span>{t('nav.networkLabel', { network: ACTIVE_NETWORK.name })}</span>
             {address && (
               <span className="tabular font-mono text-[var(--text)]">{balanceEth ?? '—'} ETH</span>
             )}

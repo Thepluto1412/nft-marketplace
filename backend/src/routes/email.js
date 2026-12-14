@@ -10,14 +10,12 @@ const { createRateLimiter } = require('../security/rateLimit');
 const {
   attachUser,
   requireUser,
-  createSession,
-  setSessionCookie,
   hashToken,
   clearSessionCookie,
   getOwnerAddress,
   toPublicUser,
 } = require('../auth/sessions');
-const { createCaptcha } = require('../auth/captcha');
+const { createCaptchaGuard } = require('../auth/captcha');
 const { checkPasswordPolicy, hashPassword, verifyPassword, withHashSlot } = require('../auth/password');
 const { clearAttempt, userKey } = require('../auth/attempts');
 const { isAccountLocked, accountLockedError } = require('../auth/accountLock');
@@ -34,13 +32,8 @@ const {
   verifyOtpHash,
   buildPasswordResetEmailHtml,
   buildOtpEmailHtml,
-  buildLoginOtpEmailHtml,
   createEmailSender,
 } = require('../auth/email');
-
-const LOGIN_TICKET_TTL_MS = 5 * 60 * 1000;
-const GENERIC_EMAIL_LOGIN_MESSAGE =
-  'Nếu email này đã được xác minh trên Atalier, mã đăng nhập 6 chữ số đã được gửi tới hộp thư của bạn.';
 
 const GENERIC_FORGOT_MESSAGE =
   'Nếu email này đã được xác minh cho một tài khoản mật khẩu, liên kết đặt lại mật khẩu đã được gửi.';
@@ -213,7 +206,7 @@ function createMeEmailRouter({ db, config, rateLimits = {}, emailTransport = nul
     }
 
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(updatedUser ?? req.user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(updatedUser ?? req.user, ownerAddress, req.sessionMethod) });
   });
 
   router.delete('/', limiter, async (req, res) => {
@@ -237,7 +230,7 @@ function createMeEmailRouter({ db, config, rateLimits = {}, emailTransport = nul
     ]);
 
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(updatedUser ?? req.user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(updatedUser ?? req.user, ownerAddress, req.sessionMethod) });
   });
 
   return router;
@@ -253,14 +246,15 @@ function createPasswordResetRouter({
   alerts = null,
   modeStore = null,
   emailTransport = null,
+  recaptchaFetcher = null,
   now = Date.now,
 }) {
   const router = express.Router();
   const mode = config?.mode ?? 'IDS';
   const limiter = createRateLimiter('auth', { db, overrides: rateLimits, mode });
-  const captcha = createCaptcha({
-    secret: config.captchaSecret,
-    difficulty: config.captchaDifficulty,
+  const captcha = createCaptchaGuard({
+    config,
+    fetchImpl: typeof recaptchaFetcher === 'function' ? recaptchaFetcher : fetch,
     now,
   });
   const sender = createEmailSender({ config, transport: emailTransport });
@@ -273,7 +267,7 @@ function createPasswordResetRouter({
       captcha: rawField,
     });
 
-    await captcha.verify(db, body.captcha, 'forgot');
+    await captcha.verify(db, body.captcha, 'forgot', { remoteIp: req.ip });
 
     const user = await db.collection(COLLECTIONS.users).findOne({
       kind: 'password',
@@ -415,175 +409,7 @@ function createPasswordResetRouter({
   return router;
 }
 
-/**
- * Router đăng nhập không cần mật khẩu bằng mã OTP qua email đã xác minh, gắn tại /api/auth/email-login.
- */
-function createEmailLoginRouter({ db, config, rateLimits = {}, emailTransport = null, now = Date.now }) {
-  const router = express.Router();
-  const mode = config?.mode ?? 'IDS';
-  const limiter = createRateLimiter('auth', { db, overrides: rateLimits, mode });
-  const captcha = createCaptcha({
-    secret: config.captchaSecret,
-    difficulty: config.captchaDifficulty,
-    now,
-  });
-  const sender = createEmailSender({ config, transport: emailTransport });
-
-  router.use(featureGate(config, 'email'));
-
-  router.post('/request', limiter, async (req, res) => {
-    const body = parseJsonBody(req.body, {
-      email: emailField,
-      captcha: rawField,
-    });
-
-    await captcha.verify(db, body.captcha, 'email-login');
-
-    const user = await db.collection(COLLECTIONS.users).findOne({
-      email: body.email,
-      emailVerified: true,
-    });
-
-    const response = {
-      ok: true,
-      simulated: sender.simulated,
-      expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      message: GENERIC_EMAIL_LOGIN_MESSAGE,
-    };
-
-    if (!user || isAccountLocked(user)) {
-      res.status(200).json(response);
-      return;
-    }
-
-    const nowMs = now();
-    const docId = crypto.randomBytes(16).toString('hex');
-    const code = generateOtpCode();
-    const codeHash = hashOtp(config.captchaSecret, docId, code);
-    const createdAt = new Date(nowMs);
-    const expiresAt = new Date(nowMs + OTP_TTL_MS);
-    const tokensCol = db.collection(COLLECTIONS.emailTokens);
-
-    await tokensCol.deleteMany({ userId: user._id, purpose: 'login-email' });
-    await tokensCol.insertOne({
-      _id: docId,
-      purpose: 'login-email',
-      userId: user._id,
-      email: user.email,
-      codeHash,
-      attempts: 0,
-      createdAt,
-      expiresAt,
-    });
-
-    const expiresMinutes = Math.floor(OTP_TTL_MS / 60_000);
-    try {
-      await sender.send({
-        to: user.email,
-        subject: 'Atalier · Mã đăng nhập một lần (OTP)',
-        text: `Mã đăng nhập 6 chữ số của bạn trên Atalier là: ${code}\nMã có hiệu lực trong ${expiresMinutes} phút, chỉ dùng một lần và tự hủy sau 5 lần nhập sai.`,
-        html: buildLoginOtpEmailHtml({ code, expiresMinutes }),
-        idempotencyKey: `login-email/${docId}`,
-      });
-    } catch (err) {
-      await tokensCol.deleteOne({ _id: docId });
-      throw err;
-    }
-
-    if (sender.simulated) {
-      response.previewCode = code;
-      response.notice =
-        'Chế độ mô phỏng: mã OTP được hiển thị trực tiếp để thử nghiệm, hệ thống không gửi email thật.';
-    }
-
-    res.status(200).json(response);
-  });
-
-  router.post('/verify', limiter, async (req, res) => {
-    const body = parseJsonBody(req.body, {
-      email: emailField,
-      code: otpCodeField,
-    });
-
-    const nowMs = now();
-    const tokensCol = db.collection(COLLECTIONS.emailTokens);
-    const doc = await tokensCol.findOne({ email: body.email, purpose: 'login-email' });
-    const expiresMs = doc?.expiresAt instanceof Date ? doc.expiresAt.getTime() : Number(doc?.expiresAt);
-
-    if (!doc || !Number.isFinite(expiresMs) || expiresMs <= nowMs) {
-      if (doc) await tokensCol.deleteOne({ _id: doc._id });
-      throw new ApiError(401, 'OTP_INVALID', 'Email hoặc mã đăng nhập không đúng hoặc đã hết hạn.');
-    }
-
-    const codeMatches = verifyOtpHash(config.captchaSecret, doc._id, body.code, doc.codeHash);
-    if (!codeMatches) {
-      const updated = await tokensCol.findOneAndUpdate(
-        { _id: doc._id },
-        { $inc: { attempts: 1 } },
-        { returnDocument: 'after' },
-      );
-      if (updated && updated.attempts >= OTP_MAX_ATTEMPTS) {
-        await tokensCol.deleteOne({ _id: doc._id });
-        throw new ApiError(
-          429,
-          'OTP_TOO_MANY_ATTEMPTS',
-          'Bạn đã nhập sai mã đăng nhập quá 5 lần. Hãy yêu cầu mã mới.',
-        );
-      }
-      throw new ApiError(401, 'OTP_INVALID', 'Email hoặc mã đăng nhập không đúng hoặc đã hết hạn.');
-    }
-
-    const consumed = await tokensCol.findOneAndDelete({ _id: doc._id, purpose: 'login-email' });
-    if (!consumed) {
-      throw new ApiError(401, 'OTP_INVALID', 'Mã đăng nhập đã được sử dụng hoặc hết hạn.');
-    }
-
-    const user = await db.collection(COLLECTIONS.users).findOne({
-      _id: consumed.userId,
-      email: body.email,
-      emailVerified: true,
-    });
-    if (!user) {
-      throw new ApiError(401, 'OTP_INVALID', 'Email hoặc mã đăng nhập không đúng hoặc đã hết hạn.');
-    }
-    if (isAccountLocked(user)) {
-      throw accountLockedError(user);
-    }
-
-    if (user.twoFactor?.enabled === true) {
-      const ticket = crypto.randomBytes(32).toString('base64url');
-      const createdAt = new Date(nowMs);
-      const expiresAt = new Date(nowMs + LOGIN_TICKET_TTL_MS);
-      await db.collection(COLLECTIONS.loginTickets).insertOne({
-        _id: hashToken(ticket),
-        userId: user._id,
-        method: 'email',
-        createdAt,
-        expiresAt,
-        attempts: 0,
-      });
-      res.status(200).json({
-        twoFactorRequired: true,
-        ticket,
-        expiresInSec: 300,
-      });
-      return;
-    }
-
-    await db
-      .collection(COLLECTIONS.users)
-      .updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(nowMs) } });
-    const token = await createSession(db, user._id);
-    setSessionCookie(res, token, config);
-    const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(user, ownerAddress) });
-  });
-
-  return router;
-}
-
 module.exports = {
   createMeEmailRouter,
   createPasswordResetRouter,
-  createEmailLoginRouter,
 };

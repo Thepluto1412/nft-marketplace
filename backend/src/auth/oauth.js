@@ -12,6 +12,46 @@ const BIND_COOKIE_NAME = 'atelier_oauth_bind';
 const PENDING_SIGNUP_COOKIE_NAME = 'atelier_oauth_pending';
 const PENDING_2FA_COOKIE_NAME = 'atelier_oauth_2fa';
 
+// Thời gian chờ Google/GitHub. Bước đổi mã được chờ lâu hơn: GitHub thỉnh thoảng chậm vài giây
+// (ngày 14/12/2026 một lượt liên kết GitHub hỏng vì quá 8 giây).
+const TOKEN_TIMEOUT_MS = 15_000;
+const PROFILE_TIMEOUT_MS = 10_000;
+
+class OAuthExchangeError extends Error {
+  constructor(oauthErrorCode, httpStatus = 0, { step = '', detail = '' } = {}) {
+    super(oauthErrorCode);
+    this.name = 'OAuthExchangeError';
+    this.oauthErrorCode = oauthErrorCode;
+    this.httpStatus = httpStatus;
+    // step/detail chỉ chứa tên bước và tên lỗi (ví dụ "token", "TimeoutError"), không có URL, mã hay khóa.
+    this.step = step;
+    this.detail = detail;
+  }
+}
+
+// Mô tả ngắn, an toàn để ghi log khi gọi Google/GitHub thất bại (không lộ URL, mã hay khóa).
+function describeFetchFailure(err) {
+  const name = err && typeof err.name === 'string' ? err.name : 'Error';
+  const cause = err && err.cause && typeof err.cause === 'object' ? err.cause : null;
+  const code = cause && typeof cause.code === 'string' ? cause.code : '';
+  return (code ? `${name} ${code}` : name).replace(/[^\w .:-]/g, '').slice(0, 60);
+}
+
+function networkError(step, err) {
+  return new OAuthExchangeError('network_error', 0, { step, detail: describeFetchFailure(err) });
+}
+
+function classifyTokenErrorCode(rawError) {
+  const code = typeof rawError === 'string' ? rawError.trim().toLowerCase() : '';
+  if (code === 'invalid_client' || code === 'incorrect_client_credentials') {
+    return 'invalid_client';
+  }
+  if (code === 'invalid_grant' || code === 'bad_verification_code' || code === 'expired_token') {
+    return 'code_expired';
+  }
+  return 'token_exchange_failed';
+}
+
 function isValidProvider(provider) {
   return OAUTH_PROVIDERS.includes(provider);
 }
@@ -33,9 +73,10 @@ function getRedirectUri(config, provider) {
 }
 
 /**
- * Chỉ chấp nhận đường dẫn tương đối nội bộ bắt đầu bằng '/' (chặn chuyển hướng ra trang ngoài).
+ * Chỉ chấp nhận đường dẫn tương đối nội bộ bắt đầu bằng '/' (chặn chuyển hướng ra trang ngoài,
+ * kể cả dạng /..//evil.com, /%2e%2e//evil.com, //evil.com, /\evil.com).
  */
-function safeNextPath(raw, fallback = '/account') {
+function safeNextPath(raw, fallback = '/') {
   if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim();
   if (
@@ -48,7 +89,20 @@ function safeNextPath(raw, fallback = '/account') {
   ) {
     return fallback;
   }
-  return trimmed;
+  try {
+    const base = 'https://atalier.invalid';
+    const parsed = new URL(trimmed, base);
+    if (
+      parsed.origin !== base ||
+      !parsed.pathname.startsWith('/') ||
+      parsed.pathname.startsWith('//')
+    ) {
+      return fallback;
+    }
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return fallback;
+  }
 }
 
 function createPkcePair() {
@@ -95,6 +149,8 @@ function buildAuthorizeUrl({ provider, clientId, redirectUri, state, codeChallen
     redirect_uri: redirectUri,
     scope: 'read:user user:email',
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
   });
   return `https://github.com/login/oauth/authorize?${params.toString()}`;
 }
@@ -115,52 +171,71 @@ function decodeJwtPayload(jwt) {
   }
 }
 
-async function exchangeGoogle({ clientId, clientSecret, code, codeVerifier, expectedNonce, redirectUri, doFetch }) {
-  const tokenRes = await doFetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: new URLSearchParams({
-      code,
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-      code_verifier: codeVerifier,
-    }).toString(),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!tokenRes.ok) {
-    throw new Error('token_exchange_failed');
+async function readJsonSafe(res) {
+  try {
+    return await res.json();
+  } catch {
+    return null;
   }
-  const tokenData = await tokenRes.json();
+}
+
+async function exchangeGoogle({ clientId, clientSecret, code, codeVerifier, expectedNonce, redirectUri, doFetch }) {
+  let tokenRes;
+  try {
+    tokenRes = await doFetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
+      }).toString(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw networkError('token', err);
+  }
+
+  const tokenData = await readJsonSafe(tokenRes);
+  if (!tokenRes.ok || tokenData?.error) {
+    throw new OAuthExchangeError(classifyTokenErrorCode(tokenData?.error), tokenRes.status);
+  }
   if (!tokenData || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
-    throw new Error('token_exchange_failed');
+    throw new OAuthExchangeError('token_exchange_failed', tokenRes.status);
   }
 
   if (tokenData.id_token) {
     const claims = decodeJwtPayload(tokenData.id_token);
     if (!claims || claims.nonce !== expectedNonce || claims.aud !== clientId) {
-      throw new Error('id_token_mismatch');
+      throw new OAuthExchangeError('id_token_mismatch', tokenRes.status);
     }
   }
 
-  const infoRes = await doFetch('https://openidconnect.googleapis.com/v1/userinfo', {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${tokenData.access_token}`,
-      Accept: 'application/json',
-    },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!infoRes.ok) {
-    throw new Error('profile_fetch_failed');
+  let infoRes;
+  try {
+    infoRes = await doFetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(PROFILE_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw networkError('profile', err);
   }
-  const info = await infoRes.json();
+  if (!infoRes.ok) {
+    throw new OAuthExchangeError('profile_fetch_failed', infoRes.status);
+  }
+  const info = await readJsonSafe(infoRes);
   if (!info || typeof info.sub !== 'string' || !info.sub) {
-    throw new Error('profile_fetch_failed');
+    throw new OAuthExchangeError('profile_fetch_failed', infoRes.status);
   }
 
   const email = typeof info.email === 'string' ? info.email.trim().toLowerCase() : null;
@@ -174,27 +249,34 @@ async function exchangeGoogle({ clientId, clientSecret, code, codeVerifier, expe
   };
 }
 
-async function exchangeGitHub({ clientId, clientSecret, code, redirectUri, doFetch }) {
-  const tokenRes = await doFetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      redirect_uri: redirectUri,
-    }).toString(),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!tokenRes.ok) {
-    throw new Error('token_exchange_failed');
+async function exchangeGitHub({ clientId, clientSecret, code, codeVerifier, redirectUri, doFetch }) {
+  let tokenRes;
+  try {
+    tokenRes = await doFetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: codeVerifier,
+      }).toString(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw networkError('token', err);
   }
-  const tokenData = await tokenRes.json();
+
+  const tokenData = await readJsonSafe(tokenRes);
+  if (!tokenRes.ok || tokenData?.error) {
+    throw new OAuthExchangeError(classifyTokenErrorCode(tokenData?.error), tokenRes.status);
+  }
   if (!tokenData || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
-    throw new Error('token_exchange_failed');
+    throw new OAuthExchangeError('token_exchange_failed', tokenRes.status);
   }
 
   const ghHeaders = {
@@ -203,17 +285,22 @@ async function exchangeGitHub({ clientId, clientSecret, code, redirectUri, doFet
     'User-Agent': 'Atelier-NFT-Marketplace',
   };
 
-  const userRes = await doFetch('https://api.github.com/user', {
-    method: 'GET',
-    headers: ghHeaders,
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!userRes.ok) {
-    throw new Error('profile_fetch_failed');
+  let userRes;
+  try {
+    userRes = await doFetch('https://api.github.com/user', {
+      method: 'GET',
+      headers: ghHeaders,
+      signal: AbortSignal.timeout(PROFILE_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw networkError('profile', err);
   }
-  const userInfo = await userRes.json();
+  if (!userRes.ok) {
+    throw new OAuthExchangeError('profile_fetch_failed', userRes.status);
+  }
+  const userInfo = await readJsonSafe(userRes);
   if (!userInfo || (typeof userInfo.id !== 'number' && typeof userInfo.id !== 'string')) {
-    throw new Error('profile_fetch_failed');
+    throw new OAuthExchangeError('profile_fetch_failed', userRes.status);
   }
 
   let email = null;
@@ -222,20 +309,17 @@ async function exchangeGitHub({ clientId, clientSecret, code, redirectUri, doFet
     const emailRes = await doFetch('https://api.github.com/user/emails', {
       method: 'GET',
       headers: ghHeaders,
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(PROFILE_TIMEOUT_MS),
     });
     if (emailRes.ok) {
-      const list = await emailRes.json();
+      const list = await readJsonSafe(emailRes);
       if (Array.isArray(list)) {
+        // Chỉ nhận email chính (primary) và đã xác minh (verified).
         const primaryVerified = list.find(
           (e) => e && e.primary === true && e.verified === true && typeof e.email === 'string',
         );
-        const anyVerified = list.find(
-          (e) => e && e.verified === true && typeof e.email === 'string',
-        );
-        const picked = primaryVerified || anyVerified;
-        if (picked) {
-          email = picked.email.trim().toLowerCase();
+        if (primaryVerified) {
+          email = primaryVerified.email.trim().toLowerCase();
           emailVerified = true;
         }
       }
@@ -266,7 +350,7 @@ async function exchangeCodeAndFetchProfile({
 }) {
   const providerCfg = getProviderConfig(config, provider);
   if (!providerCfg) {
-    throw new Error('provider_not_configured');
+    throw new OAuthExchangeError('provider_not_configured', 0);
   }
   const redirectUri = getRedirectUri(config, provider);
   const doFetch = typeof fetcher === 'function' ? fetcher : fetch;
@@ -286,6 +370,7 @@ async function exchangeCodeAndFetchProfile({
     clientId: providerCfg.clientId,
     clientSecret: providerCfg.clientSecret,
     code,
+    codeVerifier,
     redirectUri,
     doFetch,
   });
@@ -299,6 +384,7 @@ module.exports = {
   BIND_COOKIE_NAME,
   PENDING_SIGNUP_COOKIE_NAME,
   PENDING_2FA_COOKIE_NAME,
+  OAuthExchangeError,
   isValidProvider,
   getProviderConfig,
   isProviderConfigured,

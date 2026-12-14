@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { useI18n } from '../i18n'
+import { errorText } from '../lib/errorText'
 import {
   removeMyEmail,
   requestEmailOtp,
@@ -10,6 +12,7 @@ import {
 } from '../lib/emailApi'
 
 export default function EmailKycLevel1Section() {
+  const { lang, t, formatDate } = useI18n()
   const { user, setAuthUser } = useAuth()
   const { config } = useRuntimeConfig()
 
@@ -44,11 +47,11 @@ export default function EmailKycLevel1Section() {
       setOtpInput('')
       setSuccess(
         res.simulated
-          ? `Đã tạo mã OTP thử nghiệm cho ${res.email} (hiệu lực 10 phút).`
-          : `Đã gửi mã OTP 6 số tới ${res.email} (hiệu lực 10 phút).`,
+          ? t('account.emailOtpSimulatedSuccess', { email: res.email })
+          : t('account.emailOtpSentSuccess', { email: res.email }),
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể gửi mã OTP.')
+      setError(errorText(err, t, 'account.emailOtpSendFailed'))
     } finally {
       setBusy(false)
     }
@@ -67,9 +70,9 @@ export default function EmailKycLevel1Section() {
       setPendingOtp(null)
       setOtpInput('')
       setEditing(false)
-      setSuccess('Xác minh email thành công. Tài khoản đã đạt huy hiệu KYC mức 1.')
+      setSuccess(t('account.emailVerifiedSuccess'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Mã OTP không đúng hoặc đã hết hạn.')
+      setError(errorText(err, t, 'account.emailOtpVerifyFailed'))
     } finally {
       setBusy(false)
     }
@@ -90,9 +93,9 @@ export default function EmailKycLevel1Section() {
       setEditing(false)
       setRemoveOpen(false)
       setRemovePassword('')
-      setSuccess('Đã gỡ địa chỉ email khỏi tài khoản.')
+      setSuccess(t('account.emailRemovedSuccess'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể gỡ email.')
+      setError(errorText(err, t, 'account.emailRemoveFailed'))
     } finally {
       setBusy(false)
     }
@@ -104,31 +107,32 @@ export default function EmailKycLevel1Section() {
         <div className="flex items-center gap-2">
           <Mail size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-            Email &amp; KYC mức 1 (mã OTP)
+            {t('account.emailHeading')}
           </h2>
         </div>
         {verified ? (
           <span className="badge badge-up inline-flex items-center gap-1">
             <ShieldCheck size={12} aria-hidden="true" />
-            <span>Đã xác minh · KYC mức 1</span>
+            <span>{t('account.emailBadgeVerified')}</span>
           </span>
         ) : (
-          <span className="badge">Chưa xác minh</span>
+          <span className="badge">{t('account.emailBadgeUnverified')}</span>
         )}
       </div>
 
       <p className="text-xs text-[var(--muted)] leading-relaxed">
-        Tùy chọn cho cả tài khoản mật khẩu, tài khoản ví và tài khoản liên kết. Xác minh email giúp
-        hiển thị huy hiệu <strong>KYC mức 1</strong>
+        {t('account.emailDescPrefix')}
+        <strong>{t('account.kycL1Badge')}</strong>
         {user.kind === 'password'
-          ? ' và dùng để khôi phục khi quên mật khẩu.'
-          : ' (không thay thế và không chặn bước xác minh KYC 18+ ở bên dưới).'}
+          ? t('account.emailDescPasswordSuffix')
+          : t('account.emailDescOtherSuffix')}
       </p>
 
       {isSimulatedServer && (
         <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed">
-          Chế độ gửi email đang là <strong>mô phỏng</strong>: mã OTP sẽ hiển thị trực tiếp trên màn
-          hình để thử nghiệm, hệ thống không gửi email thật ra bên ngoài.
+          {t('account.emailSimulatedNoticePrefix')}
+          <strong>{t('account.emailSimulatedStrong')}</strong>
+          {t('account.emailSimulatedNoticeSuffix')}
         </div>
       )}
 
@@ -154,14 +158,14 @@ export default function EmailKycLevel1Section() {
         <div className="space-y-3 text-xs">
           <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1">
             <p className="text-[var(--muted)]">
-              Email đã xác minh:{' '}
+              {t('account.emailVerifiedLabel')}{' '}
               <span className="font-mono text-[var(--text)]">{user.email}</span>
             </p>
             {user.emailVerifiedAt && (
               <p className="text-[var(--muted)]">
-                Thời điểm xác minh:{' '}
+                {t('account.emailVerifiedAtLabel')}{' '}
                 <span className="tabular font-mono text-[var(--text)]">
-                  {new Date(user.emailVerifiedAt).toLocaleString('vi-VN')}
+                  {formatDate(user.emailVerifiedAt)}
                 </span>
               </p>
             )}
@@ -178,7 +182,7 @@ export default function EmailKycLevel1Section() {
               }}
               className="btn-secondary"
             >
-              Đổi email
+              {t('account.emailChangeBtn')}
             </button>
             <button
               type="button"
@@ -190,7 +194,7 @@ export default function EmailKycLevel1Section() {
               }}
               className="btn-danger"
             >
-              Gỡ email
+              {t('account.emailRemoveBtn')}
             </button>
           </div>
         </div>
@@ -202,13 +206,14 @@ export default function EmailKycLevel1Section() {
           className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--down-border)] space-y-3 text-xs"
         >
           <p className="text-[var(--text)] leading-relaxed">
-            Gỡ email sẽ tắt huy hiệu KYC mức 1
-            {user.kind === 'password' ? ' và không thể dùng chức năng quên mật khẩu.' : '.'}
+            {user.kind === 'password'
+              ? t('account.emailRemoveWarnPassword')
+              : t('account.emailRemoveWarnOther')}
           </p>
           {user.kind === 'password' && (
             <div className="space-y-1">
               <label htmlFor="email-remove-pass" className="block font-medium text-[var(--text)]">
-                Nhập mật khẩu hiện tại để xác nhận
+                {t('account.emailRemovePasswordLabel')}
               </label>
               <input
                 id="email-remove-pass"
@@ -227,7 +232,7 @@ export default function EmailKycLevel1Section() {
               onClick={() => setRemoveOpen(false)}
               className="btn-secondary flex-1"
             >
-              Hủy
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -235,7 +240,7 @@ export default function EmailKycLevel1Section() {
               className="btn-danger flex-1"
             >
               {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-              <span>Xác nhận gỡ</span>
+              <span>{t('account.emailRemoveConfirmBtn')}</span>
             </button>
           </div>
         </form>
@@ -245,7 +250,7 @@ export default function EmailKycLevel1Section() {
         <div className="space-y-4">
           <form onSubmit={(e) => void handleRequestOtp(e)} className="space-y-2.5 text-xs">
             <label htmlFor="kyc1-email" className="block font-medium text-[var(--text)]">
-              Địa chỉ email
+              {t('account.emailAddressLabel')}
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -253,7 +258,7 @@ export default function EmailKycLevel1Section() {
                 type="email"
                 maxLength={120}
                 autoComplete="email"
-                placeholder="ban@example.com"
+                placeholder={t('account.emailAddressPlaceholder')}
                 value={emailInput}
                 disabled={busy}
                 onChange={(e) => setEmailInput(e.target.value)}
@@ -261,7 +266,9 @@ export default function EmailKycLevel1Section() {
               />
               <button type="submit" disabled={busy || !emailInput.trim()} className="btn-primary">
                 {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                <span>{pendingOtp ? 'Gửi lại OTP' : 'Gửi mã OTP'}</span>
+                <span>
+                  {pendingOtp ? t('account.emailResendOtpBtn') : t('account.emailSendOtpBtn')}
+                </span>
               </button>
               {editing && (
                 <button
@@ -274,7 +281,7 @@ export default function EmailKycLevel1Section() {
                   }}
                   className="btn-secondary"
                 >
-                  Hủy
+                  {t('common.cancel')}
                 </button>
               )}
             </div>
@@ -287,9 +294,13 @@ export default function EmailKycLevel1Section() {
             >
               {pendingOtp.simulated && pendingOtp.previewCode && (
                 <div className="p-2.5 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] space-y-1">
-                  <p>{pendingOtp.notice}</p>
                   <p>
-                    Mã OTP thử nghiệm:{' '}
+                    {lang === 'en'
+                      ? t('account.emailPreviewNotice')
+                      : pendingOtp.notice || t('account.emailPreviewNotice')}
+                  </p>
+                  <p>
+                    {t('account.emailPreviewCodeLabel')}{' '}
                     <strong className="tabular font-mono text-sm tracking-widest">
                       {pendingOtp.previewCode}
                     </strong>
@@ -299,7 +310,7 @@ export default function EmailKycLevel1Section() {
 
               <div className="space-y-1.5">
                 <label htmlFor="kyc1-otp-code" className="block font-medium text-[var(--text)]">
-                  Nhập mã OTP 6 chữ số đã gửi tới {pendingOtp.email}
+                  {t('account.emailOtpInputLabel', { email: pendingOtp.email })}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -320,7 +331,7 @@ export default function EmailKycLevel1Section() {
                     className="btn-primary"
                   >
                     {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                    <span>Xác nhận OTP</span>
+                    <span>{t('account.emailVerifyOtpBtn')}</span>
                   </button>
                 </div>
               </div>

@@ -1,4 +1,5 @@
 import { BrowserProvider, JsonRpcProvider } from 'ethers'
+import { getCurrentLang } from '../i18n/store'
 import { ACTIVE_NETWORK } from './networks'
 
 export interface EthProvider {
@@ -34,7 +35,11 @@ export function getInjectedEthereum(): EthProvider | undefined {
 export function getBrowserProvider(): BrowserProvider {
   const eth = getInjectedEthereum()
   if (!eth) {
-    throw new Error('Chưa phát hiện ví MetaMask trong trình duyệt.')
+    throw new Error(
+      getCurrentLang() === 'en'
+        ? 'MetaMask wallet was not detected in this browser.'
+        : 'Chưa phát hiện ví MetaMask trong trình duyệt.',
+    )
   }
   return new BrowserProvider(eth)
 }

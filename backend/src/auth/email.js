@@ -223,34 +223,6 @@ function buildOtpEmailHtml({ code, expiresMinutes = 10 }) {
 }
 
 /**
- * Mẫu email HTML tối màu hiển thị mã OTP 6 chữ số để đăng nhập không cần mật khẩu.
- */
-function buildLoginOtpEmailHtml({ code, expiresMinutes = 10 }) {
-  const safeCode = escapeHtml(code);
-  const bodyHtml = `
-    <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#a4abb6;">
-      Dùng mã đăng nhập một lần 6 chữ số dưới đây để truy cập vào tài khoản <strong style="color:#edeae2;">Atalier</strong> của bạn.
-    </p>
-    <div style="margin:0 0 20px;padding:18px 20px;background-color:#101318;border:1px solid #272e36;border-radius:8px;text-align:center;">
-      <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:0.32em;color:#6e8bff;">${safeCode}</span>
-    </div>
-    <p style="margin:0 0 18px;font-size:13px;line-height:1.6;color:#a4abb6;">
-      Mã có hiệu lực trong <strong style="color:#edeae2;">${Number(expiresMinutes)} phút</strong>, chỉ dùng một lần và tự hủy sau 5 lần nhập sai.
-    </p>
-    <div style="border-top:1px solid #272e36;padding-top:16px;font-size:12px;line-height:1.6;color:#7e8794;">
-      Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này. Tài khoản của bạn vẫn an toàn.
-    </div>
-  `;
-  return wrapDarkEmail({
-    preheader: `Mã đăng nhập Atalier của bạn là ${code} (hiệu lực ${expiresMinutes} phút).`,
-    eyebrow: 'ĐĂNG NHẬP BẰNG EMAIL OTP',
-    heading: 'Mã đăng nhập một lần',
-    bodyHtml,
-    footerNote: 'Không chia sẻ mã đăng nhập này với bất kỳ ai.',
-  });
-}
-
-/**
  * Mẫu email HTML biên nhận đơn Cửa hàng VND kèm mã sở hữu vật phẩm.
  */
 function buildShopReceiptEmailHtml({
@@ -435,7 +407,6 @@ module.exports = {
   verifyOtpHash,
   buildPasswordResetEmailHtml,
   buildOtpEmailHtml,
-  buildLoginOtpEmailHtml,
   buildShopReceiptEmailHtml,
   createEmailSender,
 };

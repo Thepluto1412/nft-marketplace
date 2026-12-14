@@ -17,6 +17,7 @@ export interface VndShopItem {
   category: string
   description: string
   priceVnd: number
+  priceUsd?: string | null
   priceWei: string
   stock: number
   sold: number
@@ -24,7 +25,7 @@ export interface VndShopItem {
   art: VndItemArt
 }
 
-export type VndShopProvider = 'bank_transfer' | 'vnpay' | 'momo' | 'sepolia_eth'
+export type VndShopProvider = 'bank_transfer' | 'vnpay' | 'momo' | 'paypal' | 'sepolia_eth'
 
 export type VndShopOrderStatus =
   | 'pending'
@@ -44,6 +45,9 @@ export interface VndShopOrder {
   simulated?: boolean
   offChain: true
   amountVnd: number
+  currency?: 'VND' | 'USD'
+  amountUsd?: string | null
+  testMode?: boolean
   payToAddress: string | null
   expectedWei: string | null
   txHash: string | null
@@ -62,6 +66,7 @@ export interface VndShopOrder {
 export interface AdminShopOrder extends VndShopOrder {
   providerTxId: string | null
   providerCode: string | null
+  paypalCaptureId?: string | null
   user: UserRef | null
 }
 
@@ -80,10 +85,16 @@ export interface AdminShopOrdersResponse {
   sepay: SepayStatusSummary
 }
 
+export interface VndShopPaypalInfo {
+  env: 'sandbox' | 'live'
+  vndPerUsd: number
+}
+
 export interface VndShopMethods {
   bankTransfer?: boolean
   vnpay: boolean
   momo: boolean
+  paypal?: boolean
   sepoliaEth: boolean
 }
 
@@ -91,6 +102,7 @@ export const SHOP_PROVIDER_LABELS: Record<VndShopProvider, string> = {
   bank_transfer: 'Chuyển khoản ngân hàng (VietQR)',
   vnpay: 'VNPay (cổng sandbox)',
   momo: 'MoMo (cổng sandbox)',
+  paypal: 'PayPal',
   sepolia_eth: 'Ví ETH Sepolia (MetaMask)',
 }
 
@@ -104,9 +116,12 @@ export const SHOP_ORDER_BADGE: Record<VndShopOrderStatus, { label: string; class
   cancelled: { label: 'Đã hủy', className: 'badge' },
 }
 
-export function fetchVndShopItems(
-  category?: string,
-): Promise<{ items: VndShopItem[]; vndPerEth?: number; methods: VndShopMethods }> {
+export function fetchVndShopItems(category?: string): Promise<{
+  items: VndShopItem[]
+  vndPerEth?: number
+  paypal?: VndShopPaypalInfo | null
+  methods: VndShopMethods
+}> {
   const qs = category ? `?category=${encodeURIComponent(category)}` : ''
   return apiGet(`/api/shop/items${qs}`)
 }
@@ -161,6 +176,12 @@ export async function verifyVndShopEthOrder(
     { txHash },
   )
   return res.order
+}
+
+export function retryPaypalCapture(
+  orderId: string,
+): Promise<{ order: VndShopOrder; paypalResult?: string }> {
+  return apiSend('POST', `/api/shop/orders/${encodeURIComponent(orderId)}/paypal-capture`)
 }
 
 export async function cancelVndShopOrder(orderId: string): Promise<VndShopOrder> {

@@ -29,7 +29,6 @@ const { createMeKycRouter, createAdminKycRouter } = require('./routes/kyc');
 const {
   createMeEmailRouter,
   createPasswordResetRouter,
-  createEmailLoginRouter,
 } = require('./routes/email');
 const { createOAuthRouter, createMeOAuthRouter } = require('./routes/oauth');
 const {
@@ -58,6 +57,7 @@ function createApp({
   ogRenderer = null,
   emailTransport = null,
   oauthFetcher = null,
+  recaptchaFetcher = null,
   fiatFetcher = null,
   fiatFulfillOrder = null,
   ethTxVerifier = null,
@@ -79,11 +79,18 @@ function createApp({
     );
   }
 
+  const hasRecaptcha = Boolean(config?.recaptcha?.siteKey && config?.recaptcha?.secretKey);
+  const effectiveCaptchaProvider =
+    config?.captchaProvider === 'recaptcha' || (config?.captchaProvider === undefined && hasRecaptcha)
+      ? 'recaptcha'
+      : 'pow';
+
   const effectiveConfig = {
     ...config,
     cookieSecure: config?.cookieSecure ?? false,
     captchaSecret: config?.captchaSecret || crypto.randomBytes(32).toString('base64url'),
     captchaDifficulty: config?.captchaDifficulty ?? 18,
+    captchaProvider: effectiveCaptchaProvider,
     publicOrigin: config?.publicOrigin ?? 'http://localhost:5173',
   };
 
@@ -187,25 +194,22 @@ function createApp({
       alerts,
       modeStore,
       emailTransport,
+      recaptchaFetcher,
       now,
     }),
   );
   app.use(
-    '/api/auth/email-login',
-    createEmailLoginRouter({
-      db,
-      config: effectiveConfig,
-      rateLimits,
-      emailTransport,
-      now,
-    }),
+    '/api/auth',
+    createAuthRouter({ db, config: effectiveConfig, rateLimits, notifier, recaptchaFetcher, now }),
   );
-  app.use('/api/auth', createAuthRouter({ db, config: effectiveConfig, rateLimits, notifier }));
   app.use(
     '/api/me/email',
     createMeEmailRouter({ db, config: effectiveConfig, rateLimits, emailTransport, now }),
   );
-  app.use('/api/me/oauth', createMeOAuthRouter({ db, config: effectiveConfig, rateLimits }));
+  app.use(
+    '/api/me/oauth',
+    createMeOAuthRouter({ db, config: effectiveConfig, rateLimits, notifier, now }),
+  );
   app.use('/api/me/kyc', createMeKycRouter({ db, config: effectiveConfig, rateLimits }));
   app.use('/api/me', createMeRouter({ db, config: effectiveConfig, rateLimits, notifier }));
   app.use(

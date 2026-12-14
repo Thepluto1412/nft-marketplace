@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, Clock, Copy, Landmark, QrCode, RefreshCw } from 'lucide-react'
+import { useI18n } from '../i18n'
 import { copyText } from '../lib/clipboard'
-import { formatVnd, type BankTransferDetails } from '../lib/fiatApi'
+import type { BankTransferDetails } from '../lib/fiatApi'
 
 interface Props {
   amountVnd: number
@@ -31,6 +32,7 @@ export default function RealBankQrCard({
   checking = false,
   onRefresh,
 }: Props) {
+  const { t, formatVnd } = useI18n()
   const [copiedField, setCopiedField] = useState<'account' | 'code' | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -57,13 +59,13 @@ export default function RealBankQrCard({
             <Landmark size={18} className="text-[var(--warn)]" aria-hidden="true" />
           </div>
           <div>
-            <div className="text-xs text-[var(--muted)]">Thanh toán đơn hàng</div>
+            <div className="text-xs text-[var(--muted)]">{t('shop.bankOrderPayment')}</div>
             <div className="font-mono font-bold text-2xl text-[var(--text)] tabular leading-tight">
               {formatVnd(amountVnd)}
             </div>
           </div>
         </div>
-        <span className="badge badge-accent px-2.5 py-1">QR động</span>
+        <span className="badge badge-accent px-2.5 py-1">{t('shop.dynamicQrBadge')}</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
@@ -71,28 +73,28 @@ export default function RealBankQrCard({
           <div className="p-3 bg-white rounded-[10px] border border-[var(--edge)] inline-block">
             <img
               src={bankTransfer.qrDataUri}
-              alt="Mã VietQR động của đơn này"
+              alt={t('shop.bankQrAlt')}
               className="w-[224px] h-[224px] block"
             />
           </div>
           <p className="text-xs text-[var(--muted)] inline-flex items-center justify-center gap-1.5">
             <QrCode size={13} aria-hidden="true" />
-            <span>Mở ứng dụng ngân hàng để quét mã</span>
+            <span>{t('shop.bankScanHint')}</span>
           </p>
         </div>
 
         <div className="space-y-3 min-w-0">
           <div className="text-xs font-semibold text-[var(--text)] tracking-wide">
-            Thông tin chuyển khoản
+            {t('shop.bankTransferInfo')}
           </div>
 
           <div className="space-y-0.5">
-            <div className="text-xs text-[var(--muted)]">Ngân hàng</div>
+            <div className="text-xs text-[var(--muted)]">{t('shop.bankNameLabel')}</div>
             <div className="text-sm font-semibold text-[var(--text)]">{bankTransfer.bankName}</div>
           </div>
 
           <div className="space-y-0.5">
-            <div className="text-xs text-[var(--muted)]">Số tài khoản</div>
+            <div className="text-xs text-[var(--muted)]">{t('shop.bankAccountNumber')}</div>
             <div className="flex items-center justify-between gap-2">
               <code className="text-sm font-mono font-semibold text-[var(--text)]">
                 {bankTransfer.accountNumber}
@@ -100,7 +102,7 @@ export default function RealBankQrCard({
               <button
                 type="button"
                 onClick={() => void handleCopy('account', bankTransfer.accountNumber)}
-                aria-label="Sao chép số tài khoản"
+                aria-label={t('shop.bankCopyAccountAria')}
                 className="p-2 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
               >
                 {copiedField === 'account' ? <Check size={14} /> : <Copy size={14} />}
@@ -109,14 +111,14 @@ export default function RealBankQrCard({
           </div>
 
           <div className="space-y-0.5">
-            <div className="text-xs text-[var(--muted)]">Chủ tài khoản</div>
+            <div className="text-xs text-[var(--muted)]">{t('shop.bankAccountName')}</div>
             <div className="text-sm font-semibold text-[var(--text)]">
               {bankTransfer.accountName}
             </div>
           </div>
 
           <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--edge)] space-y-1">
-            <div className="text-xs text-[var(--muted)]">Nội dung chuyển khoản</div>
+            <div className="text-xs text-[var(--muted)]">{t('shop.bankTransferContent')}</div>
             <div className="flex items-center justify-between gap-2">
               <code className="text-xs sm:text-sm font-mono font-semibold text-[var(--accent)] break-all">
                 {bankTransfer.transferCode}
@@ -124,7 +126,7 @@ export default function RealBankQrCard({
               <button
                 type="button"
                 onClick={() => void handleCopy('code', bankTransfer.transferCode)}
-                aria-label="Sao chép nội dung chuyển khoản"
+                aria-label={t('shop.bankCopyCodeAria')}
                 className="p-2 rounded-[6px] bg-[var(--panel)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer shrink-0"
               >
                 {copiedField === 'code' ? <Check size={14} /> : <Copy size={14} />}
@@ -132,16 +134,12 @@ export default function RealBankQrCard({
             </div>
             {bankTransfer.transferCode.startsWith('SEVQR ') && (
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Nếu nhập tay, giữ nguyên cả dòng, kể cả chữ SEVQR ở đầu. Thiếu chữ này, ngân hàng
-                không báo giao dịch về và đơn không tự hoàn tất.
+                {t('shop.bankSevqrWarning')}
               </p>
             )}
           </div>
 
-          <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Quét mã QR động của giao dịch này và kiểm tra số tiền trong ứng dụng ngân hàng. Hệ
-            thống tự đối soát theo nội dung chuyển khoản.
-          </p>
+          <p className="text-xs text-[var(--muted)] leading-relaxed">{t('shop.bankQrGuide')}</p>
         </div>
       </div>
 
@@ -149,9 +147,7 @@ export default function RealBankQrCard({
         <div className="inline-flex items-center gap-2 text-xs text-[var(--muted)]">
           <Clock size={15} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <span>
-            {remaining === '00:00'
-              ? 'Nếu bạn đã chuyển khoản, đơn vẫn được ghi nhận khi ngân hàng báo về. Quá 30 phút chưa thấy, hãy gửi yêu cầu hỗ trợ kèm mã đơn.'
-              : 'Đang chờ thanh toán'}
+            {remaining === '00:00' ? t('shop.bankExpiredHint') : t('shop.bankWaitingPayment')}
           </span>
         </div>
         <div className="inline-flex items-center gap-3">
@@ -163,7 +159,7 @@ export default function RealBankQrCard({
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline cursor-pointer"
             >
               <RefreshCw size={13} className={checking ? 'animate-spin' : ''} aria-hidden="true" />
-              <span>Kiểm tra</span>
+              <span>{t('shop.bankCheckBtn')}</span>
             </button>
           )}
           <span className="font-mono text-sm font-semibold text-[var(--text)] tabular">
@@ -173,8 +169,7 @@ export default function RealBankQrCard({
       </div>
 
       <p className="text-xs text-[var(--muted)] text-center leading-relaxed">
-        Tự động kiểm tra thanh toán mỗi 5 giây. Giao dịch sai số tiền hoặc quá hạn cần được hỗ trợ
-        kiểm tra.
+        {t('shop.bankAutoPollHint')}
       </p>
     </div>
   )

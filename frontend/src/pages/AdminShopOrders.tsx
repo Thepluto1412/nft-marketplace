@@ -32,6 +32,7 @@ const STATUS_OPTIONS = [
 const PROVIDER_OPTIONS = [
   { value: '', label: 'Tất cả cổng' },
   { value: 'bank_transfer', label: 'Chuyển khoản (VietQR)' },
+  { value: 'paypal', label: 'PayPal' },
   { value: 'sepolia_eth', label: 'ETH Sepolia' },
   { value: 'vnpay', label: 'VNPay (sandbox)' },
   { value: 'momo', label: 'MoMo (sandbox)' },
@@ -361,10 +362,18 @@ export default function AdminShopOrders() {
                           {item.itemName}
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap tabular font-mono text-[var(--text)]">
-                          {formatVnd(item.amountVnd)}
+                          <div>{formatVnd(item.amountVnd)}</div>
+                          {item.currency === 'USD' && item.amountUsd && (
+                            <div className="text-[11px] text-[var(--accent)]">
+                              {item.amountUsd} USD
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap text-[var(--muted)]">
-                          {SHOP_PROVIDER_LABELS[item.provider] ?? item.provider}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{SHOP_PROVIDER_LABELS[item.provider] ?? item.provider}</span>
+                            {item.testMode && <span className="badge">Thử nghiệm</span>}
+                          </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className={badge.className}>{badge.label}</span>
@@ -384,6 +393,11 @@ export default function AdminShopOrders() {
                           )}
                           {item.providerCode === 'manual' && (
                             <span className="badge">Xác nhận tay</span>
+                          )}
+                          {item.paypalCaptureId && (
+                            <p className="text-[11px] font-mono text-[var(--muted)]">
+                              Capture: {item.paypalCaptureId}
+                            </p>
                           )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap text-right">

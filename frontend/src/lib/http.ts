@@ -1,3 +1,5 @@
+import { getCurrentLang } from '../i18n/store'
+
 export const SECURITY_BLOCK_EVENT = 'atelier:security-block'
 
 export interface SecurityBlockDetail {
@@ -44,7 +46,8 @@ export function apiUrl(path: string): string {
 }
 
 async function parseErrorAndThrow(res: Response): Promise<never> {
-  let message = `Lỗi máy chủ (${res.status})`
+  let message =
+    getCurrentLang() === 'en' ? `Server error (${res.status})` : `Lỗi máy chủ (${res.status})`
   let code: string | undefined
   let details: ApiErrorDetail[] | undefined
 

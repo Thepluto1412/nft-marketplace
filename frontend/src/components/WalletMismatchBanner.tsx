@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { useI18n } from '../i18n'
 import { shortAddr } from '../lib/format'
 import Banner from './Banner'
 
 export default function WalletMismatchBanner() {
+  const { t } = useI18n()
   const { address } = useWallet()
   const { status, user, logout } = useAuth()
   const navigate = useNavigate()
@@ -52,15 +54,12 @@ export default function WalletMismatchBanner() {
           disabled={busy}
           className="underline font-semibold hover:text-[var(--text)] cursor-pointer"
         >
-          {busy ? 'Đang đăng xuất…' : 'Đăng nhập lại bằng ví này'}
+          {busy ? t('common.bannerWalletMismatchSigningOut') : t('common.bannerWalletMismatchRelogin')}
         </button>
       }
     >
-      Bạn đăng nhập bằng ví <span className="tabular font-mono">{loginAddr}</span> nhưng MetaMask
-      đang chọn ví <span className="tabular font-mono">{walletAddr}</span>. Giao dịch sẽ được ký
-      bằng ví <span className="tabular font-mono">{walletAddr}</span>, còn quyền trên Atalier (hỗ
-      trợ, kiểm duyệt) vẫn theo ví <span className="tabular font-mono">{loginAddr}</span>.
-      {failed ? ' Không đăng xuất được, hãy thử lại.' : null}
+      {t('common.bannerWalletMismatch', { loginAddr, walletAddr })}
+      {failed ? t('common.bannerWalletMismatchFailed') : null}
     </Banner>
   )
 }

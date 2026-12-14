@@ -1,6 +1,7 @@
 import { AlertCircle, ExternalLink, Info, Loader2 } from 'lucide-react'
 import { txLink } from '../chain/networks'
 import type { TxState } from '../hooks/useTx'
+import { useI18n } from '../i18n'
 
 interface TxStatusBannerProps {
   state: TxState
@@ -13,6 +14,7 @@ function shortHash(hash: string): string {
 }
 
 export default function TxStatusBanner({ state, className = '' }: TxStatusBannerProps) {
+  const { t } = useI18n()
   if (state.status === 'idle') {
     return <div aria-live="polite" className="sr-only" />
   }
@@ -24,7 +26,7 @@ export default function TxStatusBanner({ state, className = '' }: TxStatusBanner
         className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--raised)] text-xs text-[var(--muted)] ${className}`}
       >
         <Loader2 size={14} className="animate-spin text-[var(--accent)] shrink-0" aria-hidden="true" />
-        <span>Đang kiểm tra điều kiện giao dịch…</span>
+        <span>{t('common.txPreflight')}</span>
       </div>
     )
   }
@@ -36,7 +38,7 @@ export default function TxStatusBanner({ state, className = '' }: TxStatusBanner
         className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded-[6px] border border-[var(--line)] bg-[var(--raised)] text-xs text-[var(--text)] ${className}`}
       >
         <Loader2 size={14} className="animate-spin text-[var(--accent)] shrink-0" aria-hidden="true" />
-        <span>Chờ xác nhận ký trong ví MetaMask…</span>
+        <span>{t('common.txAwaitingSignature')}</span>
       </div>
     )
   }
@@ -50,7 +52,7 @@ export default function TxStatusBanner({ state, className = '' }: TxStatusBanner
       >
         <div className="flex items-center gap-2 min-w-0">
           <Loader2 size={14} className="animate-spin text-[var(--accent)] shrink-0" aria-hidden="true" />
-          <span className="truncate">Đang chờ xác nhận khối…</span>
+          <span className="truncate">{t('common.txPending')}</span>
         </div>
         {href ? (
           <a
@@ -100,7 +102,7 @@ export default function TxStatusBanner({ state, className = '' }: TxStatusBanner
             />
           </svg>
           <span className="truncate">
-            Đã xác nhận ở khối <span className="tabular font-mono">#{state.blockNumber}</span>
+            {t('common.txConfirmedAtBlock', { block: state.blockNumber })}
           </span>
         </div>
         {href ? (

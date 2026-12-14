@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { dataSource, type ActivityEvent, type ActivityType } from '../data'
+import { useI18n, type TranslateFn } from '../i18n'
 import { addrLink, txLink } from '../chain/networks'
 import { decodeErrorText } from '../chain/errors'
 import { formatEth, formatLot, shortAddr, timeAgo } from '../lib/format'
@@ -29,15 +30,6 @@ const VALID_TYPES: ReadonlySet<ActivityType> = new Set([
   'transfer',
 ])
 
-const TYPE_OPTIONS: { value: FilterValue; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'mint', label: 'Mint' },
-  { value: 'list', label: 'Niêm yết' },
-  { value: 'cancel', label: 'Hủy' },
-  { value: 'sale', label: 'Bán' },
-  { value: 'transfer', label: 'Chuyển' },
-]
-
 function parseTypeParam(raw: string | null): FilterValue {
   if (raw && VALID_TYPES.has(raw as ActivityType)) {
     return raw as ActivityType
@@ -45,12 +37,12 @@ function parseTypeParam(raw: string | null): FilterValue {
   return 'all'
 }
 
-function EventBadge({ type }: { type: ActivityType }) {
+function EventBadge({ type, t }: { type: ActivityType; t: TranslateFn }) {
   if (type === 'sale') {
     return (
       <span className="badge badge-up">
         <TrendingUp size={12} aria-hidden="true" />
-        <span>Bán</span>
+        <span>{t('explore.activityTypeSale')}</span>
       </span>
     )
   }
@@ -58,7 +50,7 @@ function EventBadge({ type }: { type: ActivityType }) {
     return (
       <span className="badge badge-accent">
         <Tag size={12} aria-hidden="true" />
-        <span>Niêm yết</span>
+        <span>{t('explore.activityTypeList')}</span>
       </span>
     )
   }
@@ -66,7 +58,7 @@ function EventBadge({ type }: { type: ActivityType }) {
     return (
       <span className="badge">
         <XIcon size={12} aria-hidden="true" />
-        <span>Hủy</span>
+        <span>{t('explore.activityTypeCancel')}</span>
       </span>
     )
   }
@@ -74,14 +66,14 @@ function EventBadge({ type }: { type: ActivityType }) {
     return (
       <span className="badge">
         <Sparkles size={12} aria-hidden="true" />
-        <span>Mint</span>
+        <span>{t('explore.activityTypeMint')}</span>
       </span>
     )
   }
   return (
     <span className="badge">
       <ArrowRight size={12} aria-hidden="true" />
-      <span>Chuyển</span>
+      <span>{t('explore.activityTypeTransfer')}</span>
     </span>
   )
 }
@@ -112,8 +104,18 @@ function AddressCell({ address }: { address?: string }) {
 }
 
 export default function Activity() {
+  const { lang, t, formatDate } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const typeFilter = parseTypeParam(searchParams.get('type'))
+
+  const typeOptions: { value: FilterValue; label: string }[] = [
+    { value: 'all', label: t('explore.activityTypeAll') },
+    { value: 'mint', label: t('explore.activityTypeMint') },
+    { value: 'list', label: t('explore.activityTypeList') },
+    { value: 'cancel', label: t('explore.activityTypeCancel') },
+    { value: 'sale', label: t('explore.activityTypeSale') },
+    { value: 'transfer', label: t('explore.activityTypeTransfer') },
+  ]
 
   const [events, setEvents] = useState<ActivityEvent[]>([])
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
@@ -161,8 +163,8 @@ export default function Activity() {
   )
 
   useEffect(() => {
-    document.title = 'Hoạt động — Atalier'
-  }, [])
+    document.title = t('explore.activityPageTitle')
+  }, [t])
 
   useEffect(() => {
     void load(visibleLimit, visibleLimit > PAGE_SIZE)
@@ -188,15 +190,17 @@ export default function Activity() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
-            Hoạt động toàn sàn
+            {t('explore.activityHeading')}
           </h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Nhật ký các sự kiện từ hợp đồng MyNFT và Marketplace.
-          </p>
+          <p className="text-xs text-[var(--muted)] mt-0.5">{t('explore.activitySubtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo loại sự kiện">
-          {TYPE_OPTIONS.map((opt) => {
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={t('explore.activityFilterAria')}
+        >
+          {typeOptions.map((opt) => {
             const pressed = typeFilter === opt.value
             return (
               <button
@@ -220,8 +224,8 @@ export default function Activity() {
             onClick={() => void load(visibleLimit, false)}
             disabled={loading || loadingMore}
             className="btn-secondary min-h-[36px] px-2.5 ml-0.5"
-            aria-label="Làm mới nhật ký"
-            title="Làm mới nhật ký"
+            aria-label={t('explore.activityRefreshAria')}
+            title={t('explore.activityRefreshAria')}
           >
             <RefreshCw
               size={14}
@@ -235,7 +239,7 @@ export default function Activity() {
       {/* Bảng / Thẻ dữ liệu */}
       <div className="panel-surface overflow-hidden">
         {isInitialLoading ? (
-          <div className="p-4 space-y-2.5" aria-busy="true" aria-label="Đang tải nhật ký hoạt động">
+          <div className="p-4 space-y-2.5" aria-busy="true" aria-label={t('explore.activityLoadingAria')}>
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-[52px] w-full skeleton-shimmer rounded-[6px]" />
             ))}
@@ -243,26 +247,26 @@ export default function Activity() {
         ) : error && events.length === 0 ? (
           <div role="alert" className="p-10 text-center space-y-3 text-xs">
             <AlertTriangle size={22} className="mx-auto text-[var(--down)]" aria-hidden="true" />
-            <p className="text-[var(--down)]">Không tải được nhật ký hoạt động: {error}</p>
+            <p className="text-[var(--down)]">{t('explore.activityLoadError', { error })}</p>
             <button
               type="button"
               onClick={() => void load(visibleLimit, false)}
               className="btn-secondary"
             >
-              Thử lại
+              {t('common.retry')}
             </button>
           </div>
         ) : events.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <p className="text-sm font-medium text-[var(--text)]">
               {typeFilter === 'all'
-                ? 'Chưa ghi nhận hoạt động nào trên sàn'
-                : 'Không có sự kiện nào thuộc loại đã chọn'}
+                ? t('explore.activityEmptyAllTitle')
+                : t('explore.activityEmptyFilteredTitle')}
             </p>
             <p className="text-xs text-[var(--muted)]">
               {typeFilter === 'all'
-                ? 'Khi có giao dịch mint, niêm yết hoặc mua bán, sự kiện sẽ xuất hiện tại đây.'
-                : 'Bạn có thể bỏ lọc để xem toàn bộ lịch sử hoạt động trên chuỗi.'}
+                ? t('explore.activityEmptyAllDesc')
+                : t('explore.activityEmptyFilteredDesc')}
             </p>
             <div className="pt-1">
               {typeFilter !== 'all' ? (
@@ -271,11 +275,11 @@ export default function Activity() {
                   onClick={() => setFilter('all')}
                   className="btn-secondary"
                 >
-                  Xem tất cả hoạt động
+                  {t('explore.activityShowAll')}
                 </button>
               ) : (
                 <Link to="/" className="btn-primary">
-                  Về Phòng tranh
+                  {t('explore.activityBackGallery')}
                 </Link>
               )}
             </div>
@@ -287,13 +291,13 @@ export default function Activity() {
                 role="alert"
                 className="px-4 py-2.5 border-b border-[var(--down-border)] bg-[var(--down-soft)] flex items-center justify-between gap-2 text-xs text-[var(--down)]"
               >
-                <span>Không thể tải thêm sự kiện: {error}</span>
+                <span>{t('explore.activityLoadMoreError', { error })}</span>
                 <button
                   type="button"
                   onClick={() => void load(visibleLimit, false)}
                   className="btn-secondary min-h-[30px] px-2.5 py-1 text-xs shrink-0"
                 >
-                  Thử lại
+                  {t('common.retry')}
                 </button>
               </div>
             )}
@@ -303,13 +307,13 @@ export default function Activity() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--hairline)] bg-[var(--raised)] text-xs font-semibold text-[var(--muted)] [&>th]:font-semibold">
-                    <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Loại</th>
-                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Lot</th>
-                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">Giá</th>
-                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Từ</th>
-                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">Đến</th>
-                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">Thời gian</th>
-                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">Tx</th>
+                    <th scope="col" className="py-2.5 px-4 whitespace-nowrap">{t('explore.activityColType')}</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">{t('explore.activityColLot')}</th>
+                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">{t('explore.activityColPrice')}</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">{t('explore.activityColFrom')}</th>
+                    <th scope="col" className="py-2.5 px-3 whitespace-nowrap">{t('explore.activityColTo')}</th>
+                    <th scope="col" className="py-2.5 px-3 text-right whitespace-nowrap">{t('explore.activityColTime')}</th>
+                    <th scope="col" className="py-2.5 px-4 text-right whitespace-nowrap">{t('explore.activityColTx')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--hairline)] text-[13px]">
@@ -321,7 +325,7 @@ export default function Activity() {
                         className="h-[52px] hover:bg-[var(--raised)] transition-colors duration-180"
                       >
                         <td className="py-2.5 px-4 whitespace-nowrap">
-                          <EventBadge type={evt.type} />
+                          <EventBadge type={evt.type} t={t} />
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <Link
@@ -350,11 +354,13 @@ export default function Activity() {
                           className="py-2.5 px-3 text-right text-xs text-[var(--muted)] whitespace-nowrap"
                           title={
                             evt.timestamp
-                              ? new Date(evt.timestamp * 1000).toLocaleString('vi-VN')
-                              : `Khối #${evt.block}`
+                              ? formatDate(evt.timestamp * 1000)
+                              : t('explore.activityBlockNum', { block: evt.block })
                           }
                         >
-                          {evt.timestamp ? timeAgo(evt.timestamp) : `Khối #${evt.block}`}
+                          {evt.timestamp
+                            ? timeAgo(evt.timestamp, lang)
+                            : t('explore.activityBlockNum', { block: evt.block })}
                         </td>
                         <td className="py-2.5 px-4 text-right tabular font-mono text-xs whitespace-nowrap">
                           {href ? (
@@ -391,7 +397,7 @@ export default function Activity() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <EventBadge type={evt.type} />
+                        <EventBadge type={evt.type} t={t} />
                         <Link
                           to={`/item/${evt.tokenId}`}
                           className="font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline py-1"
@@ -413,13 +419,13 @@ export default function Activity() {
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="space-y-0.5">
-                        <div className="text-[var(--muted)]">Từ</div>
+                        <div className="text-[var(--muted)]">{t('explore.activityColFrom')}</div>
                         <div>
                           <AddressCell address={evt.from} />
                         </div>
                       </div>
                       <div className="space-y-0.5">
-                        <div className="text-[var(--muted)]">Đến</div>
+                        <div className="text-[var(--muted)]">{t('explore.activityColTo')}</div>
                         <div>
                           <AddressCell address={evt.to} />
                         </div>
@@ -428,7 +434,9 @@ export default function Activity() {
 
                     <div className="flex items-center justify-between gap-2 pt-1 text-[var(--muted)]">
                       <span>
-                        {evt.timestamp ? timeAgo(evt.timestamp) : `Khối #${evt.block}`}
+                        {evt.timestamp
+                          ? timeAgo(evt.timestamp, lang)
+                          : t('explore.activityBlockNum', { block: evt.block })}
                       </span>
 
                       {href ? (
@@ -455,8 +463,12 @@ export default function Activity() {
             {/* Chân bảng & phân trang 25/lần */}
             <div className="px-4 py-3 border-t border-[var(--line)] bg-[var(--panel)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <span className="text-[var(--muted)]">
-                Đang hiển thị{' '}
-                <span className="tabular font-mono text-[var(--text)]">{events.length}</span> sự kiện
+                {t(
+                  events.length === 1
+                    ? 'explore.activityShowingCount_one'
+                    : 'explore.activityShowingCount_other',
+                  { count: events.length },
+                )}
               </span>
 
               {hasMore && (
@@ -469,10 +481,10 @@ export default function Activity() {
                   {loadingMore ? (
                     <>
                       <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                      <span>Đang tải thêm…</span>
+                      <span>{t('explore.activityLoadingMore')}</span>
                     </>
                   ) : (
-                    <span>Tải thêm</span>
+                    <span>{t('explore.activityLoadMore')}</span>
                   )}
                 </button>
               )}

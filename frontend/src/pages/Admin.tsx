@@ -379,7 +379,7 @@ export default function Admin() {
           <Banner
             variant="warning"
             action={
-              <Link to="/account" className="btn-secondary">
+              <Link to="/account?tab=bao-mat" className="btn-secondary">
                 Bật ở trang Tài khoản
               </Link>
             }

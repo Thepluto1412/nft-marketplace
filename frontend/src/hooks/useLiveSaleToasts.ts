@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useToast } from '../context/ToastContext'
 import { useWallet } from '../context/WalletContext'
+import { getCurrentLang, translateFor } from '../i18n'
 import { dataSource } from '../data'
 import { formatEth, formatLot } from '../lib/format'
 
@@ -45,7 +46,12 @@ export function useLiveSaleToasts(): void {
       timestampsRef.current = recent
 
       const priceText = ev.priceWei !== undefined ? formatEth(ev.priceWei) : '0.0000'
-      showToast('neutral', `Vừa bán ${formatLot(ev.tokenId)}`, `Giá ${priceText} ETH`)
+      const activeLang = getCurrentLang()
+      showToast(
+        'neutral',
+        translateFor(activeLang, 'common.toastJustSold', { lot: formatLot(ev.tokenId) }),
+        translateFor(activeLang, 'common.toastPriceEth', { price: priceText }),
+      )
     })
   }, [showToast])
 }

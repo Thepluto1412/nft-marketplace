@@ -5,6 +5,7 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  Globe,
   Landmark,
   Loader2,
   PackageCheck,
@@ -16,27 +17,31 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
+import { currentTranslate, useI18n, type TranslateFn } from '../i18n'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
 import { DATA_SOURCE_MODE } from '../data'
 import { ACTIVE_NETWORK, txLink } from '../chain/networks'
 import { getInjectedEthereum } from '../chain/provider'
 import { decodeError } from '../chain/errors'
 import { categoryInfo, parseCategoryParam } from '../lib/categories'
+import { localizeShopItemName, localizeShopText } from '../lib/contentI18n'
 import { copyText } from '../lib/clipboard'
+import { errorText } from '../lib/errorText'
 import { formatEthExact, shortAddr } from '../lib/format'
-import { formatVnd } from '../lib/fiatApi'
 import {
   SHOP_ORDER_BADGE,
-  SHOP_PROVIDER_LABELS,
   cancelVndShopOrder,
   createVndShopOrder,
   fetchMyVndOrders,
   fetchVndShopItems,
   getVndShopOrder,
+  retryPaypalCapture,
   verifyVndShopEthOrder,
   type VndShopItem,
   type VndShopMethods,
   type VndShopOrder,
+  type VndShopOrderStatus,
+  type VndShopPaypalInfo,
   type VndShopProvider,
 } from '../lib/shopApi'
 import ModalDialog from '../components/ModalDialog'
@@ -46,16 +51,58 @@ import Pagination from '../components/Pagination'
 import { scrollToPageTop } from '../hooks/usePageParam'
 
 const SHOP_ORDERS_PAGE_LIMIT = 10
+const ALLOWED_PAYPAL_HOSTS = new Set(['www.sandbox.paypal.com', 'www.paypal.com'])
 
-const FILTER_CATEGORIES = [
-  { id: '', label: 'Tất cả' },
-  { id: 'nghe-thuat-sinh', label: 'Nghệ thuật sinh' },
-  { id: 'am-nhac', label: 'Âm nhạc' },
-  { id: 'game', label: 'Vật phẩm game' },
-  { id: 'suu-tam', label: 'Sưu tầm' },
-]
+function isAllowedPaypalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    return (
+      parsed.protocol === 'https:' &&
+      ALLOWED_PAYPAL_HOSTS.has(parsed.hostname.toLowerCase()) &&
+      parsed.username === '' &&
+      parsed.password === ''
+    )
+  } catch {
+    return false
+  }
+}
+
+function formatOrderAmount(order: VndShopOrder, fmtVnd: (n: number) => string): string {
+  if (order.provider === 'sepolia_eth' && order.expectedWei) {
+    return `${formatEthExact(BigInt(order.expectedWei))} ETH (${fmtVnd(order.amountVnd)})`
+  }
+  if (order.currency === 'USD' && order.amountUsd) {
+    return `${order.amountUsd} USD (${fmtVnd(order.amountVnd)})`
+  }
+  return fmtVnd(order.amountVnd)
+}
+
+function providerLabel(provider: VndShopProvider, t: TranslateFn): string {
+  const map: Record<VndShopProvider, string> = {
+    bank_transfer: t('shop.provider_bank_transfer'),
+    vnpay: t('shop.provider_vnpay'),
+    momo: t('shop.provider_momo'),
+    paypal: t('shop.provider_paypal'),
+    sepolia_eth: t('shop.provider_sepolia_eth'),
+  }
+  return map[provider] ?? provider
+}
+
+function orderStatusLabel(status: VndShopOrderStatus, t: TranslateFn): string {
+  const map: Record<VndShopOrderStatus, string> = {
+    pending: t('shop.status_pending'),
+    paid_processing: t('shop.status_paid_processing'),
+    completed: t('shop.status_completed'),
+    refund_required: t('shop.status_refund_required'),
+    refunded: t('shop.status_refunded'),
+    failed: t('shop.status_failed'),
+    cancelled: t('shop.status_cancelled'),
+  }
+  return map[status] ?? status
+}
 
 export default function VndShop() {
+  const { lang, t, formatVnd } = useI18n()
   const { status: authStatus } = useAuth()
   const {
     signer,
@@ -74,8 +121,15 @@ export default function VndShop() {
     bankTransfer: false,
     vnpay: false,
     momo: false,
+    paypal: false,
     sepoliaEth: false,
   })
+  const [paypalInfo, setPaypalInfo] = useState<VndShopPaypalInfo | null>(null)
+  const [paypalBanner, setPaypalBanner] = useState<{
+    kind: 'success' | 'cancelled' | 'pending' | 'declined' | 'error'
+    orderId: string | null
+  } | null>(null)
+  const [paypalOpenOrderId, setPaypalOpenOrderId] = useState<string | null>(null)
   const [orders, setOrders] = useState<VndShopOrder[]>([])
   const [ordersPage, setOrdersPage] = useState(1)
   const [ordersTotal, setOrdersTotal] = useState(0)
@@ -99,11 +153,23 @@ export default function VndShop() {
 
   const returnOrderId = searchParams.get('vndOrder')
   const returnResult = searchParams.get('fiatResult')
+  const paypalReturnParam = searchParams.get('paypal')
   const hasInjectedWallet = Boolean(getInjectedEthereum())
 
+  const filterCategories = useMemo(
+    () => [
+      { id: '', label: t('shop.filterAll') },
+      { id: 'nghe-thuat-sinh', label: t('shop.filterGenArt') },
+      { id: 'am-nhac', label: t('shop.filterMusic') },
+      { id: 'game', label: t('shop.filterGame') },
+      { id: 'suu-tam', label: t('shop.filterCollectibles') },
+    ],
+    [t],
+  )
+
   useEffect(() => {
-    document.title = 'Cửa hàng VND & Đa thanh toán — Atalier'
-  }, [])
+    document.title = t('shop.pageTitle')
+  }, [t])
 
   // Danh mục vật phẩm (lưới): không phụ thuộc trang đơn hàng
   const loadCatalog = useCallback(async () => {
@@ -119,9 +185,10 @@ export default function VndShop() {
       if (reqId !== catalogReqRef.current) return
       setItems(catalog.items)
       setMethods(catalog.methods)
+      setPaypalInfo(catalog.paypal ?? null)
     } catch (err) {
       if (reqId !== catalogReqRef.current) return
-      setError(err instanceof Error ? err.message : 'Không thể tải danh sách vật phẩm.')
+      setError(errorText(err, currentTranslate()))
     } finally {
       if (reqId === catalogReqRef.current) setLoading(false)
     }
@@ -154,7 +221,7 @@ export default function VndShop() {
       setOrdersTotalPages(lastPage)
     } catch (err) {
       if (reqId !== ordersReqRef.current) return
-      setOrdersError(err instanceof Error ? err.message : 'Không tải được đơn hàng của bạn.')
+      setOrdersError(errorText(err, currentTranslate()))
     } finally {
       if (reqId === ordersReqRef.current) setOrdersLoading(false)
     }
@@ -171,6 +238,33 @@ export default function VndShop() {
   useEffect(() => {
     void loadOrders()
   }, [loadOrders])
+
+  // Xử lý quay về từ PayPal (?paypal=success|cancelled|pending|declined|error&vndOrder=...)
+  useEffect(() => {
+    if (!paypalReturnParam) return
+    const validKinds = ['success', 'cancelled', 'pending', 'declined', 'error'] as const
+    const kind = (validKinds as readonly string[]).includes(paypalReturnParam)
+      ? (paypalReturnParam as (typeof validKinds)[number])
+      : 'error'
+    // Chỉ nhận mã đơn đúng định dạng của máy chủ, để link lạ không chèn được chữ tùy ý vào thông báo.
+    const orderIdFromUrl =
+      returnOrderId && /^ATS[A-Z0-9]{10,32}$/.test(returnOrderId) ? returnOrderId : null
+    setPaypalBanner({ kind, orderId: orderIdFromUrl })
+    if (orderIdFromUrl) setPaypalOpenOrderId(orderIdFromUrl)
+    setSearchParams({}, { replace: true })
+  }, [paypalReturnParam, returnOrderId, setSearchParams])
+
+  useEffect(() => {
+    if (!paypalOpenOrderId || authStatus !== 'authenticated') return
+    const orderId = paypalOpenOrderId
+    setPaypalOpenOrderId(null)
+    void getVndShopOrder(orderId)
+      .then((order) => {
+        setActiveOrder(order)
+        void loadAll()
+      })
+      .catch(() => {})
+  }, [paypalOpenOrderId, authStatus, loadAll])
 
   // Tự động kiểm tra trạng thái đơn chuyển khoản ngân hàng mỗi 5 giây khi đang mở hộp thoại.
   useEffect(() => {
@@ -213,7 +307,7 @@ export default function VndShop() {
         await loadAll()
       }
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái đơn.')
+      setModalError(errorText(err, t))
     } finally {
       setBusyAction(false)
     }
@@ -236,6 +330,10 @@ export default function VndShop() {
     try {
       const res = await createVndShopOrder(selectedItem.id, provider)
       if (res.payUrl) {
+        if (provider === 'paypal' && !isAllowedPaypalUrl(res.payUrl)) {
+          setModalError(t('shop.paypalInvalidRedirect'))
+          return
+        }
         window.location.assign(res.payUrl)
         return
       }
@@ -243,7 +341,34 @@ export default function VndShop() {
       // Tải lại trang đơn hàng đang xem thay vì chèn đơn mới vào đầu trang bất kỳ
       void loadOrders()
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể tạo đơn hàng.')
+      setModalError(errorText(err, t))
+    } finally {
+      setBusyAction(false)
+    }
+  }
+
+  const handleRetryPaypalCapture = async (orderId: string) => {
+    if (busyAction) return
+    setModalError(null)
+    setBusyAction(true)
+    try {
+      const res = await retryPaypalCapture(orderId)
+      setActiveOrder(res.order)
+      setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)))
+      if (res.paypalResult === 'success' || res.order.status === 'completed') {
+        setPaypalBanner({ kind: 'success', orderId: res.order.id })
+        await loadAll()
+      } else if (res.paypalResult === 'pending') {
+        setPaypalBanner({ kind: 'pending', orderId: res.order.id })
+      } else if (res.paypalResult === 'declined') {
+        setPaypalBanner({ kind: 'declined', orderId: res.order.id })
+      } else if (res.paypalResult === 'cancelled' || res.order.status === 'cancelled') {
+        setPaypalBanner({ kind: 'cancelled', orderId: res.order.id })
+      } else {
+        setPaypalBanner({ kind: 'error', orderId: res.order.id })
+      }
+    } catch (err) {
+      setModalError(errorText(err, t))
     } finally {
       setBusyAction(false)
     }
@@ -255,34 +380,34 @@ export default function VndShop() {
 
     const requiredWei = BigInt(activeOrder.expectedWei)
     if (balanceWei !== null && balanceWei < requiredWei) {
-      setModalError('Số dư ETH Sepolia trong ví không đủ để thanh toán đơn này.')
+      setModalError(t('shop.ethInsufficientBalance'))
       return
     }
 
     setModalError(null)
     setBusyAction(true)
     try {
-      setEthStepNote('Đang mở MetaMask để bạn xác nhận chuyển ETH Sepolia...')
+      setEthStepNote(t('shop.ethStepOpenMetamask'))
       const tx = await signer.sendTransaction({
         to: activeOrder.payToAddress,
         value: requiredWei,
       })
       setManualTxHash(tx.hash)
-      setEthStepNote('Đã gửi giao dịch lên Sepolia. Đang chờ 1 khối xác nhận...')
+      setEthStepNote(t('shop.ethStepWaitingBlock'))
       const receipt = await tx.wait(1)
       if (!receipt || receipt.status !== 1) {
-        setModalError('Giao dịch Sepolia đã bị hoàn tác (revert).')
+        setModalError(t('shop.ethStepReverted'))
         setEthStepNote(null)
         return
       }
-      setEthStepNote('Đang xác thực giao dịch trên máy chủ và cấp mã sở hữu...')
+      setEthStepNote(t('shop.ethStepVerifying'))
       const updated = await verifyVndShopEthOrder(activeOrder.id, tx.hash)
       setActiveOrder(updated)
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))
       setEthStepNote(null)
       await loadAll()
     } catch (err) {
-      setModalError(decodeError(err).message)
+      setModalError(decodeError(err, lang).message)
       setEthStepNote(null)
     } finally {
       setBusyAction(false)
@@ -294,14 +419,14 @@ export default function VndShop() {
     setModalError(null)
     setBusyAction(true)
     try {
-      setEthStepNote('Đang kiểm tra mã giao dịch trên mạng Sepolia...')
+      setEthStepNote(t('shop.ethStepCheckingTx'))
       const updated = await verifyVndShopEthOrder(activeOrder.id, manualTxHash.trim())
       setActiveOrder(updated)
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))
       setEthStepNote(null)
       await loadAll()
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Chưa xác nhận được giao dịch.')
+      setModalError(errorText(err, t))
       setEthStepNote(null)
     } finally {
       setBusyAction(false)
@@ -318,7 +443,7 @@ export default function VndShop() {
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))
       setConfirmCancelBankOrderId(null)
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
+      setModalError(errorText(err, t))
     } finally {
       setBusyAction(false)
     }
@@ -336,14 +461,14 @@ export default function VndShop() {
     return (
       <div className="max-w-4xl mx-auto w-full px-3 sm:px-5 py-10 text-left">
         <section className="panel-surface p-6 text-sm text-[var(--muted)]">
-          Cửa hàng VND hiện đang tắt trên máy chủ.
+          {t('shop.disabledNotice')}
         </section>
       </div>
     )
   }
 
   const hasAnyMethod = Boolean(
-    methods.bankTransfer || methods.vnpay || methods.momo || methods.sepoliaEth,
+    methods.bankTransfer || methods.vnpay || methods.momo || methods.paypal || methods.sepoliaEth,
   )
   const isBankQrPending = Boolean(
     activeOrder?.status === 'pending' &&
@@ -359,30 +484,34 @@ export default function VndShop() {
             <div className="flex flex-wrap items-center gap-2">
               <ShoppingBag size={20} className="text-[var(--accent)]" aria-hidden="true" />
               <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
-                Cửa hàng VND &amp; Đa thanh toán
+                {t('shop.heading')}
               </h1>
-              <span className="badge badge-accent">Không bắt buộc ví</span>
+              <span className="badge badge-accent">{t('shop.noWalletBadge')}</span>
             </div>
             <p className="text-xs text-[var(--muted)] leading-relaxed max-w-2xl">
-              Các ấn bản số ngoài chuỗi dưới đây hỗ trợ thanh toán trực tiếp bằng{' '}
-              <strong>Chuyển khoản ngân hàng (VietQR)</strong>,{' '}
-              {methods.vnpay ? 'VNPay sandbox, ' : ''}
-              {methods.momo ? 'MoMo sandbox, ' : ''}
-              hoặc <strong>ETH Sepolia</strong>. Tài khoản mật khẩu/Google/GitHub mua được ngay
-              không cần ví hay KYC. Còn NFT trên chuỗi Sepolia nằm ở mục{' '}
+              {t('shop.introPrefix')}{' '}
+              <strong>{t('shop.introBankTransfer')}</strong>,{' '}
+              {methods.paypal ? (
+                <>
+                  <strong>{t('shop.introPaypal')}</strong>
+                  {paypalInfo?.env === 'sandbox' ? ' (sandbox)' : ''},{' '}
+                </>
+              ) : null}
+              {methods.vnpay ? t('shop.introVnpay') : ''}
+              {methods.momo ? t('shop.introMomo') : ''}
+              {t('shop.introOrSepolia')} <strong>{t('shop.introSepolia')}</strong>
+              {t('shop.introRest')}{' '}
               <Link to="/" className="text-[var(--accent)] hover:underline">
-                Phòng tranh
+                {t('shop.introGalleryLink')}
               </Link>
               .
             </p>
             {methods.bankTransfer && (
               <p className="text-xs text-[var(--text)] leading-relaxed max-w-2xl">
-                <strong>Chuyển khoản ngân hàng là tiền thật</strong>, chuyển vào tài khoản ghi trên mã
-                QR. Mỗi món chỉ cho bạn một mã sở hữu lưu trong tài khoản Atalier: không phải NFT,
-                không phải vé vào cửa hay vật phẩm dùng được ở trò chơi nào. Chuyển sai hoặc chuyển
-                muộn thì xem cách hoàn tiền ở{' '}
+                <strong>{t('shop.realMoneyNoticeLead')}</strong>
+                {t('shop.realMoneyNoticeBody')}{' '}
                 <Link to="/terms" className="text-[var(--accent)] hover:underline">
-                  Điều khoản sử dụng
+                  {t('shop.realMoneyTermsLink')}
                 </Link>
                 .
               </p>
@@ -395,11 +524,55 @@ export default function VndShop() {
             className="btn-secondary"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-            <span>Làm mới</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
 
-        {(returnResult || returnOrderId) && (
+        {paypalBanner && (
+          <div
+            role={
+              paypalBanner.kind === 'error' || paypalBanner.kind === 'declined' ? 'alert' : 'status'
+            }
+            className={`p-3.5 rounded-[6px] border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+              paypalBanner.kind === 'success'
+                ? 'bg-[var(--up-soft)] border-[var(--up-border)] text-[var(--up)]'
+                : paypalBanner.kind === 'error' || paypalBanner.kind === 'declined'
+                  ? 'bg-[var(--down-soft)] border-[var(--down-border)] text-[var(--down)]'
+                  : 'bg-[var(--warn-soft)] border-[var(--warn-border)] text-[var(--warn)]'
+            }`}
+          >
+            <p className="font-medium">
+              {paypalBanner.kind === 'success'
+                ? paypalBanner.orderId
+                  ? t('shop.paypalSuccessOrder', { orderId: paypalBanner.orderId })
+                  : t('shop.paypalSuccess')
+                : paypalBanner.kind === 'cancelled'
+                  ? paypalBanner.orderId
+                    ? t('shop.paypalCancelledOrder', { orderId: paypalBanner.orderId })
+                    : t('shop.paypalCancelled')
+                  : paypalBanner.kind === 'pending'
+                    ? paypalBanner.orderId
+                      ? t('shop.paypalPendingOrder', { orderId: paypalBanner.orderId })
+                      : t('shop.paypalPending')
+                    : paypalBanner.kind === 'declined'
+                      ? paypalBanner.orderId
+                        ? t('shop.paypalDeclinedOrder', { orderId: paypalBanner.orderId })
+                        : t('shop.paypalDeclined')
+                      : paypalBanner.orderId
+                        ? t('shop.paypalErrorOrder', { orderId: paypalBanner.orderId })
+                        : t('shop.paypalError')}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPaypalBanner(null)}
+              className="btn-secondary py-1 px-2.5 min-h-[30px] text-xs shrink-0"
+            >
+              {t('common.dismissNotice')}
+            </button>
+          </div>
+        )}
+
+        {(returnResult || returnOrderId) && !paypalReturnParam && (
           <div
             role={returnResult === 'invalid' || returnResult === 'failed' ? 'alert' : 'status'}
             className={`p-3.5 rounded-[6px] border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
@@ -410,26 +583,29 @@ export default function VndShop() {
           >
             <p className="font-medium">
               {returnResult === 'invalid'
-                ? 'Chữ ký phản hồi từ cổng thanh toán không hợp lệ nên kết quả không được tin cậy.'
+                ? t('shop.fiatReturnInvalid')
                 : returnResult === 'failed'
-                  ? `Thanh toán cho đơn ${returnOrderId ?? ''} chưa thành công hoặc đã hủy.`
+                  ? t('shop.fiatReturnFailed', { orderId: returnOrderId ?? '' })
                   : returnedOrder?.status === 'completed' && returnedOrder.claimCode
-                    ? `Đơn ${returnedOrder.id} đã hoàn tất! Mã sở hữu: ${returnedOrder.claimCode}`
-                    : `Đã quay về từ cổng thanh toán cho đơn ${returnOrderId ?? ''}. Bấm "Làm mới" nếu hệ thống đang đợi IPN xác nhận.`}
+                    ? t('shop.fiatReturnCompleted', {
+                        orderId: returnedOrder.id,
+                        claimCode: returnedOrder.claimCode,
+                      })
+                    : t('shop.fiatReturnPending', { orderId: returnOrderId ?? '' })}
             </p>
             <button
               type="button"
               onClick={() => setSearchParams({}, { replace: true })}
               className="btn-secondary py-1 px-2.5 min-h-[30px] text-xs shrink-0"
             >
-              Đóng thông báo
+              {t('common.dismissNotice')}
             </button>
           </div>
         )}
       </header>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo danh mục">
-        {FILTER_CATEGORIES.map((cat) => (
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('shop.filterAria')}>
+        {filterCategories.map((cat) => (
           <button
             key={cat.id}
             type="button"
@@ -469,12 +645,12 @@ export default function VndShop() {
         </div>
       ) : items.length === 0 ? (
         <div className="panel-surface p-6 text-xs text-[var(--muted)]">
-          Chưa có vật phẩm nào trong danh mục này.
+          {t('shop.emptyCategory')}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {items.map((item) => {
-            const cat = categoryInfo(parseCategoryParam(item.category) ?? 'khac')
+            const cat = categoryInfo(parseCategoryParam(item.category) ?? 'khac', lang)
             const outOfStock = item.stock <= 0
             return (
               <article
@@ -482,21 +658,21 @@ export default function VndShop() {
                 className="panel-surface overflow-hidden flex flex-col hover:border-[var(--edge)] transition-colors duration-180"
               >
                 <div className="aspect-square bg-[#E7E3D8] overflow-hidden border-b border-[var(--line)]">
-                  <ShopArtwork art={item.art} alt={item.name} />
+                  <ShopArtwork art={item.art} alt={localizeShopItemName(item.name, lang)} />
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3 text-xs">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="badge">{cat.label}</span>
                       <span className="tabular font-mono text-[var(--muted)]">
-                        {outOfStock ? 'Hết hàng' : `Còn ${item.stock}`}
+                        {outOfStock ? t('shop.outOfStock') : t('shop.inStock', { count: item.stock })}
                       </span>
                     </div>
                     <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-                      {item.name}
+                      {localizeShopItemName(item.name, lang)}
                     </h2>
-                    {item.subtitle && <p className="text-[var(--muted)]">{item.subtitle}</p>}
-                    <p className="text-[var(--muted)] leading-relaxed pt-0.5">{item.description}</p>
+                    {item.subtitle && <p className="text-[var(--muted)]">{localizeShopText(item.subtitle, lang)}</p>}
+                    <p className="text-[var(--muted)] leading-relaxed pt-0.5">{localizeShopText(item.description, lang)}</p>
                   </div>
 
                   <div className="pt-3 border-t border-[var(--line)] flex items-center justify-between gap-3">
@@ -504,8 +680,13 @@ export default function VndShop() {
                       <div className="tabular font-mono font-bold text-base text-[var(--text)]">
                         {formatVnd(item.priceVnd)}
                       </div>
+                      {methods.paypal && item.priceUsd && (
+                        <div className="tabular font-mono text-[11px] text-[var(--accent)]">
+                          {t('shop.paypalPriceTag', { usd: item.priceUsd })}
+                        </div>
+                      )}
                       <div className="tabular font-mono text-[11px] text-[var(--muted)]">
-                        ≈ {formatEthExact(BigInt(item.priceWei))} ETH Sepolia
+                        {t('shop.approxEthSepolia', { eth: formatEthExact(BigInt(item.priceWei)) })}
                       </div>
                     </div>
                     <button
@@ -521,7 +702,7 @@ export default function VndShop() {
                       className="btn-primary"
                     >
                       <CreditCard size={14} aria-hidden="true" />
-                      <span>{outOfStock ? 'Hết hàng' : 'Chọn thanh toán'}</span>
+                      <span>{outOfStock ? t('shop.outOfStock') : t('shop.choosePayment')}</span>
                     </button>
                   </div>
                 </div>
@@ -541,7 +722,7 @@ export default function VndShop() {
           <div className="flex items-center gap-2">
             <PackageCheck size={18} className="text-[var(--accent)]" aria-hidden="true" />
             <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-              Vật phẩm &amp; đơn hàng của tôi
+              {t('shop.myOrdersHeading')}
             </h2>
           </div>
 
@@ -556,9 +737,7 @@ export default function VndShop() {
 
           {orders.length === 0 ? (
             <p className="text-xs text-[var(--muted)]">
-              {ordersLoading
-                ? 'Đang tải đơn hàng của bạn…'
-                : 'Bạn chưa mua vật phẩm nào. Chọn một vật phẩm ở trên để thanh toán.'}
+              {ordersLoading ? t('shop.loadingOrders') : t('shop.noOrdersYet')}
             </p>
           ) : (
             <div className="space-y-3 text-xs">
@@ -566,7 +745,9 @@ export default function VndShop() {
                 const badge = SHOP_ORDER_BADGE[order.status]
                 const canContinue =
                   order.status === 'pending' &&
-                  (order.provider === 'sepolia_eth' || order.provider === 'bank_transfer')
+                  (order.provider === 'sepolia_eth' ||
+                    order.provider === 'bank_transfer' ||
+                    order.provider === 'paypal')
                 return (
                   <div
                     key={order.id}
@@ -576,21 +757,21 @@ export default function VndShop() {
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[var(--text)]">{order.itemName}</span>
-                        <span className={badge.className}>{badge.label}</span>
+                        <span className="font-semibold text-[var(--text)]">{localizeShopItemName(order.itemName, lang)}</span>
+                        <span className={badge.className}>{orderStatusLabel(order.status, t)}</span>
+                        {order.testMode && <span className="badge">{t('common.testBadge')}</span>}
                       </div>
                       <p className="text-[var(--muted)]">
-                        Mã đơn <span className="font-mono text-[var(--text)]">{order.id}</span> ·{' '}
-                        {SHOP_PROVIDER_LABELS[order.provider]} ·{' '}
+                        {t('shop.orderCodeLabel')}{' '}
+                        <span className="font-mono text-[var(--text)]">{order.id}</span> ·{' '}
+                        {providerLabel(order.provider, t)} ·{' '}
                         <span className="tabular font-mono text-[var(--text)]">
-                          {order.provider === 'sepolia_eth' && order.expectedWei
-                            ? `${formatEthExact(BigInt(order.expectedWei))} ETH (${formatVnd(order.amountVnd)})`
-                            : formatVnd(order.amountVnd)}
+                          {formatOrderAmount(order, formatVnd)}
                         </span>
                       </p>
                       {order.txHash && (
                         <p className="text-[11px] text-[var(--muted)]">
-                          Giao dịch Sepolia:{' '}
+                          {t('shop.sepoliaTxLabel')}{' '}
                           <a
                             href={txLink(order.txHash) ?? '#'}
                             target="_blank"
@@ -604,7 +785,7 @@ export default function VndShop() {
                       )}
                       {order.claimCode && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <span className="text-[var(--muted)]">Mã sở hữu:</span>
+                          <span className="text-[var(--muted)]">{t('shop.claimCodeLabel')}</span>
                           <code className="px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--up-border)] text-[var(--up)] font-mono font-semibold">
                             {order.claimCode}
                           </code>
@@ -614,7 +795,9 @@ export default function VndShop() {
                             className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline cursor-pointer"
                           >
                             {copiedId === order.id ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{copiedId === order.id ? 'Đã chép' : 'Sao chép'}</span>
+                            <span>
+                              {copiedId === order.id ? t('common.copiedShort') : t('common.copy')}
+                            </span>
                           </button>
                         </div>
                       )}
@@ -622,27 +805,38 @@ export default function VndShop() {
                     </div>
 
                     {canContinue && (
-                      <div className="flex gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedItem(items.find((x) => x.id === order.itemId) ?? null)
-                            setActiveOrder(order)
-                            setModalError(null)
-                            setEthStepNote(null)
-                            setManualTxHash('')
-                          }}
-                          className="btn-primary py-1.5 px-3 min-h-[34px] text-xs"
-                        >
-                          Tiếp tục thanh toán
-                        </button>
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        {order.provider === 'paypal' ? (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => void handleRetryPaypalCapture(order.id)}
+                            className="btn-primary py-1.5 px-3 min-h-[34px] text-xs"
+                          >
+                            {t('shop.retryPaypalCheck')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedItem(items.find((x) => x.id === order.itemId) ?? null)
+                              setActiveOrder(order)
+                              setModalError(null)
+                              setEthStepNote(null)
+                              setManualTxHash('')
+                            }}
+                            className="btn-primary py-1.5 px-3 min-h-[34px] text-xs"
+                          >
+                            {t('shop.continuePayment')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busyAction}
                           onClick={() => requestCancelOrder(order)}
                           className="btn-secondary py-1.5 px-3 min-h-[34px] text-xs"
                         >
-                          Hủy
+                          {t('shop.cancelOrder')}
                         </button>
                       </div>
                     )}
@@ -684,12 +878,12 @@ export default function VndShop() {
         }
         title={
           isBankQrPending
-            ? 'Chuyển khoản ngân hàng'
+            ? t('shop.modalTitleBankQr')
             : activeOrder
-              ? `Đơn hàng ${activeOrder.id}`
+              ? t('shop.modalTitleOrder', { id: activeOrder.id })
               : selectedItem
-                ? `Mua ${selectedItem.name}`
-                : 'Chọn phương thức thanh toán'
+                ? t('shop.modalTitleBuy', { name: localizeShopItemName(selectedItem.name, lang) })
+                : t('shop.modalTitleChoose')
         }
       >
         <div className="space-y-4 text-xs">
@@ -704,37 +898,61 @@ export default function VndShop() {
 
           {authStatus !== 'authenticated' ? (
             <div className="space-y-3">
-              <p className="text-[var(--muted)] leading-relaxed">
-                Hãy đăng nhập bằng tài khoản bất kỳ (mật khẩu, ví hoặc Google/GitHub) để mua và lưu
-                mã sở hữu trong tài khoản.
-              </p>
+              <p className="text-[var(--muted)] leading-relaxed">{t('shop.loginRequiredMsg')}</p>
               <Link to="/login?next=/shop" className="btn-primary w-full justify-center">
-                Đi tới trang đăng nhập
+                {t('shop.goToLogin')}
               </Link>
             </div>
           ) : activeOrder ? (
             <div className="space-y-4">
               {!isBankQrPending && (
                 <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-[var(--text)]">
-                      {activeOrder.itemName} · {SHOP_PROVIDER_LABELS[activeOrder.provider]}
+                      {localizeShopItemName(activeOrder.itemName, lang)} · {providerLabel(activeOrder.provider, t)}
                     </span>
-                    <span className={SHOP_ORDER_BADGE[activeOrder.status].className}>
-                      {SHOP_ORDER_BADGE[activeOrder.status].label}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {activeOrder.testMode && <span className="badge">{t('common.testBadge')}</span>}
+                      <span className={SHOP_ORDER_BADGE[activeOrder.status].className}>
+                        {orderStatusLabel(activeOrder.status, t)}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-[var(--muted)]">
-                    Số tiền:{' '}
+                    {t('shop.amountLabel')}{' '}
                     <strong className="tabular font-mono text-[var(--text)]">
-                      {activeOrder.provider === 'sepolia_eth' && activeOrder.expectedWei
-                        ? `${formatEthExact(BigInt(activeOrder.expectedWei))} ETH (${formatVnd(activeOrder.amountVnd)})`
-                        : formatVnd(activeOrder.amountVnd)}
+                      {formatOrderAmount(activeOrder, formatVnd)}
                     </strong>
                   </p>
                   {activeOrder.statusNote && (
                     <p className="text-[var(--muted)] leading-relaxed">{activeOrder.statusNote}</p>
                   )}
+                </div>
+              )}
+
+              {activeOrder.status === 'pending' && activeOrder.provider === 'paypal' && (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleRetryPaypalCapture(activeOrder.id)}
+                    className="btn-primary w-full"
+                  >
+                    {busyAction ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw size={14} aria-hidden="true" />
+                    )}
+                    <span>{t('shop.retryPaypalCheck')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => requestCancelOrder(activeOrder)}
+                    className="btn-secondary w-full"
+                  >
+                    {t('shop.cancelOrder')}
+                  </button>
                 </div>
               )}
 
@@ -753,7 +971,7 @@ export default function VndShop() {
                     onClick={() => requestCancelOrder(activeOrder)}
                     className="btn-secondary w-full"
                   >
-                    Hủy đơn
+                    {t('shop.cancelOrder')}
                   </button>
                 </div>
               )}
@@ -762,19 +980,19 @@ export default function VndShop() {
                 <div className="space-y-3">
                   <div className="p-3 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] space-y-1 text-[var(--muted)]">
                     <p>
-                      Ví nhận (chủ sàn Sepolia):{' '}
+                      {t('shop.ethRecipientLabel')}{' '}
                       <code className="font-mono text-[var(--text)]">
                         {activeOrder.payToAddress ? shortAddr(activeOrder.payToAddress) : '—'}
                       </code>
                     </p>
                     <p>
-                      Cần chuyển:{' '}
+                      {t('shop.ethNeedTransferLabel')}{' '}
                       <strong className="tabular font-mono text-[var(--text)]">
                         {activeOrder.expectedWei
                           ? `${formatEthExact(BigInt(activeOrder.expectedWei))} ETH`
                           : '—'}
                       </strong>{' '}
-                      (mạng {ACTIVE_NETWORK.name})
+                      {t('shop.ethNetworkParen', { network: ACTIVE_NETWORK.name })}
                     </p>
                   </div>
 
@@ -786,10 +1004,7 @@ export default function VndShop() {
                   )}
 
                   {!hasInjectedWallet ? (
-                    <p className="text-[var(--down)]">
-                      Chưa phát hiện ví MetaMask trong trình duyệt. Bạn vẫn có thể chuyển ETH từ ví
-                      khác rồi dán mã giao dịch (0x…) vào ô dưới để xác nhận.
-                    </p>
+                    <p className="text-[var(--down)]">{t('shop.ethNoMetamask')}</p>
                   ) : !walletAddr ? (
                     <button
                       type="button"
@@ -798,7 +1013,7 @@ export default function VndShop() {
                       className="btn-primary w-full"
                     >
                       <Wallet size={14} aria-hidden="true" />
-                      <span>Kết nối MetaMask để thanh toán ETH</span>
+                      <span>{t('shop.ethConnectMetamask')}</span>
                     </button>
                   ) : isWrongNetwork ? (
                     <button
@@ -807,7 +1022,7 @@ export default function VndShop() {
                       onClick={() => void switchNetwork()}
                       className="btn-primary w-full"
                     >
-                      <span>Chuyển MetaMask sang mạng {ACTIVE_NETWORK.name}</span>
+                      <span>{t('shop.ethSwitchNetwork', { network: ACTIVE_NETWORK.name })}</span>
                     </button>
                   ) : (
                     <button
@@ -821,7 +1036,7 @@ export default function VndShop() {
                       ) : (
                         <Wallet size={14} />
                       )}
-                      <span>Gửi ETH Sepolia qua MetaMask</span>
+                      <span>{t('shop.ethSendViaMetamask')}</span>
                     </button>
                   )}
 
@@ -830,7 +1045,7 @@ export default function VndShop() {
                       htmlFor="shop-manual-tx"
                       className="block text-[11px] text-[var(--muted)]"
                     >
-                      Đã chuyển ETH trước đó? Dán mã giao dịch (Tx Hash) để đối soát:
+                      {t('shop.ethManualLabel')}
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -848,7 +1063,7 @@ export default function VndShop() {
                         onClick={() => void handleVerifyEthHash()}
                         className="btn-secondary shrink-0"
                       >
-                        Kiểm tra
+                        {t('shop.ethCheckBtn')}
                       </button>
                     </div>
                   </div>
@@ -859,14 +1074,14 @@ export default function VndShop() {
                     onClick={() => void handleCancelOrder(activeOrder.id)}
                     className="btn-secondary w-full"
                   >
-                    Hủy đơn này
+                    {t('shop.ethCancelThisOrder')}
                   </button>
                 </div>
               )}
 
               {activeOrder.status === 'completed' && activeOrder.claimCode && (
                 <div className="p-3.5 rounded-[6px] bg-[var(--up-soft)] border border-[var(--up-border)] space-y-2 text-center">
-                  <p className="text-[var(--up)] font-medium">Mua thành công! Mã sở hữu của bạn:</p>
+                  <p className="text-[var(--up)] font-medium">{t('shop.buySuccessTitle')}</p>
                   <p className="font-mono text-base font-bold tracking-wider text-[var(--text)]">
                     {activeOrder.claimCode}
                   </p>
@@ -877,7 +1092,7 @@ export default function VndShop() {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)] hover:underline"
                     >
-                      <span>Xem giao dịch trên Sepolia Etherscan</span>
+                      <span>{t('common.viewOnSepoliaEtherscan')}</span>
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   )}
@@ -888,7 +1103,11 @@ export default function VndShop() {
                       className="btn-secondary"
                     >
                       {copiedId === activeOrder.id ? <Check size={13} /> : <Copy size={13} />}
-                      <span>{copiedId === activeOrder.id ? 'Đã sao chép' : 'Sao chép mã'}</span>
+                      <span>
+                        {copiedId === activeOrder.id
+                          ? t('shop.copiedCodeBtn')
+                          : t('shop.copyCodeBtn')}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -899,18 +1118,19 @@ export default function VndShop() {
               <div className="p-3.5 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] space-y-1">
                 <p className="text-[var(--muted)]">{selectedItem.subtitle}</p>
                 <p className="text-[var(--muted)]">
-                  Giá:{' '}
-                  <strong className="tabular font-mono text-base text-[var(--text)]">
-                    {formatVnd(selectedItem.priceVnd)}
-                  </strong>{' '}
-                  · ≈ {formatEthExact(BigInt(selectedItem.priceWei))} ETH · Còn {selectedItem.stock}{' '}
-                  bản
+                  {t('shop.priceSummary', {
+                    vnd: formatVnd(selectedItem.priceVnd),
+                    eth: formatEthExact(BigInt(selectedItem.priceWei)),
+                    stock: selectedItem.stock,
+                  })}
                 </p>
               </div>
               <p className="text-[var(--muted)] leading-relaxed">
-                Đây là <strong>ấn bản số ngoài chuỗi</strong>: bạn nhận mã sở hữu, không phải NFT.
-                {methods.bankTransfer ? ' Chuyển khoản ngân hàng là tiền thật.' : ''} Chọn phương
-                thức thanh toán:
+                {t('shop.offChainIntroLead')}
+                <strong>{t('shop.offChainIntroStrong')}</strong>
+                {t('shop.offChainIntroRest')}
+                {methods.bankTransfer ? t('shop.offChainRealMoneyNote') : ''}
+                {t('shop.chooseMethodPrompt')}
               </p>
 
               <div className="space-y-2.5">
@@ -927,10 +1147,42 @@ export default function VndShop() {
                       ) : (
                         <QrCode size={15} aria-hidden="true" />
                       )}
-                      <span>Chuyển khoản ngân hàng (VietQR)</span>
+                      <span>{t('shop.provider_bank_transfer')}</span>
                     </span>
-                    <span className="font-mono text-xs">QR động</span>
+                    <span className="font-mono text-xs">{t('shop.dynamicQrBadge')}</span>
                   </button>
+                )}
+
+                {methods.paypal && selectedItem.priceUsd && (
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => void handleCreateOrder('paypal')}
+                      className="btn-secondary w-full justify-between py-2.5 px-4"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {busyAction ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <Globe size={15} aria-hidden="true" />
+                        )}
+                        <span>{t('shop.provider_paypal')}</span>
+                      </span>
+                      <span className="tabular font-mono text-xs text-[var(--text)]">
+                        {selectedItem.priceUsd} USD
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-[var(--muted)] leading-relaxed px-1">
+                      {t('shop.paypalRateLine', {
+                        usd: selectedItem.priceUsd,
+                        rate: formatVnd(paypalInfo ? paypalInfo.vndPerUsd : 25_000),
+                      })}{' '}
+                      {paypalInfo?.env === 'live'
+                        ? t('shop.paypalLiveHint')
+                        : t('shop.paypalSandboxHint')}
+                    </p>
+                  </div>
                 )}
 
                 {methods.vnpay && (
@@ -942,9 +1194,11 @@ export default function VndShop() {
                   >
                     <span className="inline-flex items-center gap-2">
                       <Landmark size={15} aria-hidden="true" />
-                      <span>VNPay ATM / QR</span>
+                      <span>{t('shop.vnpayOption')}</span>
                     </span>
-                    <span className="font-mono text-xs text-[var(--muted)]">Sandbox</span>
+                    <span className="font-mono text-xs text-[var(--muted)]">
+                      {t('shop.sandboxBadge')}
+                    </span>
                   </button>
                 )}
 
@@ -957,9 +1211,11 @@ export default function VndShop() {
                   >
                     <span className="inline-flex items-center gap-2">
                       <Smartphone size={15} aria-hidden="true" />
-                      <span>Ví MoMo</span>
+                      <span>{t('shop.momoOption')}</span>
                     </span>
-                    <span className="font-mono text-xs text-[var(--muted)]">Sandbox</span>
+                    <span className="font-mono text-xs text-[var(--muted)]">
+                      {t('shop.sandboxBadge')}
+                    </span>
                   </button>
                 )}
 
@@ -976,7 +1232,7 @@ export default function VndShop() {
                   >
                     <span className="inline-flex items-center gap-2">
                       <Wallet size={15} aria-hidden="true" />
-                      <span>Ví ETH Sepolia (MetaMask)</span>
+                      <span>{t('shop.provider_sepolia_eth')}</span>
                     </span>
                     <span className="font-mono text-xs text-[var(--muted)]">
                       {formatEthExact(BigInt(selectedItem.priceWei))} ETH
@@ -995,13 +1251,10 @@ export default function VndShop() {
           if (!busyAction) setConfirmCancelBankOrderId(null)
         }}
         disableClose={busyAction}
-        title="Xác nhận hủy đơn chuyển khoản"
+        title={t('shop.confirmCancelBankTitle')}
       >
         <div className="space-y-4 text-xs">
-          <p className="text-[var(--text)] leading-relaxed">
-            Bạn chưa chuyển khoản phải không? Nếu đã chuyển, đừng hủy — đơn sẽ tự hoàn tất khi tiền
-            về.
-          </p>
+          <p className="text-[var(--text)] leading-relaxed">{t('shop.confirmCancelBankBody')}</p>
           <div className="flex gap-2">
             <button
               type="button"
@@ -1009,7 +1262,7 @@ export default function VndShop() {
               onClick={() => setConfirmCancelBankOrderId(null)}
               className="btn-primary flex-1"
             >
-              Giữ lại đơn
+              {t('shop.keepOrderBtn')}
             </button>
             <button
               type="button"
@@ -1020,7 +1273,7 @@ export default function VndShop() {
               className="btn-secondary flex-1"
             >
               {busyAction ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-              <span>Chưa chuyển, hủy đơn</span>
+              <span>{t('shop.confirmCancelBankBtn')}</span>
             </button>
           </div>
         </div>

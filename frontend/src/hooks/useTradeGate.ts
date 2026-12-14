@@ -1,6 +1,5 @@
 import { useWallet } from '../context/WalletContext'
-import { WALLET_LOCKED_ACTION_NOTE } from '../lib/walletLockApi'
-import { KYC_ACTION_NOTE } from '../lib/kycApi'
+import { useI18n } from '../i18n'
 
 export interface TradeGate {
   blocked: boolean
@@ -9,13 +8,14 @@ export interface TradeGate {
 }
 
 export function useTradeGate(): TradeGate {
+  const { t } = useI18n()
   const { walletLocked, walletKycVerified, kycRequired } = useWallet()
 
   if (walletLocked) {
     return {
       blocked: true,
       reason: 'locked',
-      note: WALLET_LOCKED_ACTION_NOTE,
+      note: t('common.walletLockedActionNote'),
     }
   }
 
@@ -23,7 +23,7 @@ export function useTradeGate(): TradeGate {
     return {
       blocked: true,
       reason: 'kyc',
-      note: KYC_ACTION_NOTE,
+      note: t('common.kycActionNote'),
     }
   }
 

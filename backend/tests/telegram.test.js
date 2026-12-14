@@ -538,8 +538,8 @@ describe('Bot Telegram nhận cảnh báo (backend/src/notify/telegram.js)', () 
           consent,
         },
       ]);
-      userCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[0])}`;
-      adminCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[1])}`;
+      userCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[0], 'password')}`;
+      adminCookie = `atelier_sid=${await createSession(t.db, ins.insertedIds[1], 'wallet')}`;
 
       const mock = createMockFetch(async (url) => {
         if (url.includes('/getUpdates')) {

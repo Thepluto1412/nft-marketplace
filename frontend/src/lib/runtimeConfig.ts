@@ -1,4 +1,6 @@
 import { ACTIVE_NETWORK } from '../chain/networks'
+import { getCurrentLang } from '../i18n/store'
+import type { Lang } from '../i18n/types'
 
 export interface RuntimeConfig {
   chainId: number
@@ -35,6 +37,10 @@ export interface RuntimeConfig {
   oauth?: {
     google: boolean
     github: boolean
+  }
+  captcha?: {
+    provider: 'pow' | 'recaptcha'
+    siteKey?: string
   }
   fiatSandbox?: {
     vnpay: boolean
@@ -116,16 +122,26 @@ export function loadRuntimeConfig(): Promise<RuntimeConfig | null> {
   return cachedPromise
 }
 
-export function findConfigMismatch(rc: RuntimeConfig): string[] {
+export function findConfigMismatch(rc: RuntimeConfig, lang: Lang = getCurrentLang()): string[] {
   const issues: string[] = []
   if (rc.chainId !== ACTIVE_NETWORK.chainId) {
-    issues.push(`Chain ID máy chủ báo ${rc.chainId}, giao diện dùng ${ACTIVE_NETWORK.chainId}`)
+    issues.push(
+      lang === 'en'
+        ? `Server reported chain ID ${rc.chainId}, UI uses ${ACTIVE_NETWORK.chainId}`
+        : `Chain ID máy chủ báo ${rc.chainId}, giao diện dùng ${ACTIVE_NETWORK.chainId}`,
+    )
   }
   if (rc.contracts.myNft.toLowerCase() !== ACTIVE_NETWORK.myNftAddress.toLowerCase()) {
-    issues.push('Địa chỉ hợp đồng MyNFT khác nhau')
+    issues.push(
+      lang === 'en' ? 'MyNFT contract address mismatch' : 'Địa chỉ hợp đồng MyNFT khác nhau',
+    )
   }
   if (rc.contracts.marketplace.toLowerCase() !== ACTIVE_NETWORK.marketAddress.toLowerCase()) {
-    issues.push('Địa chỉ hợp đồng Marketplace khác nhau')
+    issues.push(
+      lang === 'en'
+        ? 'Marketplace contract address mismatch'
+        : 'Địa chỉ hợp đồng Marketplace khác nhau',
+    )
   }
   return issues
 }

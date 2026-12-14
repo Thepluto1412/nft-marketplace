@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useToast } from '../context/ToastContext'
+import { useI18n, type I18nKey } from '../i18n'
+import { errorText } from '../lib/errorText'
 import {
   REPORT_REASON_LABELS,
   TEXT_LIMITS,
@@ -18,6 +20,14 @@ interface ReportNftModalProps {
 
 const REPORT_REASONS = Object.keys(REPORT_REASON_LABELS) as ReportReason[]
 
+const REPORT_REASON_KEYS: Record<ReportReason, I18nKey> = {
+  illegal: 'nft.reportReasonIllegal',
+  copyright: 'nft.reportReasonCopyright',
+  offensive: 'nft.reportReasonOffensive',
+  scam: 'nft.reportReasonScam',
+  other: 'nft.reportReasonOther',
+}
+
 export default function ReportNftModal({
   open,
   tokenId,
@@ -25,6 +35,7 @@ export default function ReportNftModal({
   onClose,
   onSubmitted,
 }: ReportNftModalProps) {
+  const { t } = useI18n()
   const { showToast } = useToast()
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [details, setDetails] = useState('')
@@ -57,14 +68,10 @@ export default function ReportNftModal({
         details: trimmedDetails ? trimmedDetails : undefined,
       })
       onSubmitted()
-      showToast(
-        'success',
-        'Đã gửi báo cáo',
-        'Quản trị viên sẽ xem xét. Theo dõi kết quả ở Trung tâm hỗ trợ.',
-      )
+      showToast('success', t('nft.reportSubmittedTitle'), t('nft.reportSubmittedMsg'))
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể gửi báo cáo.')
+      setErrorMsg(errorText(err, t, 'nft.reportSubmitFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -77,7 +84,7 @@ export default function ReportNftModal({
         if (!submitting) onClose()
       }}
       disableClose={submitting}
-      title="Báo cáo vi phạm"
+      title={t('nft.reportModalTitle')}
       subtitle={lot}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 text-xs">
@@ -91,7 +98,7 @@ export default function ReportNftModal({
         )}
 
         <fieldset className="space-y-2">
-          <legend className="font-medium text-[var(--text)] mb-1">Lý do</legend>
+          <legend className="font-medium text-[var(--text)] mb-1">{t('nft.reportReasonLegend')}</legend>
           <div className="space-y-1.5">
             {REPORT_REASONS.map((key) => (
               <label
@@ -107,7 +114,7 @@ export default function ReportNftModal({
                   onChange={() => setReason(key)}
                   className="mt-0.5 accent-[var(--accent)] cursor-pointer"
                 />
-                <span className="text-[var(--text)]">{REPORT_REASON_LABELS[key]}</span>
+                <span className="text-[var(--text)]">{t(REPORT_REASON_KEYS[key])}</span>
               </label>
             ))}
           </div>
@@ -117,8 +124,8 @@ export default function ReportNftModal({
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="report-details-input" className="font-medium text-[var(--text)]">
               {reason === 'other'
-                ? 'Mô tả thêm (bắt buộc, ít nhất 10 ký tự)'
-                : 'Mô tả thêm'}
+                ? t('nft.reportDetailsRequired', { min: TEXT_LIMITS.details.minForOther })
+                : t('nft.reportDetailsOptionalShort')}
             </label>
             <span className="tabular font-mono text-[var(--muted)]">
               {details.length}/{TEXT_LIMITS.details.max}
@@ -135,13 +142,11 @@ export default function ReportNftModal({
             className="w-full p-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:border-[var(--accent)] transition-colors duration-180"
           />
           <p id="report-details-hint" className="text-[var(--muted)] leading-relaxed">
-            Nêu cụ thể điều vi phạm, ví dụ đường dẫn tới tác phẩm gốc nếu là vi phạm quyền tác giả. Không ghi thông tin cá nhân.
+            {t('nft.reportDetailsHint')}
           </p>
         </div>
 
-        <p className="text-[var(--muted)] leading-relaxed">
-          Báo cáo gửi kèm tài khoản của bạn và chỉ quản trị viên xem được.
-        </p>
+        <p className="text-[var(--muted)] leading-relaxed">{t('nft.reportPrivacyNote')}</p>
 
         <div className="flex gap-2 pt-1">
           <button
@@ -150,10 +155,10 @@ export default function ReportNftModal({
             disabled={submitting}
             className="btn-secondary flex-1"
           >
-            Hủy
+            {t('common.cancel')}
           </button>
           <button type="submit" disabled={!canSubmit} className="btn-danger flex-1">
-            {submitting ? 'Đang gửi…' : 'Gửi báo cáo'}
+            {submitting ? t('nft.reportSubmittingBtn') : t('nft.reportSubmitBtn')}
           </button>
         </div>
       </form>

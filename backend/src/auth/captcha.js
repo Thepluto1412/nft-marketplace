@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { ApiError } = require('../api/errors');
 const { COLLECTIONS, isDuplicateKey } = require('../db');
+const { createRecaptchaVerifier, resolveExpectedHostnames } = require('./recaptcha');
 
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 const NONCE_RE = /^\d{1,12}$/;
@@ -140,8 +141,61 @@ function createCaptcha({ secret, difficulty = 18, ttlMs = 120000, now = () => Da
   return { issue, verify };
 }
 
+/**
+ * Bộ kiểm tra chống máy thống nhất: tự chọn Google reCAPTCHA hoặc proof-of-work theo cấu hình.
+ */
+function createCaptchaGuard({ config, fetchImpl = fetch, now = () => Date.now() }) {
+  const provider =
+    config?.captchaProvider === 'recaptcha' && config?.recaptcha?.secretKey
+      ? 'recaptcha'
+      : 'pow';
+
+  if (provider === 'recaptcha') {
+    const expectedHostnames =
+      Array.isArray(config.recaptcha.expectedHostnames) &&
+      config.recaptcha.expectedHostnames.length > 0
+        ? config.recaptcha.expectedHostnames
+        : resolveExpectedHostnames(config.publicOrigin);
+    const verifier = createRecaptchaVerifier({
+      secret: config.recaptcha.secretKey,
+      expectedHostnames,
+      fetchImpl: typeof fetchImpl === 'function' ? fetchImpl : fetch,
+      now,
+    });
+    return {
+      provider: 'recaptcha',
+      issue() {
+        throw new ApiError(
+          409,
+          'CAPTCHA_PROVIDER_RECAPTCHA',
+          'Máy chủ đang dùng Google reCAPTCHA, không phát bài toán chống máy.',
+        );
+      },
+      async verify(_db, token, _purpose, { remoteIp } = {}) {
+        await verifier.verify(token, { remoteIp });
+      },
+    };
+  }
+
+  const pow = createCaptcha({
+    secret: config.captchaSecret,
+    difficulty: config.captchaDifficulty,
+    now,
+  });
+  return {
+    provider: 'pow',
+    issue(purpose) {
+      return pow.issue(purpose);
+    },
+    async verify(db, captcha, purpose) {
+      await pow.verify(db, captcha, purpose);
+    },
+  };
+}
+
 module.exports = {
   createCaptcha,
+  createCaptchaGuard,
   leadingZeroBits,
   solveChallenge,
 };

@@ -14,7 +14,7 @@ const {
   getDummyHash,
   withHashSlot,
 } = require('../auth/password');
-const { createCaptcha } = require('../auth/captcha');
+const { createCaptchaGuard } = require('../auth/captcha');
 const {
   newNonce,
   buildSiweMessage,
@@ -27,6 +27,7 @@ const {
   clearSessionCookie,
   attachUser,
   getOwnerAddress,
+  isOwnerWalletUser,
   toPublicUser,
   hashToken,
 } = require('../auth/sessions');
@@ -185,26 +186,41 @@ function consentRequiredError() {
 /**
  * Router xác thực tài khoản gắn tại /api/auth.
  */
-function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
+function createAuthRouter({
+  db,
+  config,
+  rateLimits = {},
+  notifier = null,
+  recaptchaFetcher = null,
+  now = Date.now,
+}) {
   const router = express.Router();
   const mode = config.mode ?? 'IDS';
   const authLimiter = createRateLimiter('auth', { db, overrides: rateLimits, mode });
-  const captcha = createCaptcha({
-    secret: config.captchaSecret,
-    difficulty: config.captchaDifficulty,
+  const captcha = createCaptchaGuard({
+    config,
+    fetchImpl: typeof recaptchaFetcher === 'function' ? recaptchaFetcher : fetch,
+    now,
   });
 
   const needPassword = requireFeature(config, 'passwordLogin');
   const needWallet = requireFeature(config, 'walletLogin');
-  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin', 'oauthLogin', 'email']);
+  const needAnyLogin = requireAnyFeature(config, ['passwordLogin', 'walletLogin', 'oauthLogin']);
 
   router.get('/captcha', needAnyLogin, (req, res) => {
+    if (captcha.provider === 'recaptcha') {
+      throw new ApiError(
+        409,
+        'CAPTCHA_PROVIDER_RECAPTCHA',
+        'Máy chủ đang dùng Google reCAPTCHA, không phát bài toán chống máy.',
+      );
+    }
     const query = parseQuery(req.query, {
-      purpose: oneOf(['login', 'register', 'forgot', 'email-login']),
+      purpose: oneOf(['login', 'register', 'forgot']),
     });
     if (!query.purpose) {
       throw validationError([
-        { field: 'purpose', message: 'phải là một trong: login, register, forgot, email-login' },
+        { field: 'purpose', message: 'phải là một trong: login, register, forgot' },
       ]);
     }
     res.json(captcha.issue(query.purpose));
@@ -231,7 +247,7 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
       throw consentRequiredError();
     }
 
-    await captcha.verify(db, body.captcha, 'register');
+    await captcha.verify(db, body.captcha, 'register', { remoteIp: req.ip });
 
     const existing = await db
       .collection(COLLECTIONS.users)
@@ -271,10 +287,10 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
       throw err;
     }
 
-    const token = await createSession(db, userDoc._id);
+    const token = await createSession(db, userDoc._id, 'password');
     setSessionCookie(res, token, config);
     const ownerAddress = await getOwnerAddress(db);
-    res.status(201).json({ user: toPublicUser(userDoc, ownerAddress) });
+    res.status(201).json({ user: toPublicUser(userDoc, ownerAddress, 'password') });
   });
 
   router.post('/login', needPassword, authLimiter, async (req, res) => {
@@ -305,7 +321,7 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
     }
 
     if ((uDoc?.fails ?? 0) >= CAPTCHA_AFTER || (ipDoc?.fails ?? 0) >= CAPTCHA_AFTER) {
-      await captcha.verify(db, body.captcha, 'login');
+      await captcha.verify(db, body.captcha, 'login', { remoteIp: req.ip });
     }
 
     const userQuery = body.username.includes('@')
@@ -397,10 +413,10 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
         .updateOne({ _id: user._id }, { $set: { lastLoginAt: loginAt } }),
     ]);
 
-    const token = await createSession(db, user._id);
+    const token = await createSession(db, user._id, 'password');
     setSessionCookie(res, token, config);
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(user, ownerAddress, 'password') });
   });
 
   router.post('/login/2fa', needAnyLogin, authLimiter, async (req, res) => {
@@ -433,15 +449,12 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
         ? 'wallet'
         : ticketDoc.method === 'oauth'
           ? 'oauth'
-          : ticketDoc.method === 'email'
-            ? 'email'
-            : 'password';
+          : 'password';
     const disabled = config?.disabledFeatures ?? [];
     if (
       (method === 'wallet' && disabled.includes('walletLogin')) ||
       (method === 'password' && disabled.includes('passwordLogin')) ||
-      (method === 'oauth' && disabled.includes('oauthLogin')) ||
-      (method === 'email' && disabled.includes('email'))
+      (method === 'oauth' && disabled.includes('oauthLogin'))
     ) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(404, 'FEATURE_DISABLED', 'Tính năng này đang tắt');
@@ -450,11 +463,7 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
     const user = await db.collection(COLLECTIONS.users).findOne({ _id: ticketDoc.userId });
     const hasLinkedOAuth = Boolean(user?.oauth?.google?.sub || user?.oauth?.github?.sub);
     const methodMatches =
-      method === 'oauth'
-        ? hasLinkedOAuth
-        : method === 'email'
-          ? Boolean(user?.emailVerified === true && user?.email)
-          : user?.kind === method;
+      method === 'oauth' ? hasLinkedOAuth : user?.kind === method;
     if (!user || !methodMatches || user.twoFactor?.enabled !== true) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw new ApiError(
@@ -467,6 +476,16 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
     if (isAccountLocked(user)) {
       await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
       throw accountLockedError(user);
+    }
+
+    const ownerAddress = await getOwnerAddress(db);
+    if (method === 'oauth' && isOwnerWalletUser(user, ownerAddress)) {
+      await db.collection(COLLECTIONS.loginTickets).deleteOne({ _id: ticketId });
+      throw new ApiError(
+        403,
+        'OAUTH_ADMIN_NOT_ALLOWED',
+        'Tài khoản chủ sàn chỉ đăng nhập bằng ví.',
+      );
     }
 
     const recentFailures = getRecentTwoFaFailures(user, nowMs);
@@ -552,10 +571,9 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
       { returnDocument: 'after' },
     );
 
-    const token = await createSession(db, user._id);
+    const token = await createSession(db, user._id, method);
     setSessionCookie(res, token, config);
-    const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(updatedUser ?? user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(updatedUser ?? user, ownerAddress, method) });
   });
 
   router.post('/siwe/nonce', needWallet, async (req, res) => {
@@ -689,10 +707,10 @@ function createAuthRouter({ db, config, rateLimits = {}, notifier = null }) {
       .collection(COLLECTIONS.users)
       .updateOne({ _id: user._id }, { $set: { lastLoginAt: now } });
 
-    const token = await createSession(db, user._id);
+    const token = await createSession(db, user._id, 'wallet');
     setSessionCookie(res, token, config);
     const ownerAddress = await getOwnerAddress(db);
-    res.status(200).json({ user: toPublicUser(user, ownerAddress) });
+    res.status(200).json({ user: toPublicUser(user, ownerAddress, 'wallet') });
   });
 
   router.post('/logout', attachUser({ db }), async (req, res) => {

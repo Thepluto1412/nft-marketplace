@@ -1,13 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, MailCheck } from 'lucide-react'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { useI18n } from '../i18n'
+import { errorText } from '../lib/errorText'
 import {
   confirmPasswordReset,
   requestPasswordReset,
   type ForgotPasswordResponse,
 } from '../lib/emailApi'
 import { ApiRequestError } from '../lib/http'
+import RecaptchaBox, { type RecaptchaBoxHandle } from '../components/RecaptchaBox'
 
 function countPasswordClasses(pw: string): number {
   let count = 0
@@ -33,6 +36,7 @@ type Step = 'request' | 'sent' | 'reset' | 'done'
 
 export default function ForgotPassword() {
   const { config, status: configStatus } = useRuntimeConfig()
+  const { t } = useI18n()
   const [step, setStep] = useState<Step>('request')
 
   const [email, setEmail] = useState('')
@@ -47,10 +51,17 @@ export default function ForgotPassword() {
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [doneMessage, setDoneMessage] = useState<string | null>(null)
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null)
+  const recaptchaRef = useRef<RecaptchaBoxHandle>(null)
+
+  const isRecaptcha =
+    config?.captcha?.provider === 'recaptcha' && Boolean(config.captcha.siteKey)
 
   useEffect(() => {
-    document.title = 'Quên mật khẩu — Atalier'
+    document.title = t('auth.forgotPageTitle')
+  }, [t])
+
+  useEffect(() => {
     const urlToken = readTokenFromLocation()
     if (urlToken) {
       setToken(urlToken)
@@ -73,18 +84,27 @@ export default function ForgotPassword() {
 
   const handleRequest = async (e: FormEvent) => {
     e.preventDefault()
-    if (!email.trim() || busy) return
+    if (!email.trim() || busy || configStatus === 'loading' || (isRecaptcha && !recaptchaToken)) return
     setError(null)
     setBusy(true)
     setStageText(null)
     try {
-      const res = await requestPasswordReset(email.trim(), () => {
-        setStageText('Đang xác minh chống máy tự động…')
-      })
+      const res = await requestPasswordReset(
+        email.trim(),
+        () => {
+          setStageText(t('auth.loginSolvingCaptcha'))
+        },
+        isRecaptcha ? (recaptchaToken ?? '') : undefined,
+      )
       setRequestResult(res)
+      setRecaptchaToken(null)
       setStep('sent')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể gửi yêu cầu đặt lại mật khẩu.')
+      if (isRecaptcha) {
+        recaptchaRef.current?.reset()
+        setRecaptchaToken(null)
+      }
+      setError(errorText(err, t, 'auth.forgotRequestError'))
     } finally {
       setBusy(false)
       setStageText(null)
@@ -105,8 +125,7 @@ export default function ForgotPassword() {
     setError(null)
     setBusy(true)
     try {
-      const res = await confirmPasswordReset(token.trim(), newPassword)
-      setDoneMessage(res.message)
+      await confirmPasswordReset(token.trim(), newPassword)
       setToken('')
       setNewPassword('')
       setConfirmPassword('')
@@ -115,7 +134,7 @@ export default function ForgotPassword() {
       if (err instanceof ApiRequestError && err.code === 'VALIDATION_ERROR' && err.details?.length) {
         setError(err.details.map((d) => d.message).join('; '))
       } else {
-        setError(err instanceof Error ? err.message : 'Không thể đặt lại mật khẩu.')
+        setError(errorText(err, t, 'auth.forgotResetError'))
       }
     } finally {
       setBusy(false)
@@ -129,30 +148,28 @@ export default function ForgotPassword() {
         className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)]"
       >
         <ArrowLeft size={14} aria-hidden="true" />
-        <span>Quay lại đăng nhập</span>
+        <span>{t('auth.forgotBackToLogin')}</span>
       </Link>
 
       <section className="panel-surface p-6 space-y-5">
         <header className="space-y-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-            Tài khoản Atalier
+            {t('auth.forgotEyebrow')}
           </p>
           <div className="flex items-center gap-2">
             <KeyRound size={18} className="text-[var(--accent)]" aria-hidden="true" />
             <h1 className="font-sans font-semibold text-xl text-[var(--text)]">
-              {step === 'reset' ? 'Thiết lập mật khẩu mới' : 'Quên mật khẩu?'}
+              {step === 'reset' ? t('auth.forgotResetHeading') : t('auth.forgotHeading')}
             </h1>
           </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            {step === 'reset'
-              ? 'Nhập mật khẩu mới cho tài khoản của bạn. Sau khi đổi xong, mọi phiên đăng nhập cũ sẽ tự động đăng xuất.'
-              : 'Nhập email đã xác minh (KYC mức 1) của tài khoản mật khẩu để nhận liên kết đặt lại mật khẩu dùng một lần.'}
+            {step === 'reset' ? t('auth.forgotResetSubtitle') : t('auth.forgotSubtitle')}
           </p>
         </header>
 
         {!enabled ? (
           <p className="text-xs text-[var(--muted)]">
-            Tính năng đặt lại mật khẩu qua email hiện đang tắt trên máy chủ.
+            {t('auth.forgotDisabledNotice')}
           </p>
         ) : step === 'done' ? (
           <div className="space-y-4 text-xs">
@@ -160,39 +177,39 @@ export default function ForgotPassword() {
               role="status"
               className="p-3 rounded-[6px] bg-[var(--up-soft)] border border-[var(--up-border)] text-[var(--up)] leading-relaxed"
             >
-              {doneMessage}
+              {t('auth.forgotResetSuccess')}
             </div>
             <Link to="/login" className="btn-primary w-full justify-center">
-              Đăng nhập bằng mật khẩu mới
+              {t('auth.forgotLoginWithNewPwBtn')}
             </Link>
           </div>
         ) : step === 'sent' ? (
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-[8px] bg-[var(--raised)] border border-[var(--line)] space-y-2">
               <MailCheck size={22} className="text-[var(--accent)]" aria-hidden="true" />
-              <h2 className="font-semibold text-sm text-[var(--text)]">Hướng dẫn khôi phục</h2>
+              <h2 className="font-semibold text-sm text-[var(--text)]">
+                {t('auth.forgotSentHeading')}
+              </h2>
               <p className="text-[var(--muted)] leading-relaxed">
-                {requestResult?.message ??
-                  'Nếu email này đã được xác minh cho một tài khoản mật khẩu, liên kết đặt lại mật khẩu đã được gửi.'}{' '}
-                Liên kết có hiệu lực trong 15 phút và chỉ dùng được một lần.
+                {t('auth.forgotSentDesc')}
               </p>
             </div>
 
             {requestResult?.simulated && requestResult.previewToken && (
               <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] space-y-2.5 leading-relaxed">
-                <p>{requestResult.notice}</p>
+                <p>{t('auth.forgotMockTokenNotice')}</p>
                 <button
                   type="button"
                   onClick={handleOpenPreviewLink}
                   className="btn-primary w-full"
                 >
-                  Mở liên kết đặt lại mật khẩu (mô phỏng)
+                  {t('auth.forgotOpenResetLink')}
                 </button>
               </div>
             )}
 
             <Link to="/login" className="btn-secondary w-full justify-center">
-              Quay lại đăng nhập
+              {t('auth.forgotBackToLogin')}
             </Link>
 
             <button
@@ -204,7 +221,7 @@ export default function ForgotPassword() {
               }}
               className="w-full text-center text-[var(--muted)] hover:text-[var(--text)] underline"
             >
-              Hoặc nhập mã đặt lại thủ công
+              {t('auth.forgotManualTokenBtn')}
             </button>
           </div>
         ) : (
@@ -222,14 +239,15 @@ export default function ForgotPassword() {
               <form onSubmit={(e) => void handleRequest(e)} className="space-y-4 text-xs">
                 {config?.email?.simulated !== false && (
                   <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-[var(--warn)] leading-relaxed">
-                    Máy chủ đang ở chế độ gửi email <strong>mô phỏng</strong> (chưa bật Resend nên
-                    chưa gửi thư tới hộp thư thật).
+                    {t('auth.forgotSimulatedBannerPrefix')}
+                    <strong>{t('auth.forgotSimulatedBannerMode')}</strong>
+                    {t('auth.forgotSimulatedBannerSuffix')}
                   </div>
                 )}
 
                 <div className="space-y-1.5">
                   <label htmlFor="forgot-email" className="block font-medium text-[var(--text)]">
-                    Email đã xác minh
+                    {t('auth.forgotEmailLabel')}
                   </label>
                   <input
                     id="forgot-email"
@@ -237,7 +255,7 @@ export default function ForgotPassword() {
                     required
                     maxLength={120}
                     autoComplete="email"
-                    placeholder="ban@example.com"
+                    placeholder={t('auth.forgotEmailPlaceholder')}
                     value={email}
                     disabled={busy}
                     onChange={(e) => setEmail(e.target.value)}
@@ -247,9 +265,26 @@ export default function ForgotPassword() {
 
                 {stageText && <p className="text-[var(--muted)]">{stageText}</p>}
 
-                <button type="submit" disabled={busy || !email.trim()} className="btn-primary w-full">
+                {isRecaptcha && config?.captcha?.siteKey && (
+                  <RecaptchaBox
+                    ref={recaptchaRef}
+                    siteKey={config.captcha.siteKey}
+                    onToken={setRecaptchaToken}
+                  />
+                )}
+
+                <button
+                  type="submit"
+                  disabled={
+                    busy ||
+                    configStatus === 'loading' ||
+                    !email.trim() ||
+                    (isRecaptcha && !recaptchaToken)
+                  }
+                  className="btn-primary w-full"
+                >
                   {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                  <span>Gửi hướng dẫn đặt lại</span>
+                  <span>{busy ? t('auth.forgotSendingBtn') : t('auth.forgotSendBtn')}</span>
                 </button>
               </form>
             ) : (
@@ -257,7 +292,7 @@ export default function ForgotPassword() {
                 {!fromEmailLink && (
                   <div className="space-y-1.5">
                     <label htmlFor="reset-token" className="block font-medium text-[var(--text)]">
-                      Mã đặt lại mật khẩu
+                      {t('auth.forgotResetTokenLabel')}
                     </label>
                     <input
                       id="reset-token"
@@ -274,7 +309,7 @@ export default function ForgotPassword() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label htmlFor="reset-new-pw" className="block font-medium text-[var(--text)]">
-                      Mật khẩu mới
+                      {t('auth.forgotNewPasswordLabel')}
                     </label>
                     <button
                       type="button"
@@ -282,7 +317,7 @@ export default function ForgotPassword() {
                       className="inline-flex items-center gap-1 text-[var(--muted)] hover:text-[var(--text)]"
                     >
                       {showPassword ? <EyeOff size={13} /> : <Eye size={13} />}
-                      <span>{showPassword ? 'Ẩn' : 'Hiện'}</span>
+                      <span>{showPassword ? t('auth.hideShort') : t('auth.showShort')}</span>
                     </button>
                   </div>
                   <input
@@ -297,9 +332,11 @@ export default function ForgotPassword() {
                     className="w-full h-10 px-3 bg-[var(--raised)] border border-[var(--edge)] rounded-[6px] text-xs text-[var(--text)]"
                   />
                   <ul className="space-y-0.5 text-[var(--muted)] pl-4 list-disc">
-                    <li className={pwLongEnough ? 'text-[var(--up)]' : ''}>Dài 10 đến 128 ký tự</li>
+                    <li className={pwLongEnough ? 'text-[var(--up)]' : ''}>
+                      {t('auth.forgotPwRuleLen')}
+                    </li>
                     <li className={pwEnoughClasses ? 'text-[var(--up)]' : ''}>
-                      Gồm ít nhất 3 loại: chữ thường, chữ hoa, số, ký tự đặc biệt
+                      {t('auth.forgotPwRuleClasses')}
                     </li>
                   </ul>
                 </div>
@@ -309,7 +346,7 @@ export default function ForgotPassword() {
                     htmlFor="reset-confirm-pw"
                     className="block font-medium text-[var(--text)]"
                   >
-                    Nhập lại mật khẩu mới
+                    {t('auth.forgotConfirmPasswordLabel')}
                   </label>
                   <input
                     id="reset-confirm-pw"
@@ -324,7 +361,7 @@ export default function ForgotPassword() {
                   />
                   {confirmPassword && !pwMatches && (
                     <p role="alert" className="text-[var(--down)]">
-                      Mật khẩu nhập lại chưa khớp.
+                      {t('auth.forgotPasswordMismatch')}
                     </p>
                   )}
                 </div>
@@ -340,11 +377,11 @@ export default function ForgotPassword() {
                     }}
                     className="btn-secondary"
                   >
-                    Gửi lại liên kết
+                    {t('auth.forgotResendLinkBtn')}
                   </button>
                   <button type="submit" disabled={!canReset} className="btn-primary flex-1">
                     {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
-                    <span>Đặt lại mật khẩu</span>
+                    <span>{busy ? t('auth.forgotResettingBtn') : t('auth.forgotResetBtn')}</span>
                   </button>
                 </div>
               </form>

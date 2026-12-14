@@ -77,8 +77,8 @@ describe('API Giám sát & Điều khiển bảo mật (/api/admin/security)', (
     ]);
 
     const [sUser, sAdmin] = await Promise.all([
-      createSession(t.db, usersRes.insertedIds[0]),
-      createSession(t.db, usersRes.insertedIds[1]),
+      createSession(t.db, usersRes.insertedIds[0], 'password'),
+      createSession(t.db, usersRes.insertedIds[1], 'wallet'),
     ]);
     userCookie = `atelier_sid=${sUser}`;
     adminCookie = `atelier_sid=${sAdmin}`;

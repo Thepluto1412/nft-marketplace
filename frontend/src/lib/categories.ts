@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { NftMetadata } from '../data/types'
+import { getCurrentLang, translateFor, type I18nKey, type Lang } from '../i18n'
 
 export type CategoryId =
   | 'nghe-thuat-sinh'
@@ -108,8 +109,48 @@ export function categoryOf(meta: NftMetadata | null | undefined): CategoryId {
   return 'khac'
 }
 
-export function categoryInfo(id: CategoryId): CategoryInfo {
-  return CATEGORY_BY_ID.get(id) ?? CATEGORIES[CATEGORIES.length - 1]
+const CATEGORY_LABEL_KEYS: Record<CategoryId, I18nKey> = {
+  'nghe-thuat-sinh': 'common.cat_nghe_thuat_sinh',
+  'nghe-thuat-so': 'common.cat_nghe_thuat_so',
+  game: 'common.cat_game',
+  'am-nhac': 'common.cat_am_nhac',
+  've-su-kien': 'common.cat_ve_su_kien',
+  'suu-tam': 'common.cat_suu_tam',
+  'dat-ao': 'common.cat_dat_ao',
+  khac: 'common.cat_khac',
+}
+
+const CATEGORY_DESC_KEYS: Record<CategoryId, I18nKey> = {
+  'nghe-thuat-sinh': 'common.cat_nghe_thuat_sinh_desc',
+  'nghe-thuat-so': 'common.cat_nghe_thuat_so_desc',
+  game: 'common.cat_game_desc',
+  'am-nhac': 'common.cat_am_nhac_desc',
+  've-su-kien': 'common.cat_ve_su_kien_desc',
+  'suu-tam': 'common.cat_suu_tam_desc',
+  'dat-ao': 'common.cat_dat_ao_desc',
+  khac: 'common.cat_khac_desc',
+}
+
+export function categoryLabel(id: CategoryId, lang?: Lang): string {
+  const activeLang = lang ?? getCurrentLang()
+  const key = CATEGORY_LABEL_KEYS[id] ?? 'common.cat_khac'
+  return translateFor(activeLang, key)
+}
+
+export function categoryDescription(id: CategoryId, lang?: Lang): string {
+  const activeLang = lang ?? getCurrentLang()
+  const key = CATEGORY_DESC_KEYS[id] ?? 'common.cat_khac_desc'
+  return translateFor(activeLang, key)
+}
+
+export function categoryInfo(id: CategoryId, lang?: Lang): CategoryInfo {
+  const base = CATEGORY_BY_ID.get(id) ?? CATEGORIES[CATEGORIES.length - 1]
+  const activeLang = lang ?? getCurrentLang()
+  return {
+    ...base,
+    label: categoryLabel(base.id, activeLang),
+    description: categoryDescription(base.id, activeLang),
+  }
 }
 
 export function parseCategoryParam(raw: string | null): CategoryId | null {

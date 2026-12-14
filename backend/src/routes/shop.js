@@ -19,6 +19,16 @@ const {
   vndToWei,
 } = require('../payments/fiat');
 const {
+  isValidPaypalOrderId,
+  vndToUsd,
+  createPaypalOrder,
+  capturePaypalOrder,
+  getPaypalOrder,
+  verifyPaypalCapture,
+  PaypalNetworkError,
+  PaypalApiError,
+} = require('../payments/paypal');
+const {
   SHOP_ORDER_TTL_MS,
   ensureVndCatalogSeeded,
   generateShopOrderId,
@@ -30,7 +40,7 @@ const {
 const ITEM_ID_RE = /^[a-z0-9-]{3,60}$/;
 const SHOP_ORDER_ID_RE = /^ATS[A-Z0-9]{10,32}$/;
 const TX_HASH_RE = /^0x[0-9a-f]{64}$/i;
-const SHOP_PROVIDERS = Object.freeze(['bank_transfer', 'vnpay', 'momo', 'sepolia_eth']);
+const SHOP_PROVIDERS = Object.freeze(['bank_transfer', 'vnpay', 'momo', 'paypal', 'sepolia_eth']);
 const SHOP_ORDER_STATUSES = Object.freeze([
   'pending',
   'paid_processing',
@@ -92,8 +102,220 @@ function createShopRouter({
   const router = express.Router();
   const mode = config?.mode ?? 'IDS';
   const writeLimiter = createRateLimiter('write', { db, overrides: rateLimits, mode });
+  const webhookLimiter = createRateLimiter('webhook', { db, overrides: rateLimits, mode });
+  const publicOrigin = config?.publicOrigin || 'http://localhost:5173';
   const vndPerEth = config?.fiat?.vndPerEth ?? 80_000_000;
   const verifyEthTx = typeof ethTxVerifier === 'function' ? ethTxVerifier : defaultEthTxVerifier;
+  const inFlightPaypalCaptures = new Map();
+
+  function redirectToShop(res, params) {
+    const url = new URL('/shop', publicOrigin);
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    }
+    res.redirect(302, url.toString());
+  }
+
+  async function runPaypalCapture(order, req) {
+    if (order.status === 'completed') {
+      return { outcome: 'success', order };
+    }
+    if (order.status === 'cancelled') {
+      return { outcome: 'cancelled', order };
+    }
+    if (order.status !== 'pending') {
+      return { outcome: 'error', order };
+    }
+
+    const ordersCol = db.collection(COLLECTIONS.vndOrders);
+    // PayPal đã nhận lệnh capture nhưng đang xử lý (PENDING): tiền có thể đã bị giữ. Không cho hết hạn
+    // và không capture lại (PayPal-Request-Id sẽ trả kết quả cũ); chỉ đọc lại trạng thái đơn PayPal.
+    const captureStarted = order.paypalStatus === 'PENDING' || Boolean(order.paypalCaptureId);
+    if (!captureStarted && order.expiresAt && now() > new Date(order.expiresAt).getTime()) {
+      const expired = await ordersCol.findOneAndUpdate(
+        { _id: order._id, status: 'pending' },
+        {
+          $set: {
+            status: 'failed',
+            paypalStatus: 'EXPIRED',
+            statusNote: 'Đơn thanh toán PayPal đã hết hạn.',
+            updatedAt: new Date(now()),
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      return { outcome: 'error', order: expired ?? order };
+    }
+
+    if (!isFiatProviderConfigured(config, 'paypal') || !isValidPaypalOrderId(order.paypalOrderId)) {
+      return { outcome: 'error', order };
+    }
+
+    let capturePayload;
+    try {
+      capturePayload = captureStarted
+        ? await getPaypalOrder({
+            config,
+            paypalOrderId: order.paypalOrderId,
+            fetcher: fiatFetcher,
+            now,
+          })
+        : await capturePaypalOrder({
+            config,
+            orderId: order._id,
+            paypalOrderId: order.paypalOrderId,
+            fetcher: fiatFetcher,
+            now,
+          });
+    } catch (err) {
+      if (err instanceof PaypalNetworkError) {
+        return { outcome: 'network_error', order };
+      }
+      if (err instanceof PaypalApiError && err.issue === 'INSTRUMENT_DECLINED') {
+        const updated = await ordersCol.findOneAndUpdate(
+          { _id: order._id, status: 'pending' },
+          {
+            $set: {
+              paypalStatus: 'DECLINED',
+              statusNote: 'Phương thức thanh toán bị từ chối trên PayPal. Bạn có thể thử lại hoặc hủy đơn.',
+              updatedAt: new Date(now()),
+            },
+          },
+          { returnDocument: 'after' },
+        );
+        return { outcome: 'declined', order: updated ?? order };
+      }
+      return { outcome: 'error', order };
+    }
+
+    const verified = verifyPaypalCapture(capturePayload, {
+      expectedOrderId: order._id,
+      expectedAmountUsd: order.amountUsd,
+    });
+
+    if (verified.ok) {
+      const settled = await settleVndShopOrder({
+        db,
+        orderId: order._id,
+        providerTxId: verified.captureId,
+        rawCode: 'COMPLETED',
+        paypalCaptureId: verified.captureId,
+        paypalStatus: 'COMPLETED',
+        simulated: false,
+        // PayPal đã thu tiền: nếu người mua vừa bấm hủy đơn trong lúc capture thì vẫn giao (hoặc chuyển
+        // sang cần hoàn tiền khi hết hàng), như chuyển khoản đến muộn.
+        allowCancelled: true,
+        alerts,
+        modeStore,
+        fallbackMode: mode,
+        req,
+        config,
+        emailTransport,
+        notifier,
+        now,
+      });
+      if (settled.outcome === 'already_processed') {
+        return {
+          outcome: settled.order?.status === 'completed' ? 'success' : 'error',
+          order: settled.order ?? order,
+        };
+      }
+      if (settled.order?.status === 'refund_required') {
+        return { outcome: 'error', order: settled.order };
+      }
+      return { outcome: 'success', order: settled.order ?? order };
+    }
+
+    if (verified.captured) {
+      const refundReason =
+        verified.reason === 'CUSTOM_ID_MISMATCH'
+          ? 'Mã đơn PayPal (custom_id) không khớp đơn hàng sau khi đã thu tiền.'
+          : 'Số tiền hoặc loại tiền PayPal đã thu không khớp với đơn hàng.';
+      const nowDate = new Date(now());
+      const refunded = await ordersCol.findOneAndUpdate(
+        { _id: order._id, status: { $in: ['pending', 'cancelled'] } },
+        {
+          $set: {
+            status: 'refund_required',
+            providerTxId: verified.captureId ? String(verified.captureId).slice(0, 64) : null,
+            providerCode: 'MISMATCH',
+            paypalCaptureId: verified.captureId ? String(verified.captureId).slice(0, 64) : null,
+            paypalStatus: 'COMPLETED',
+            refundReason,
+            statusNote: `Cần hoàn tiền PayPal: ${refundReason}`,
+            paidAt: nowDate,
+            updatedAt: nowDate,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      if (alerts) {
+        await alerts.record({
+          ip: req?.ip ?? null,
+          type: 'FIAT_AMOUNT_MISMATCH',
+          sid: 'SHOP-paypal-amount',
+          message: `Dữ liệu capture PayPal không khớp đơn vật phẩm ${order._id}`,
+          evidence: {
+            orderId: order._id,
+            expectedAmountUsd: order.amountUsd,
+            receivedAmountUsd: verified.receivedAmount ?? null,
+            receivedCurrency: verified.receivedCurrency ?? null,
+            reason: verified.reason,
+          },
+          action: 'logged',
+          mode: modeStore ? modeStore.get() : mode,
+        });
+      }
+      if (refunded && notifier && typeof notifier.notifyOrderPaid === 'function') {
+        Promise.resolve(notifier.notifyOrderPaid(refunded)).catch(() => {});
+      }
+      return { outcome: 'error', order: refunded ?? order };
+    }
+
+    if (verified.pending) {
+      const pendingOrder = await ordersCol.findOneAndUpdate(
+        { _id: order._id, status: 'pending' },
+        {
+          $set: {
+            paypalStatus: 'PENDING',
+            ...(verified.captureId ? { paypalCaptureId: String(verified.captureId).slice(0, 64) } : {}),
+            statusNote: 'PayPal đang xử lý thanh toán',
+            updatedAt: new Date(now()),
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      return { outcome: 'pending', order: pendingOrder ?? order };
+    }
+
+    if (verified.orderStatus) {
+      await ordersCol.updateOne(
+        { _id: order._id, status: 'pending' },
+        {
+          $set: {
+            paypalStatus: String(verified.orderStatus).slice(0, 32),
+            updatedAt: new Date(now()),
+          },
+        },
+      );
+    }
+    const latest = (await ordersCol.findOne({ _id: order._id })) ?? order;
+    return { outcome: 'error', order: latest };
+  }
+
+  async function processPaypalCaptureForOrder(order, req) {
+    const existingPromise = inFlightPaypalCaptures.get(order._id);
+    if (existingPromise) {
+      return existingPromise;
+    }
+    const promise = runPaypalCapture(order, req).finally(() => {
+      inFlightPaypalCaptures.delete(order._id);
+    });
+    inFlightPaypalCaptures.set(order._id, promise);
+    return promise;
+  }
 
   let seedPromise = null;
   const ready = () => {
@@ -124,16 +346,71 @@ function createShopRouter({
       getOwnerAddress(db),
     ]);
 
+    const paypalCfg = getFiatProviderConfig(config, 'paypal');
     res.status(200).json({
-      items: docs.map((d) => toPublicVndItem(d, vndPerEth)),
+      items: docs.map((d) => toPublicVndItem(d, vndPerEth, paypalCfg ? paypalCfg.vndPerUsd : null)),
       vndPerEth,
+      paypal: paypalCfg ? { env: paypalCfg.env, vndPerUsd: paypalCfg.vndPerUsd } : null,
       methods: {
         bankTransfer: isFiatProviderConfigured(config, 'bank_transfer'),
         vnpay: isFiatProviderConfigured(config, 'vnpay'),
         momo: isFiatProviderConfigured(config, 'momo'),
+        paypal: Boolean(paypalCfg),
         sepoliaEth: Boolean(ownerAddress),
       },
     });
+  });
+
+  // PayPal Return URL: trình duyệt quay về sau khi người mua duyệt thanh toán trên PayPal
+  router.get('/paypal/return', webhookLimiter, async (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!isValidPaypalOrderId(token)) {
+      redirectToShop(res, { paypal: 'error' });
+      return;
+    }
+    const order = await db.collection(COLLECTIONS.vndOrders).findOne({
+      provider: 'paypal',
+      paypalOrderId: token,
+    });
+    if (!order) {
+      redirectToShop(res, { paypal: 'error' });
+      return;
+    }
+    const result = await processPaypalCaptureForOrder(order, req);
+    const paramValue = result.outcome === 'network_error' ? 'error' : result.outcome;
+    redirectToShop(res, { vndOrder: order._id, paypal: paramValue });
+  });
+
+  // PayPal Cancel URL: người mua bấm hủy trên trang PayPal
+  router.get('/paypal/cancel', webhookLimiter, async (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!isValidPaypalOrderId(token)) {
+      redirectToShop(res, { paypal: 'cancelled' });
+      return;
+    }
+    const ordersCol = db.collection(COLLECTIONS.vndOrders);
+    const order = await ordersCol.findOne({
+      provider: 'paypal',
+      paypalOrderId: token,
+    });
+    if (!order) {
+      redirectToShop(res, { paypal: 'cancelled' });
+      return;
+    }
+    if (order.status === 'pending') {
+      await ordersCol.updateOne(
+        { _id: order._id, status: 'pending' },
+        {
+          $set: {
+            status: 'cancelled',
+            paypalStatus: 'CANCELLED',
+            statusNote: 'Bạn đã hủy thanh toán trên PayPal.',
+            updatedAt: new Date(now()),
+          },
+        },
+      );
+    }
+    redirectToShop(res, { vndOrder: order._id, paypal: 'cancelled' });
   });
 
   router.get('/orders', attachUser({ db }), requireUser, async (req, res) => {
@@ -228,13 +505,21 @@ function createShopRouter({
     const orderId = generateShopOrderId(nowMs);
     const bankCfg =
       body.provider === 'bank_transfer' ? getFiatProviderConfig(config, 'bank_transfer') : null;
+    const paypalCfg =
+      body.provider === 'paypal' ? getFiatProviderConfig(config, 'paypal') : null;
+    const paypalAmountUsd = paypalCfg ? vndToUsd(item.priceVnd, paypalCfg.vndPerUsd) : null;
+    const paypalTestMode = paypalCfg ? paypalCfg.env === 'sandbox' : false;
 
     const statusNote =
       body.provider === 'sepolia_eth'
         ? 'Hãy chuyển đúng số ETH Sepolia qua MetaMask rồi bấm xác nhận giao dịch.'
         : body.provider === 'bank_transfer'
           ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
-          : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
+          : body.provider === 'paypal'
+            ? paypalTestMode
+              ? 'Đang chờ thanh toán thử nghiệm (sandbox) trên PayPal.'
+              : 'Đang chờ thanh toán bằng USD qua PayPal.'
+            : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
 
     const order = {
       _id: orderId,
@@ -244,6 +529,13 @@ function createShopRouter({
       art: item.art,
       provider: body.provider,
       amountVnd: item.priceVnd,
+      ...(paypalCfg
+        ? {
+            currency: 'USD',
+            amountUsd: paypalAmountUsd,
+            testMode: paypalTestMode,
+          }
+        : {}),
       ...(payToAddress ? { payToAddress, expectedWei } : {}),
       ...(bankCfg ? { bankTransfer: buildBankTransferDetails({ cfg: bankCfg, order: { _id: orderId, amountVnd: item.priceVnd } }) } : {}),
       orderInfo: `Thanh toan Atalier ${item._id}`,
@@ -276,6 +568,49 @@ function createShopRouter({
           },
         );
         throw err;
+      }
+    } else if (body.provider === 'paypal') {
+      try {
+        const created = await createPaypalOrder({
+          config,
+          order,
+          fetcher: fiatFetcher,
+          now,
+        });
+        payUrl = created.payUrl;
+        order.paypalOrderId = created.paypalOrderId;
+        order.paypalStatus = created.status;
+        await ordersCol.updateOne(
+          { _id: order._id },
+          {
+            $set: {
+              paypalOrderId: created.paypalOrderId,
+              paypalStatus: created.status,
+              updatedAt: new Date(now()),
+            },
+          },
+        );
+      } catch (err) {
+        const isSlow = err instanceof PaypalNetworkError;
+        await ordersCol.updateOne(
+          { _id: order._id },
+          {
+            $set: {
+              status: 'failed',
+              statusNote: isSlow
+                ? 'PayPal đang phản hồi chậm, không tạo được phiên thanh toán.'
+                : 'Không tạo được phiên thanh toán trên PayPal.',
+              updatedAt: new Date(now()),
+            },
+          },
+        );
+        throw new ApiError(
+          502,
+          'PAYMENT_PROVIDER_UNAVAILABLE',
+          isSlow
+            ? 'PayPal đang phản hồi chậm. Vui lòng thử lại sau.'
+            : 'Không tạo được phiên thanh toán trên PayPal. Vui lòng thử lại sau.',
+        );
       }
     }
 
@@ -387,6 +722,39 @@ function createShopRouter({
         throw new ApiError(409, 'ORDER_ALREADY_FINAL', 'Đơn hàng này đã được xử lý trước đó.');
       }
       res.status(200).json({ order: toPublicVndOrder(settled.order) });
+    },
+  );
+
+  router.post(
+    '/orders/:orderId/paypal-capture',
+    attachUser({ db }),
+    requireUser,
+    writeLimiter,
+    async (req, res) => {
+      const orderId = parseShopOrderId(req.params.orderId);
+      const existing = await db.collection(COLLECTIONS.vndOrders).findOne({
+        _id: orderId,
+        userId: req.user._id,
+      });
+      if (!existing) {
+        throw new ApiError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
+      }
+      if (existing.provider !== 'paypal') {
+        throw new ApiError(400, 'INVALID_PROVIDER', 'Đơn hàng này không dùng phương thức PayPal.');
+      }
+
+      const result = await processPaypalCaptureForOrder(existing, req);
+      if (result.outcome === 'network_error') {
+        throw new ApiError(
+          502,
+          'PAYMENT_PROVIDER_UNAVAILABLE',
+          'PayPal đang phản hồi chậm. Vui lòng thử lại sau.',
+        );
+      }
+      res.status(200).json({
+        order: toPublicVndOrder(result.order),
+        paypalResult: result.outcome,
+      });
     },
   );
 

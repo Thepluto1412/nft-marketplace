@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Link, Navigate, useParams, useLocation } from 'react-router-dom'
+import { I18nProvider, useI18n } from './i18n'
 import { WalletProvider, useWallet } from './context/WalletContext'
 import { ToastProvider } from './context/ToastContext'
 import { AuthProvider } from './context/AuthContext'
@@ -44,10 +45,11 @@ const SecurityPolicy = lazy(() => import('./pages/SecurityPolicy'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function RouteFallback() {
+  const { t } = useI18n()
   return (
     <div
       aria-busy="true"
-      aria-label="Đang tải trang"
+      aria-label={t('common.loadingPage')}
       className="max-w-[1440px] mx-auto w-full px-3 sm:px-5 py-4 flex-1"
     >
       <div className="xl:grid xl:grid-cols-[240px_minmax(0,1fr)_360px] xl:gap-5 xl:items-start">
@@ -119,6 +121,7 @@ function ViewTransitionObserver() {
 
 function AppContent() {
   const NOTICE_KEY = 'atelier.projectNotice.v2'
+  const { t, formatNumber } = useI18n()
   const { chainId, isWrongNetwork, switchNetwork, error: walletError } = useWallet()
   const { paused } = useMarketplaceConfig()
   const { mismatch } = useRuntimeConfig()
@@ -189,12 +192,12 @@ function AppContent() {
   const marketAddress = ACTIVE_NETWORK.marketAddress
   const myNftHref = addrLink(myNftAddress)
   const marketHref = addrLink(marketAddress)
-  const blockFormatted = syncedToBlock !== null ? syncedToBlock.toLocaleString('fr-FR') : '—'
+  const blockFormatted = syncedToBlock !== null ? formatNumber(syncedToBlock) : '—'
 
   return (
     <div className="min-h-dvh flex flex-col bg-[var(--base)] text-[var(--text)]">
       <a href="#main-content" className="skip-link">
-        Bỏ qua tới nội dung chính
+        {t('common.skipToMain')}
       </a>
 
       <ViewTransitionObserver />
@@ -214,14 +217,14 @@ function AppContent() {
       {/* Banner cấu hình lệch (--down) */}
       {mismatch.length > 0 && (
         <Banner variant="error">
-          Cấu hình máy chủ không khớp với giao diện ({mismatch.join('; ')}). Mọi giao dịch đã bị khóa để bảo vệ bạn. Hãy tải lại trang; nếu vẫn thấy thông báo này, báo nhóm phát triển.
+          {t('common.bannerMismatch', { details: mismatch.join('; ') })}
         </Banner>
       )}
 
       {/* Banner tạm dừng (--warn) */}
       {paused && (
         <Banner variant="pause">
-          Sàn đang tạm dừng — niêm yết và mua bị khóa. Hủy niêm yết và rút tiền vẫn hoạt động.
+          {t('common.bannerPaused')}
         </Banner>
       )}
 
@@ -235,12 +238,15 @@ function AppContent() {
               onClick={() => switchNetwork()}
               className="underline font-semibold hover:text-[var(--text)] cursor-pointer"
             >
-              Chuyển sang {ACTIVE_NETWORK.name}
+              {t('common.bannerSwitchNetwork', { network: ACTIVE_NETWORK.name })}
             </button>
           }
         >
-          Ví đang ở mạng khác (Chain ID: {chainId}). Hãy chuyển sang {ACTIVE_NETWORK.name} (ID:{' '}
-          {ACTIVE_NETWORK.chainId}).
+          {t('common.bannerWrongNetwork', {
+            chainId: chainId ?? '?',
+            network: ACTIVE_NETWORK.name,
+            targetId: ACTIVE_NETWORK.chainId,
+          })}
         </Banner>
       )}
 
@@ -256,7 +262,7 @@ function AppContent() {
       {/* Banner lỗi ví nếu có */}
       {walletError && (
         <Banner variant="error">
-          Lỗi kết nối ví: {walletError}
+          {t('common.bannerWalletError', { error: walletError })}
         </Banner>
       )}
 
@@ -304,8 +310,8 @@ function AppContent() {
             <span
               title={
                 syncedToBlock !== null
-                  ? `Số khối mới nhất đã đồng bộ sự kiện từ RPC (Khối #${blockFormatted})`
-                  : 'Đang đồng bộ sự kiện từ RPC'
+                  ? t('common.footerSyncedTitle', { block: blockFormatted })
+                  : t('common.footerSyncingTitle')
               }
               className="inline-flex items-center gap-1.5"
             >
@@ -316,7 +322,7 @@ function AppContent() {
                 } ${blockPulsing ? 'anim-pulse-once' : ''}`}
               />
               <span>
-                Đồng bộ tới khối{' '}
+                {t('common.footerSyncedToBlock')}{' '}
                 <span className="tabular font-mono text-[var(--text)]">#{blockFormatted}</span>
               </span>
             </span>
@@ -328,7 +334,7 @@ function AppContent() {
               onClick={() => setNoticeOpen(true)}
               className="underline hover:text-[var(--text)] cursor-pointer"
             >
-              Đồ án môn học — không giao dịch thật
+              {t('common.footerProjectNoticeBtn')}
             </button>
           </div>
 
@@ -357,22 +363,22 @@ function AppContent() {
 
           <div className="flex flex-wrap lg:flex-nowrap items-center justify-center gap-x-4 gap-y-2 whitespace-nowrap">
             <Link to="/support" className="hover:text-[var(--text)] transition-colors duration-180">
-              Hỗ trợ
+              {t('common.footerSupport')}
             </Link>
             <Link to="/guide" className="hover:text-[var(--text)] transition-colors duration-180">
-              Hướng dẫn
+              {t('common.footerGuide')}
             </Link>
             <Link to="/about" className="hover:text-[var(--text)] transition-colors duration-180">
-              Giới thiệu
+              {t('common.footerAbout')}
             </Link>
             <Link to="/terms" className="hover:text-[var(--text)] transition-colors duration-180">
-              Điều khoản
+              {t('common.footerTerms')}
             </Link>
             <Link to="/privacy" className="hover:text-[var(--text)] transition-colors duration-180">
-              Chính sách dữ liệu
+              {t('common.footerPrivacy')}
             </Link>
             <Link to="/security" className="hover:text-[var(--text)] transition-colors duration-180">
-              An ninh
+              {t('common.footerSecurity')}
             </Link>
             {marketHref && (
               <a
@@ -381,7 +387,7 @@ function AppContent() {
                 rel="noreferrer"
                 className="hover:text-[var(--text)] transition-colors duration-180"
               >
-                Explorer
+                {t('common.footerExplorer')}
               </a>
             )}
           </div>
@@ -393,14 +399,16 @@ function AppContent() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <WalletProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <AppContent />
-          </AuthProvider>
-        </ToastProvider>
-      </WalletProvider>
-    </BrowserRouter>
+    <I18nProvider>
+      <BrowserRouter>
+        <WalletProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <AppContent />
+            </AuthProvider>
+          </ToastProvider>
+        </WalletProvider>
+      </BrowserRouter>
+    </I18nProvider>
   )
 }

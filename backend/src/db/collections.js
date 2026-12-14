@@ -240,6 +240,11 @@ async function ensureIndexes(db) {
     c(COLLECTIONS.vndOrders).createIndexes([
       { key: { userId: 1, createdAt: -1 }, name: 'user_created' },
       { key: { itemId: 1, status: 1 }, name: 'item_status' },
+      {
+        key: { provider: 1, paypalOrderId: 1 },
+        name: 'provider_paypal_order',
+        partialFilterExpression: { paypalOrderId: { $type: 'string' } },
+      },
     ]),
   ]);
 }

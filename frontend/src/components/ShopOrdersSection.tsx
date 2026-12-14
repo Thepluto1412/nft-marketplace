@@ -10,15 +10,18 @@ import {
   ShoppingBag,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { currentTranslate, useI18n, type TranslateFn } from '../i18n'
 import { txLink } from '../chain/networks'
 import { copyText } from '../lib/clipboard'
+import { errorText } from '../lib/errorText'
 import { formatEthExact, shortAddr } from '../lib/format'
-import { formatVnd } from '../lib/fiatApi'
+import { localizeShopItemName } from '../lib/contentI18n'
 import {
   SHOP_ORDER_BADGE,
-  SHOP_PROVIDER_LABELS,
   fetchMyVndOrders,
   type VndShopOrder,
+  type VndShopOrderStatus,
+  type VndShopProvider,
 } from '../lib/shopApi'
 import ShopArtwork from './ShopArtwork'
 import Pagination from './Pagination'
@@ -27,6 +30,30 @@ import { scrollToPageTop } from '../hooks/usePageParam'
 type FilterMode = 'all' | 'completed' | 'pending'
 const ORDERS_PAGE_LIMIT = 10
 
+function providerLabel(provider: VndShopProvider, t: TranslateFn): string {
+  const map: Record<VndShopProvider, string> = {
+    bank_transfer: t('shop.provider_bank_transfer'),
+    vnpay: t('shop.provider_vnpay'),
+    momo: t('shop.provider_momo'),
+    paypal: t('shop.provider_paypal'),
+    sepolia_eth: t('shop.provider_sepolia_eth'),
+  }
+  return map[provider] ?? provider
+}
+
+function orderStatusLabel(status: VndShopOrderStatus, t: TranslateFn): string {
+  const map: Record<VndShopOrderStatus, string> = {
+    pending: t('shop.status_pending'),
+    paid_processing: t('shop.status_paid_processing'),
+    completed: t('shop.status_completed'),
+    refund_required: t('shop.status_refund_required'),
+    refunded: t('shop.status_refunded'),
+    failed: t('shop.status_failed'),
+    cancelled: t('shop.status_cancelled'),
+  }
+  return map[status] ?? status
+}
+
 export default function ShopOrdersSection({
   defaultFilter = 'all',
   onCompletedCountChange,
@@ -34,6 +61,7 @@ export default function ShopOrdersSection({
   defaultFilter?: FilterMode
   onCompletedCountChange?: (count: number) => void
 }) {
+  const { t, lang, formatVnd } = useI18n()
   const { status: authStatus } = useAuth()
   const [orders, setOrders] = useState<VndShopOrder[]>([])
   const [page, setPage] = useState(1)
@@ -78,7 +106,7 @@ export default function ShopOrdersSection({
       }
     } catch (err) {
       if (reqId !== reqRef.current) return
-      setError(err instanceof Error ? err.message : 'Không tải được vật phẩm đã mua.')
+      setError(errorText(err, currentTranslate()))
     } finally {
       if (reqId === reqRef.current) setLoading(false)
     }
@@ -109,11 +137,9 @@ export default function ShopOrdersSection({
           <PackageCheck size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <div>
             <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-              Vật phẩm đã mua (Cửa hàng VND)
+              {t('shop.sectionHeading')}
             </h2>
-            <p className="text-[11px] text-[var(--muted)]">
-              Ấn bản số ngoài chuỗi &amp; mã sở hữu được lưu trong tài khoản Atalier của bạn.
-            </p>
+            <p className="text-[11px] text-[var(--muted)]">{t('shop.sectionSubtitle')}</p>
           </div>
         </div>
 
@@ -129,11 +155,11 @@ export default function ShopOrdersSection({
             ) : (
               <RefreshCw size={13} aria-hidden="true" />
             )}
-            <span>Làm mới</span>
+            <span>{t('common.refresh')}</span>
           </button>
           <Link to="/shop" className="btn-secondary h-8 px-2.5 text-xs">
             <ShoppingBag size={13} aria-hidden="true" />
-            <span>Mở Cửa hàng VND</span>
+            <span>{t('shop.openVndShop')}</span>
           </Link>
         </div>
       </div>
@@ -152,7 +178,7 @@ export default function ShopOrdersSection({
                 : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
-            Tất cả ({allCount})
+            {t('shop.filterAllCount', { count: allCount })}
           </button>
           <button
             type="button"
@@ -166,7 +192,7 @@ export default function ShopOrdersSection({
                 : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
-            Đã sở hữu ({completedCount})
+            {t('shop.filterCompletedCount', { count: completedCount })}
           </button>
           {pendingCount > 0 && (
             <button
@@ -181,7 +207,7 @@ export default function ShopOrdersSection({
                   : 'bg-[var(--raised)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
-              Chờ thanh toán ({pendingCount})
+              {t('shop.filterPendingCount', { count: pendingCount })}
             </button>
           )}
         </div>
@@ -205,95 +231,101 @@ export default function ShopOrdersSection({
       ) : orders.length === 0 ? (
         <div className="p-4 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <p className="text-[var(--muted)]">
-            {allCount === 0
-              ? 'Bạn chưa mua vật phẩm nào ở Cửa hàng VND. Các ấn bản thanh toán bằng chuyển khoản VietQR hoặc ETH Sepolia sẽ hiển thị kèm mã sở hữu tại đây.'
-              : 'Không có đơn hàng nào khớp bộ lọc đã chọn.'}
+            {allCount === 0 ? t('shop.sectionEmptyNone') : t('shop.sectionEmptyFiltered')}
           </p>
           <Link to="/shop" className="btn-primary shrink-0 text-xs px-3 py-1.5">
-            Khám phá Cửa hàng VND
+            {t('shop.exploreVndShopBtn')}
           </Link>
         </div>
       ) : (
         <>
           <div className="space-y-3 text-xs">
             {orders.map((order) => {
-            const badge = SHOP_ORDER_BADGE[order.status]
-            const isPendingActionable =
-              order.status === 'pending' &&
-              (order.provider === 'bank_transfer' || order.provider === 'sepolia_eth')
-            return (
-              <div
-                key={order.id}
-                className="p-3.5 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-16 h-16 rounded-[6px] overflow-hidden border border-[var(--line)] shrink-0">
-                    <ShopArtwork art={order.art} alt={order.itemName} className="w-16 h-16" />
-                  </div>
-
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-[var(--text)]">{order.itemName}</span>
-                      <span className={badge.className}>
-                        {order.status === 'completed' ? 'Đã sở hữu' : badge.label}
-                      </span>
+              const badge = SHOP_ORDER_BADGE[order.status]
+              const isPendingActionable =
+                order.status === 'pending' &&
+                (order.provider === 'bank_transfer' ||
+                  order.provider === 'sepolia_eth' ||
+                  order.provider === 'paypal')
+              return (
+                <div
+                  key={order.id}
+                  className="p-3.5 rounded-[6px] bg-[var(--raised)] border border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-16 h-16 rounded-[6px] overflow-hidden border border-[var(--line)] shrink-0">
+                      <ShopArtwork art={order.art} alt={localizeShopItemName(order.itemName, lang)} className="w-16 h-16" />
                     </div>
 
-                    <p className="text-[var(--muted)]">
-                      Mã đơn <span className="font-mono text-[var(--text)]">{order.id}</span> ·{' '}
-                      {SHOP_PROVIDER_LABELS[order.provider]} ·{' '}
-                      <span className="tabular font-mono text-[var(--text)]">
-                        {order.provider === 'sepolia_eth' && order.expectedWei
-                          ? `${formatEthExact(BigInt(order.expectedWei))} ETH (${formatVnd(order.amountVnd)})`
-                          : formatVnd(order.amountVnd)}
-                      </span>
-                    </p>
-
-                    {order.txHash && (
-                      <p className="text-[11px] text-[var(--muted)]">
-                        Giao dịch Sepolia:{' '}
-                        <a
-                          href={txLink(order.txHash) ?? '#'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-mono text-[var(--accent)] hover:underline"
-                        >
-                          <span>{shortAddr(order.txHash)}</span>
-                          <ExternalLink size={11} aria-hidden="true" />
-                        </a>
-                      </p>
-                    )}
-
-                    {order.claimCode && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <span className="text-[var(--muted)]">Mã sở hữu:</span>
-                        <code className="px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--up-border)] text-[var(--up)] font-mono font-semibold">
-                          {order.claimCode}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyCode(order.id, order.claimCode!)}
-                          className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline cursor-pointer"
-                        >
-                          {copiedId === order.id ? <Check size={12} /> : <Copy size={12} />}
-                          <span>{copiedId === order.id ? 'Đã chép' : 'Sao chép'}</span>
-                        </button>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[var(--text)]">{localizeShopItemName(order.itemName, lang)}</span>
+                        <span className={badge.className}>
+                          {orderStatusLabel(order.status, t)}
+                        </span>
+                        {order.testMode && <span className="badge">{t('common.testBadge')}</span>}
                       </div>
-                    )}
-                  </div>
-                </div>
 
-                {isPendingActionable && (
-                  <Link
-                    to={`/shop?vndOrder=${order.id}#my-vnd-orders`}
-                    className="btn-primary py-1.5 px-3 min-h-[34px] text-xs shrink-0"
-                  >
-                    Tiếp tục thanh toán
-                  </Link>
-                )}
-              </div>
-            )
-          })}
+                      <p className="text-[var(--muted)]">
+                        {t('shop.orderCodeLabel')}{' '}
+                        <span className="font-mono text-[var(--text)]">{order.id}</span> ·{' '}
+                        {providerLabel(order.provider, t)} ·{' '}
+                        <span className="tabular font-mono text-[var(--text)]">
+                          {order.provider === 'sepolia_eth' && order.expectedWei
+                            ? `${formatEthExact(BigInt(order.expectedWei))} ETH (${formatVnd(order.amountVnd)})`
+                            : order.currency === 'USD' && order.amountUsd
+                              ? `${order.amountUsd} USD (${formatVnd(order.amountVnd)})`
+                              : formatVnd(order.amountVnd)}
+                        </span>
+                      </p>
+
+                      {order.txHash && (
+                        <p className="text-[11px] text-[var(--muted)]">
+                          {t('shop.sepoliaTxLabel')}{' '}
+                          <a
+                            href={txLink(order.txHash) ?? '#'}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-mono text-[var(--accent)] hover:underline"
+                          >
+                            <span>{shortAddr(order.txHash)}</span>
+                            <ExternalLink size={11} aria-hidden="true" />
+                          </a>
+                        </p>
+                      )}
+
+                      {order.claimCode && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <span className="text-[var(--muted)]">{t('shop.claimCodeLabel')}</span>
+                          <code className="px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--up-border)] text-[var(--up)] font-mono font-semibold">
+                            {order.claimCode}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyCode(order.id, order.claimCode!)}
+                            className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline cursor-pointer"
+                          >
+                            {copiedId === order.id ? <Check size={12} /> : <Copy size={12} />}
+                            <span>
+                              {copiedId === order.id ? t('common.copiedShort') : t('common.copy')}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {isPendingActionable && (
+                    <Link
+                      to={`/shop?vndOrder=${order.id}#my-vnd-orders`}
+                      className="btn-primary py-1.5 px-3 min-h-[34px] text-xs shrink-0"
+                    >
+                      {t('shop.continuePayment')}
+                    </Link>
+                  )}
+                </div>
+              )
+            })}
           </div>
           <Pagination
             page={page}

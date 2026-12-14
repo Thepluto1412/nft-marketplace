@@ -4,20 +4,32 @@ import { CreditCard, Loader2, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useWallet } from '../context/WalletContext'
 import { useRuntimeConfig } from '../hooks/useRuntimeConfig'
+import { useI18n, type I18nKey } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { DATA_SOURCE_MODE } from '../data'
 import {
-  FIAT_PROVIDER_LABELS,
   FIAT_STATUS_BADGE,
   cancelMyFiatOrder,
   createFiatOrder,
   estimateVnd,
-  formatVnd,
   getMyFiatOrder,
   type FiatOrder,
+  type FiatOrderStatus,
   type FiatProvider,
 } from '../lib/fiatApi'
 import ModalDialog from './ModalDialog'
 import RealBankQrCard from './RealBankQrCard'
+
+const FIAT_STATUS_KEYS: Record<FiatOrderStatus, I18nKey> = {
+  pending: 'nft.fiatStatus_pending',
+  paid_processing: 'nft.fiatStatus_paid_processing',
+  awaiting_settlement: 'nft.fiatStatus_awaiting_settlement',
+  refund_required: 'nft.fiatStatus_refund_required',
+  refunded: 'nft.fiatStatus_refunded',
+  completed: 'nft.fiatStatus_completed',
+  failed: 'nft.fiatStatus_failed',
+  cancelled: 'nft.fiatStatus_cancelled',
+}
 
 interface Props {
   tokenId: number
@@ -27,6 +39,7 @@ interface Props {
 }
 
 export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = false }: Props) {
+  const { t, formatVnd } = useI18n()
   const { status: authStatus, user } = useAuth()
   const { address } = useWallet()
   const { config } = useRuntimeConfig()
@@ -114,7 +127,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       setBankOrder(res.order)
       setBusyProvider(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tạo đơn thanh toán VND.')
+      setError(errorText(err, t, 'nft.fiatCreateOrderFailed'))
       setBusyProvider(null)
     }
   }
@@ -128,7 +141,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       setBankOrder(latest)
       if (latest.status !== 'pending') setReturnedOrder(latest)
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái đơn.')
+      setModalError(errorText(err, t, 'nft.fiatCheckOrderFailed'))
     } finally {
       setModalBusy(false)
     }
@@ -143,7 +156,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       setBankOrder(updated)
       setReturnedOrder(updated)
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Không thể hủy đơn.')
+      setModalError(errorText(err, t, 'nft.fiatCancelOrderFailed'))
     } finally {
       setModalBusy(false)
     }
@@ -156,7 +169,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-medium text-[var(--text)]">
           <CreditCard size={15} className="text-[var(--accent)]" aria-hidden="true" />
-          <span>Thanh toán VND</span>
+          <span>{t('nft.fiatHeading')}</span>
         </div>
         <span className="tabular font-mono font-semibold text-[var(--text)]">
           ≈ {formatVnd(estimatedVnd)}
@@ -164,11 +177,12 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
       </div>
 
       <p className="text-[var(--muted)] leading-relaxed">
-        Tỷ giá quy đổi: {vndPerEth.toLocaleString('vi-VN')} ₫ / ETH (tối thiểu 10.000 ₫). Hệ thống
-        hiện chưa tự ký giao dịch chuyển NFT bằng ví nóng trên Sepolia. Xem thêm vật phẩm giao ngay
-        tại{' '}
+        {t('nft.fiatRateNotePrefix', {
+          rate: formatVnd(vndPerEth),
+          min: formatVnd(10_000),
+        })}{' '}
         <Link to="/shop" className="text-[var(--accent)] hover:underline">
-          Cửa hàng VND
+          {t('nft.fiatShopLink')}
         </Link>
         .
       </p>
@@ -178,7 +192,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
           role="alert"
           className="p-2.5 rounded-[6px] bg-[var(--down-soft)] border border-[var(--down-border)] text-[var(--down)]"
         >
-          Chữ ký phản hồi từ cổng thanh toán không hợp lệ nên kết quả không được tin cậy.
+          {t('nft.fiatReturnInvalidDetailed')}
         </div>
       )}
 
@@ -187,7 +201,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[var(--text)]">{returnedOrder.id}</span>
             <span className={FIAT_STATUS_BADGE[returnedOrder.status].className}>
-              {FIAT_STATUS_BADGE[returnedOrder.status].label}
+              {t(FIAT_STATUS_KEYS[returnedOrder.status])}
             </span>
           </div>
           {returnedOrder.statusNote && (
@@ -212,21 +226,21 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
               to={`/login?next=/item/${tokenId}`}
               className="btn-secondary w-full justify-center"
             >
-              Đăng nhập để thanh toán VND
+              {t('nft.fiatLoginBtn')}
             </Link>
           ) : isSelfSeller ? (
-            <p className="text-[var(--muted)]">Bạn là người bán tác phẩm này.</p>
+            <p className="text-[var(--muted)]">{t('nft.fiatSelfSellerNote')}</p>
           ) : (
             <div className="space-y-2.5">
               {user?.kind !== 'wallet' && (
                 <div className="space-y-1">
                   <label htmlFor="fiat-recipient" className="block font-medium text-[var(--text)]">
-                    Địa chỉ ví Sepolia nhận NFT (đã xác minh KYC 18+ nếu bật)
+                    {t('nft.fiatRecipientLabel')}
                   </label>
                   <input
                     id="fiat-recipient"
                     type="text"
-                    placeholder="0x..."
+                    placeholder={t('nft.fiatBoxRecipientPlaceholder')}
                     value={recipientInput}
                     disabled={busyProvider !== null || disabled}
                     onChange={(e) => setRecipientInput(e.target.value)}
@@ -248,7 +262,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
                     ) : (
                       <CreditCard size={14} aria-hidden="true" />
                     )}
-                    <span>{FIAT_PROVIDER_LABELS.vnpay}</span>
+                    <span>{t('nft.fiatProviderVnpay')}</span>
                   </button>
                 )}
                 {momoEnabled && (
@@ -263,7 +277,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
                     ) : (
                       <Wallet size={14} aria-hidden="true" />
                     )}
-                    <span>{FIAT_PROVIDER_LABELS.momo}</span>
+                    <span>{t('nft.fiatProviderMomo')}</span>
                   </button>
                 )}
               </div>
@@ -282,7 +296,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
         }}
         disableClose={modalBusy}
         maxWidthClass="max-w-2xl max-h-[92vh] overflow-y-auto"
-        title="Chuyển khoản ngân hàng"
+        title={t('nft.fiatBankModalTitle')}
       >
         {bankOrder && (
           <div className="space-y-4 text-xs">
@@ -310,7 +324,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
                   onClick={() => void handleCancelOrder()}
                   className="btn-secondary w-full"
                 >
-                  Hủy đơn
+                  {t('nft.fiatBoxCancelOrder')}
                 </button>
               </>
             ) : (
@@ -320,7 +334,7 @@ export default function FiatSandboxBox({ tokenId, priceWei, seller, disabled = f
                     {bankOrder.lot} · {bankOrder.id}
                   </span>
                   <span className={FIAT_STATUS_BADGE[bankOrder.status].className}>
-                    {FIAT_STATUS_BADGE[bankOrder.status].label}
+                    {t(FIAT_STATUS_KEYS[bankOrder.status])}
                   </span>
                 </div>
                 {bankOrder.statusNote && (

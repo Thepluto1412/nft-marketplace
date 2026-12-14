@@ -1,3 +1,4 @@
+import { getCurrentLang } from '../i18n/store'
 import { apiGet } from './http'
 
 const SOLVE_TIMEOUT_MS = 90_000
@@ -29,7 +30,13 @@ export function solveChallenge(challenge: string, difficulty: number): Promise<s
       if (settled) return
       settled = true
       cleanup()
-      reject(new Error('Quá thời gian giải bài toán chống máy. Hãy thử lại.'))
+      reject(
+        new Error(
+          getCurrentLang() === 'en'
+            ? 'Timed out solving the anti-bot puzzle. Please try again.'
+            : 'Quá thời gian giải bài toán chống máy. Hãy thử lại.',
+        ),
+      )
     }, SOLVE_TIMEOUT_MS)
 
     worker.onmessage = (e: MessageEvent<PowWorkerResult>) => {
@@ -39,7 +46,13 @@ export function solveChallenge(challenge: string, difficulty: number): Promise<s
       if (e.data?.ok && typeof e.data.nonce === 'string') {
         resolve(e.data.nonce)
       } else {
-        reject(new Error('Không tìm được lời giải bài toán chống máy. Hãy thử lại.'))
+        reject(
+          new Error(
+            getCurrentLang() === 'en'
+              ? 'Could not solve the anti-bot puzzle. Please try again.'
+              : 'Không tìm được lời giải bài toán chống máy. Hãy thử lại.',
+          ),
+        )
       }
     }
 
@@ -47,7 +60,13 @@ export function solveChallenge(challenge: string, difficulty: number): Promise<s
       if (settled) return
       settled = true
       cleanup()
-      reject(new Error('Lỗi khi giải bài toán chống máy. Hãy thử lại.'))
+      reject(
+        new Error(
+          getCurrentLang() === 'en'
+            ? 'Error while solving the anti-bot puzzle. Please try again.'
+            : 'Lỗi khi giải bài toán chống máy. Hãy thử lại.',
+        ),
+      )
     }
 
     const maxIterations = 2 ** (difficulty + 5)
@@ -56,7 +75,7 @@ export function solveChallenge(challenge: string, difficulty: number): Promise<s
 }
 
 export async function getCaptcha(
-  purpose: 'login' | 'register' | 'forgot' | 'email-login',
+  purpose: 'login' | 'register' | 'forgot',
 ): Promise<{ challenge: string; nonce: string }> {
   const data = await apiGet<CaptchaChallengeResponse>(`/api/auth/captcha?purpose=${purpose}`)
   const nonce = await solveChallenge(data.challenge, data.difficulty)

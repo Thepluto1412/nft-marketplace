@@ -1,12 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { CheckCircle2, Circle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useI18n } from '../i18n'
+import { errorText } from '../lib/errorText'
 import { ApiRequestError } from '../lib/http'
 import ConsentCheckboxes from '../components/ConsentCheckboxes'
+import OAuthButtons from '../components/OAuthButtons'
+import RecaptchaBox, { type RecaptchaBoxHandle } from '../components/RecaptchaBox'
 
 export default function Register() {
-  const { status, methods, register } = useAuth()
+  const { status, methods, captcha, register } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
 
   const [username, setUsername] = useState('')
@@ -21,10 +26,14 @@ export default function Register() {
   const [stageText, setStageText] = useState<string | null>(null)
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null)
+  const recaptchaRef = useRef<RecaptchaBoxHandle>(null)
+
+  const isRecaptcha = captcha.provider === 'recaptcha' && Boolean(captcha.siteKey)
 
   useEffect(() => {
-    document.title = 'Tạo tài khoản — Atalier'
-  }, [])
+    document.title = t('auth.registerPageTitle')
+  }, [t])
 
   if (status === 'authenticated') {
     return <Navigate to="/account" replace />
@@ -55,7 +64,8 @@ export default function Register() {
     noUsernameInPass &&
     passwordsMatch &&
     termsChecked &&
-    privacyChecked
+    privacyChecked &&
+    (!isRecaptcha || Boolean(recaptchaToken))
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -74,15 +84,20 @@ export default function Register() {
           ...(email.trim() ? { email: email.trim() } : {}),
           consentTerms: termsChecked,
           consentPrivacy: privacyChecked,
+          ...(isRecaptcha && recaptchaToken ? { captchaToken: recaptchaToken } : {}),
         },
         (stage) => {
           if (stage === 'captcha') {
-            setStageText('Đang xác minh chống máy tự động…')
+            setStageText(t('auth.loginSolvingCaptcha'))
           }
         },
       )
-      navigate(email.trim() ? '/account#email-kyc' : '/account', { replace: true })
+      navigate(email.trim() ? '/account?tab=xac-minh' : '/account', { replace: true })
     } catch (err) {
+      if (isRecaptcha) {
+        recaptchaRef.current?.reset()
+        setRecaptchaToken(null)
+      }
       if (err instanceof ApiRequestError) {
         if (err.code === 'VALIDATION_ERROR' && err.details && err.details.length > 0) {
           const grouped: Record<string, string[]> = {}
@@ -100,12 +115,10 @@ export default function Register() {
             setGeneralError(extra.join(' '))
           }
         } else {
-          setGeneralError(err.message)
+          setGeneralError(errorText(err, t, 'auth.registerGenericError'))
         }
-      } else if (err instanceof Error) {
-        setGeneralError(err.message)
       } else {
-        setGeneralError('Không thể tạo tài khoản.')
+        setGeneralError(errorText(err, t, 'auth.registerGenericError'))
       }
     } finally {
       setSubmitting(false)
@@ -121,10 +134,10 @@ export default function Register() {
     <div className="max-w-lg mx-auto w-full px-3 sm:px-5 py-8 space-y-6 text-left">
       <header className="border-b border-[var(--line)] pb-4 space-y-1.5">
         <h1 className="font-sans font-semibold text-2xl text-[var(--text)]">
-          Tạo tài khoản
+          {t('auth.registerHeading')}
         </h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
-          Đăng ký bằng tên đăng nhập và mật khẩu để dùng trung tâm hỗ trợ và báo cáo vi phạm.
+          {t('auth.registerSubtitle')}
         </p>
       </header>
 
@@ -135,13 +148,32 @@ export default function Register() {
           <div className="h-24 w-full skeleton-shimmer rounded-[6px]" />
         </section>
       ) : status === 'unavailable' || !methods.password ? (
-        <section className="panel-surface p-5">
+        <section className="panel-surface p-5 space-y-4">
+          {/* Tắt đăng ký bằng mật khẩu không có nghĩa là tắt đăng ký nhanh bằng Google/GitHub. */}
+          {status !== 'unavailable' && (methods.google || methods.github) && (
+            <OAuthButtons
+              google={methods.google}
+              github={methods.github}
+              variant="register"
+              next="/account"
+            />
+          )}
           <p className="text-sm text-[var(--muted)]">
-            Máy chủ chưa bật tính năng đăng nhập bằng mật khẩu.
+            {t('auth.registerUnavailableNotice')}
           </p>
         </section>
       ) : (
-        <section className="panel-surface p-5">
+        <section className="panel-surface p-5 space-y-5">
+          {(methods.google || methods.github) && (
+            <OAuthButtons
+              google={methods.google}
+              github={methods.github}
+              variant="register"
+              next="/account"
+              dividerText={t('auth.registerOAuthDivider')}
+            />
+          )}
+
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {generalError && (
               <div
@@ -157,7 +189,7 @@ export default function Register() {
                 htmlFor="reg-username"
                 className="block text-xs font-medium text-[var(--text)]"
               >
-                Tên đăng nhập
+                {t('auth.registerUsernameLabel')}
               </label>
               <input
                 id="reg-username"
@@ -182,7 +214,7 @@ export default function Register() {
                 }`}
               />
               <p id="reg-username-hint" className="text-xs text-[var(--muted)]">
-                3–24 ký tự: chữ thường, số, dấu _ . -
+                {t('auth.registerUsernameHint')}
               </p>
               {usernameErrs.length > 0 && (
                 <div id="reg-username-error" role="alert" className="space-y-1 text-xs text-[var(--down)]">
@@ -198,14 +230,14 @@ export default function Register() {
                 htmlFor="reg-email"
                 className="block text-xs font-medium text-[var(--text)]"
               >
-                Email (tùy chọn, khuyến nghị)
+                {t('auth.registerEmailLabel')}
               </label>
               <input
                 id="reg-email"
                 type="email"
                 maxLength={120}
                 autoComplete="email"
-                placeholder="ban@example.com"
+                placeholder={t('auth.registerEmailPlaceholder')}
                 value={email}
                 disabled={submitting}
                 aria-invalid={emailErrs.length > 0}
@@ -222,7 +254,7 @@ export default function Register() {
                 }`}
               />
               <p className="text-xs text-[var(--muted)]">
-                Sau khi tạo tài khoản, xác minh mã OTP để bật KYC mức 1 và nhận liên kết quên mật khẩu qua email này.
+                {t('auth.registerEmailHint')}
               </p>
               {emailErrs.length > 0 && (
                 <div role="alert" className="space-y-1 text-xs text-[var(--down)]">
@@ -238,7 +270,7 @@ export default function Register() {
                 htmlFor="reg-password"
                 className="block text-xs font-medium text-[var(--text)]"
               >
-                Mật khẩu
+                {t('auth.registerPasswordLabel')}
               </label>
               <div className="relative">
                 <input
@@ -266,7 +298,9 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  aria-label={
+                    showPassword ? t('auth.loginHidePasswordAria') : t('auth.loginShowPasswordAria')
+                  }
                   className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
@@ -285,7 +319,7 @@ export default function Register() {
                     <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
                   )}
                   <span className={hasMinLen ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
-                    Ít nhất 10 ký tự
+                    {t('auth.registerPwRuleLen')}
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
@@ -295,7 +329,7 @@ export default function Register() {
                     <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
                   )}
                   <span className={hasThreeClasses ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
-                    Ít nhất 3 trong 4 loại: chữ thường, chữ hoa, chữ số, ký hiệu
+                    {t('auth.registerPwRuleClasses')}
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
@@ -305,7 +339,7 @@ export default function Register() {
                     <Circle size={14} className="text-[var(--muted)] shrink-0" aria-hidden="true" />
                   )}
                   <span className={noUsernameInPass ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
-                    Không chứa tên đăng nhập
+                    {t('auth.registerPwRuleNoUser')}
                   </span>
                 </li>
               </ul>
@@ -324,7 +358,7 @@ export default function Register() {
                 htmlFor="reg-confirm-password"
                 className="block text-xs font-medium text-[var(--text)]"
               >
-                Nhập lại mật khẩu
+                {t('auth.registerConfirmLabel')}
               </label>
               <input
                 id="reg-confirm-password"
@@ -343,7 +377,7 @@ export default function Register() {
               />
               {showConfirmMismatch && (
                 <p id="reg-confirm-error" role="alert" className="text-xs text-[var(--down)]">
-                  Hai mật khẩu chưa khớp.
+                  {t('auth.registerPasswordMismatch')}
                 </p>
               )}
             </div>
@@ -358,6 +392,14 @@ export default function Register() {
               }}
             />
 
+            {isRecaptcha && captcha.siteKey && (
+              <RecaptchaBox
+                ref={recaptchaRef}
+                siteKey={captcha.siteKey}
+                onToken={setRecaptchaToken}
+              />
+            )}
+
             <button
               type="submit"
               disabled={!canSubmit}
@@ -366,17 +408,17 @@ export default function Register() {
               {submitting ? (
                 <>
                   <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                  <span>{stageText ?? 'Đang tạo tài khoản…'}</span>
+                  <span>{stageText ?? t('auth.registerSubmittingBtn')}</span>
                 </>
               ) : (
-                <span>Tạo tài khoản</span>
+                <span>{t('auth.registerSubmitBtn')}</span>
               )}
             </button>
 
             <p className="text-xs text-[var(--muted)] text-center">
-              Đã có tài khoản?{' '}
+              {t('auth.registerHaveAccountPrefix')}
               <Link to="/login" className="text-[var(--accent)] hover:underline">
-                Đăng nhập
+                {t('auth.registerLoginLink')}
               </Link>
             </p>
           </form>

@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { getBrowserProvider } from '../chain/provider'
 import { decodeError } from '../chain/errors'
+import { getCurrentLang, translateFor } from '../i18n'
 import { ApiRequestError, apiGet, apiSend } from '../lib/http'
 import { getCaptcha } from '../lib/pow'
 import { loadRuntimeConfig } from '../lib/runtimeConfig'
@@ -53,18 +54,13 @@ type LoginApiResponse =
 export interface AuthMethods {
   wallet: boolean
   password: boolean
-  email: boolean
   google: boolean
   github: boolean
 }
 
-export interface EmailLoginRequestResult {
-  ok: boolean
-  simulated: boolean
-  expiresInSec: number
-  message: string
-  previewCode?: string
-  notice?: string
+export interface CaptchaConfig {
+  provider: 'pow' | 'recaptcha'
+  siteKey: string | null
 }
 
 export interface RegisterInput {
@@ -73,6 +69,7 @@ export interface RegisterInput {
   email?: string
   consentTerms: boolean
   consentPrivacy: boolean
+  captchaToken?: string
 }
 
 export interface WalletLoginInput {
@@ -84,11 +81,13 @@ interface AuthContextValue {
   status: AuthStatus
   user: AuthUser | null
   methods: AuthMethods
+  captcha: CaptchaConfig
   refresh: () => Promise<void>
   loginWithPassword: (
     username: string,
     password: string,
     onStage?: (stage: 'captcha') => void,
+    captchaToken?: string,
   ) => Promise<LoginResult>
   completeTwoFactorLogin: (ticket: string, code: string) => Promise<AuthUser>
   setAuthUser: (user: AuthUser) => void
@@ -100,11 +99,6 @@ interface AuthContextValue {
     input: WalletLoginInput,
     onStage?: (stage: 'signing') => void,
   ) => Promise<LoginResult>
-  requestEmailLoginOtp: (
-    email: string,
-    onStage?: (stage: 'captcha') => void,
-  ) => Promise<EmailLoginRequestResult>
-  verifyEmailLoginOtp: (email: string, code: string) => Promise<LoginResult>
   logout: () => Promise<void>
   deleteAccount: (confirm: string) => Promise<void>
 }
@@ -119,25 +113,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [methods, setMethods] = useState<AuthMethods>({
     wallet: false,
     password: false,
-    email: false,
     google: false,
     github: false,
+  })
+  const [captcha, setCaptcha] = useState<CaptchaConfig>({
+    provider: 'pow',
+    siteKey: null,
   })
 
   const refresh = useCallback(async () => {
     const rc = await loadRuntimeConfig()
     if (!rc) {
-      setMethods({ wallet: false, password: false, email: false, google: false, github: false })
+      setMethods({ wallet: false, password: false, google: false, github: false })
+      setCaptcha({ provider: 'pow', siteKey: null })
       setUser(null)
       setStatus('unavailable')
       return
     }
 
+    setCaptcha(
+      rc.captcha?.provider === 'recaptcha' && rc.captcha.siteKey
+        ? { provider: 'recaptcha', siteKey: rc.captcha.siteKey }
+        : { provider: 'pow', siteKey: null },
+    )
+
     const oauthEnabled = rc.features.oauthLogin !== false
     const nextMethods = {
       wallet: Boolean(rc.features.walletLogin),
       password: Boolean(rc.features.passwordLogin),
-      email: rc.features.email !== false,
       google: oauthEnabled && Boolean(rc.oauth?.google),
       github: oauthEnabled && Boolean(rc.oauth?.github),
     }
@@ -146,7 +149,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (
       !nextMethods.wallet &&
       !nextMethods.password &&
-      !nextMethods.email &&
       !nextMethods.google &&
       !nextMethods.github
     ) {
@@ -191,7 +193,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       username: string,
       password: string,
       onStage?: (stage: 'captcha') => void,
+      captchaToken?: string,
     ): Promise<LoginResult> => {
+      if (captcha.provider === 'recaptcha') {
+        const res = await apiSend<LoginApiResponse>('POST', '/api/auth/login', {
+          username,
+          password,
+          ...(captchaToken ? { captcha: captchaToken } : {}),
+        })
+        return applyLoginResponse(res)
+      }
       try {
         const res = await apiSend<LoginApiResponse>('POST', '/api/auth/login', {
           username,
@@ -201,18 +212,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         if (err instanceof ApiRequestError && err.code === 'CAPTCHA_REQUIRED') {
           onStage?.('captcha')
-          const captcha = await getCaptcha('login')
+          const powCaptcha = await getCaptcha('login')
           const res = await apiSend<LoginApiResponse>('POST', '/api/auth/login', {
             username,
             password,
-            captcha,
+            captcha: powCaptcha,
           })
           return applyLoginResponse(res)
         }
         throw err
       }
     },
-    [applyLoginResponse],
+    [applyLoginResponse, captcha.provider],
   )
 
   const completeTwoFactorLogin = useCallback(
@@ -238,8 +249,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       input: RegisterInput,
       onStage?: (stage: 'captcha') => void,
     ): Promise<AuthUser> => {
-      onStage?.('captcha')
-      const captcha = await getCaptcha('register')
+      let captchaPayload: unknown
+      if (captcha.provider === 'recaptcha') {
+        captchaPayload = input.captchaToken
+      } else {
+        onStage?.('captcha')
+        captchaPayload = await getCaptcha('register')
+      }
       const trimmedEmail = input.email?.trim()
       const res = await apiSend<{ user: AuthUser }>('POST', '/api/auth/register', {
         username: input.username,
@@ -247,13 +263,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...(trimmedEmail ? { email: trimmedEmail } : {}),
         consentTerms: input.consentTerms,
         consentPrivacy: input.consentPrivacy,
-        captcha,
+        captcha: captchaPayload,
       })
       setUser(res.user)
       setStatus('authenticated')
       return res.user
     },
-    [],
+    [captcha.provider],
   )
 
   const loginWithWallet = useCallback(
@@ -277,7 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signature = await signer.signMessage(message)
       } catch (err) {
         if (decodeError(err).isRejected) {
-          throw new Error('Bạn đã từ chối ký trong ví.')
+          throw new Error(translateFor(getCurrentLang(), 'common.walletRejectedSign'))
         }
         throw err
       }
@@ -287,32 +303,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (input.consentPrivacy !== undefined) body.consentPrivacy = input.consentPrivacy
 
       const res = await apiSend<LoginApiResponse>('POST', '/api/auth/siwe/verify', body)
-      return applyLoginResponse(res)
-    },
-    [applyLoginResponse],
-  )
-
-  const requestEmailLoginOtp = useCallback(
-    async (
-      email: string,
-      onStage?: (stage: 'captcha') => void,
-    ): Promise<EmailLoginRequestResult> => {
-      onStage?.('captcha')
-      const captcha = await getCaptcha('email-login')
-      return apiSend<EmailLoginRequestResult>('POST', '/api/auth/email-login/request', {
-        email,
-        captcha,
-      })
-    },
-    [],
-  )
-
-  const verifyEmailLoginOtp = useCallback(
-    async (email: string, code: string): Promise<LoginResult> => {
-      const res = await apiSend<LoginApiResponse>('POST', '/api/auth/email-login/verify', {
-        email,
-        code,
-      })
       return applyLoginResponse(res)
     },
     [applyLoginResponse],
@@ -336,14 +326,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status,
         user,
         methods,
+        captcha,
         refresh,
         loginWithPassword,
         completeTwoFactorLogin,
         setAuthUser,
         register,
         loginWithWallet,
-        requestEmailLoginOtp,
-        verifyEmailLoginOtp,
         logout,
         deleteAccount,
       }}

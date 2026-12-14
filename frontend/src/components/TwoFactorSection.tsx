@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, Loader2, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { useI18n } from '../i18n'
 import { getBrowserProvider } from '../chain/provider'
 import { decodeError } from '../chain/errors'
 import { copyText } from '../lib/clipboard'
+import { errorText } from '../lib/errorText'
 import { shortAddr } from '../lib/format'
 import {
   disableTwoFactor,
@@ -21,12 +23,13 @@ function formatSecretGroups(secret: string): string {
 }
 
 export default function TwoFactorSection() {
+  const { t, formatDate } = useI18n()
   const { user, setAuthUser } = useAuth()
 
   const [setupData, setSetupData] = useState<TwoFactorSetupResponse | null>(null)
   const [enableCode, setEnableCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
-  const [enabledAtText, setEnabledAtText] = useState<string | null>(null)
+  const [enabledAtDate, setEnabledAtDate] = useState<Date | null>(null)
 
   const [disableOpen, setDisableOpen] = useState(false)
   const [disablePassword, setDisablePassword] = useState('')
@@ -57,7 +60,7 @@ export default function TwoFactorSection() {
       setSetupData(data)
       setEnableCode('')
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể bắt đầu thiết lập 2FA.')
+      setErrorMsg(errorText(err, t, 'account.twoFaSetupFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -74,9 +77,9 @@ export default function TwoFactorSection() {
       setSetupData(null)
       setEnableCode('')
       setRecoveryCodes(res.recoveryCodes)
-      setEnabledAtText(new Date().toLocaleDateString('vi-VN'))
+      setEnabledAtDate(new Date())
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể bật xác thực hai lớp.')
+      setErrorMsg(errorText(err, t, 'account.twoFaEnableFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -93,9 +96,7 @@ export default function TwoFactorSection() {
         const signer = await getBrowserProvider().getSigner()
         const currentAddr = (await signer.getAddress()).toLowerCase()
         if (currentAddr !== (user.address ?? '').toLowerCase()) {
-          setErrorMsg(
-            `MetaMask đang chọn ví khác. Hãy chuyển sang ví ${shortAddr(user.address ?? '')} rồi thử lại.`,
-          )
+          setErrorMsg(t('account.twoFaWrongWallet', { addr: shortAddr(user.address ?? '') }))
           return
         }
         const challenge = await requestDisableChallenge()
@@ -104,7 +105,7 @@ export default function TwoFactorSection() {
           signature = await signer.signMessage(challenge.message)
         } catch (err) {
           if (decodeError(err).isRejected) {
-            setErrorMsg('Bạn đã từ chối ký trong ví.')
+            setErrorMsg(t('common.walletRejectedSign'))
             return
           }
           throw err
@@ -119,9 +120,9 @@ export default function TwoFactorSection() {
         setDisableOpen(false)
         setDisablePassword('')
         setDisableCode('')
-        setEnabledAtText(null)
+        setEnabledAtDate(null)
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Không thể tắt xác thực hai lớp.')
+        setErrorMsg(errorText(err, t, 'account.twoFaDisableFailed'))
       } finally {
         setSubmitting(false)
         setDisableStage(null)
@@ -138,9 +139,9 @@ export default function TwoFactorSection() {
         setAuthUser(res.user)
         setDisableOpen(false)
         setDisableCode('')
-        setEnabledAtText(null)
+        setEnabledAtDate(null)
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Không thể tắt xác thực hai lớp.')
+        setErrorMsg(errorText(err, t, 'account.twoFaDisableFailed'))
       } finally {
         setSubmitting(false)
       }
@@ -156,9 +157,9 @@ export default function TwoFactorSection() {
       setDisableOpen(false)
       setDisablePassword('')
       setDisableCode('')
-      setEnabledAtText(null)
+      setEnabledAtDate(null)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể tắt xác thực hai lớp.')
+      setErrorMsg(errorText(err, t, 'account.twoFaDisableFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -188,12 +189,20 @@ export default function TwoFactorSection() {
         <div className="flex items-center gap-2">
           <ShieldCheck size={18} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
           <h2 className="font-sans font-semibold text-base text-[var(--text)]">
-            Xác thực hai lớp (2FA)
+            {t('account.twoFaHeading')}
           </h2>
         </div>
         {user.twoFactorEnabled && !recoveryCodes && (
           <span className="badge badge-up">
-            Đang bật{enabledAtText ? ` từ ${enabledAtText}` : ''}
+            {enabledAtDate
+              ? t('account.twoFaEnabledSince', {
+                  date: formatDate(enabledAtDate, {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                  }),
+                })
+              : t('account.twoFaEnabledShort')}
           </span>
         )}
       </div>
@@ -213,7 +222,7 @@ export default function TwoFactorSection() {
             role="status"
             className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed"
           >
-            Lưu các mã khôi phục này ở nơi an toàn. Mỗi mã dùng được một lần để đăng nhập khi bạn mất điện thoại. Các mã chỉ hiện một lần.
+            {t('account.twoFaRecoveryWarning')}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -238,7 +247,7 @@ export default function TwoFactorSection() {
               ) : (
                 <Copy size={14} aria-hidden="true" />
               )}
-              <span>Sao chép tất cả</span>
+              <span>{copiedAll ? t('common.copied') : t('account.twoFaCopyAllBtn')}</span>
             </button>
             <button
               type="button"
@@ -248,26 +257,22 @@ export default function TwoFactorSection() {
               }}
               className="btn-primary flex-1"
             >
-              Tôi đã lưu các mã
+              {t('account.twoFaSavedCodesBtn')}
             </button>
           </div>
         </div>
       ) : setupData ? (
         <form onSubmit={(e) => void handleEnableSubmit(e)} className="space-y-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium text-[var(--text)]">
-              1. Quét mã QR bằng ứng dụng xác thực
-            </p>
+            <p className="text-xs font-medium text-[var(--text)]">{t('account.twoFaStep1')}</p>
             <div className="flex justify-center py-1">
               <QrCode
                 size={setupData.qr.size}
                 modules={setupData.qr.modules}
-                label="Mã QR để thêm Atalier vào ứng dụng xác thực"
+                label={t('account.twoFaQrLabel')}
               />
             </div>
-            <p className="text-xs text-[var(--muted)]">
-              Không quét được? Nhập khóa này vào ứng dụng:
-            </p>
+            <p className="text-xs text-[var(--muted)]">{t('account.twoFaManualKeyHint')}</p>
             <div className="flex items-center justify-between gap-2 p-2.5 bg-[var(--raised)] border border-[var(--line)] rounded-[6px]">
               <code className="text-xs font-mono text-[var(--text)] break-all">
                 {formatSecretGroups(setupData.secret)}
@@ -282,7 +287,7 @@ export default function TwoFactorSection() {
                 ) : (
                   <Copy size={14} aria-hidden="true" />
                 )}
-                <span>Sao chép khóa</span>
+                <span>{copiedKey ? t('common.copiedShort') : t('account.twoFaCopyKeyBtn')}</span>
               </button>
             </div>
           </div>
@@ -292,7 +297,7 @@ export default function TwoFactorSection() {
               htmlFor="twofa-enable-code"
               className="block text-xs font-medium text-[var(--text)]"
             >
-              2. Nhập mã 6 số đang hiện trong ứng dụng
+              {t('account.twoFaStep2')}
             </label>
             <input
               ref={enableInputRef}
@@ -320,7 +325,7 @@ export default function TwoFactorSection() {
               }}
               className="btn-secondary flex-1"
             >
-              Hủy
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -330,10 +335,10 @@ export default function TwoFactorSection() {
               {submitting ? (
                 <>
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  <span>Đang xác nhận…</span>
+                  <span>{t('account.twoFaConfirmingBtn')}</span>
                 </>
               ) : (
-                <span>Xác nhận và bật</span>
+                <span>{t('account.twoFaConfirmEnableBtn')}</span>
               )}
             </button>
           </div>
@@ -351,7 +356,7 @@ export default function TwoFactorSection() {
               }}
               className="btn-secondary w-full"
             >
-              Tắt xác thực hai lớp
+              {t('account.twoFaDisableOpenBtn')}
             </button>
           ) : (
             <form onSubmit={(e) => void handleDisableSubmit(e)} className="space-y-3">
@@ -361,7 +366,7 @@ export default function TwoFactorSection() {
                     htmlFor="twofa-disable-password"
                     className="block text-xs font-medium text-[var(--text)]"
                   >
-                    Mật khẩu hiện tại
+                    {t('account.currentPasswordLabel')}
                   </label>
                   <input
                     id="twofa-disable-password"
@@ -381,7 +386,7 @@ export default function TwoFactorSection() {
                   htmlFor="twofa-disable-code"
                   className="block text-xs font-medium text-[var(--text)]"
                 >
-                  Mã xác thực hoặc mã khôi phục
+                  {t('account.twoFaDisableCodeLabel')}
                 </label>
                 <input
                   id="twofa-disable-code"
@@ -398,7 +403,7 @@ export default function TwoFactorSection() {
 
               {user.kind === 'wallet' && (
                 <p className="text-xs text-[var(--muted)] leading-relaxed">
-                  Bấm nút bên dưới, ví sẽ ký một tin nhắn để xác nhận. Việc ký không tốn phí gas và không gửi giao dịch nào.
+                  {t('account.twoFaWalletSignNote')}
                 </p>
               )}
 
@@ -414,7 +419,7 @@ export default function TwoFactorSection() {
                   }}
                   className="btn-secondary flex-1"
                 >
-                  Hủy
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -430,12 +435,16 @@ export default function TwoFactorSection() {
                       <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                       <span>
                         {user.kind === 'wallet' && disableStage === 'signing'
-                          ? 'Đang chờ ví ký…'
-                          : 'Đang tắt…'}
+                          ? t('account.twoFaWaitingSignBtn')
+                          : t('account.twoFaDisablingBtn')}
                       </span>
                     </>
                   ) : (
-                    <span>{user.kind === 'wallet' ? 'Ký bằng ví và tắt 2FA' : 'Tắt 2FA'}</span>
+                    <span>
+                      {user.kind === 'wallet'
+                        ? t('account.twoFaSignAndDisableBtn')
+                        : t('account.twoFaDisableBtn')}
+                    </span>
                   )}
                 </button>
               </div>
@@ -447,20 +456,20 @@ export default function TwoFactorSection() {
           {user.kind === 'wallet' ? (
             <>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Khi bật, mỗi lần đăng nhập bằng ví, ký xong bạn phải nhập thêm mã 6 số từ ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator...). Người khác dùng được ví của bạn cũng không vào được tài khoản nếu không có điện thoại.
+                {t('account.twoFaDescWallet1')}
               </p>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Xác thực hai lớp chỉ bảo vệ việc đăng nhập tài khoản trên website. Giao dịch trên chuỗi vẫn chỉ cần chữ ký ví.
+                {t('account.twoFaDescWallet2')}
               </p>
             </>
           ) : (
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Khi bật, mỗi lần đăng nhập bằng mật khẩu bạn phải nhập thêm mã 6 số từ ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator...). Kẻ gian biết mật khẩu cũng không đăng nhập được.
+              {t('account.twoFaDescPassword')}
             </p>
           )}
           {user.isAdmin && (
             <div className="p-3 rounded-[6px] bg-[var(--warn-soft)] border border-[var(--warn-border)] text-xs text-[var(--warn)] leading-relaxed">
-              Đây là tài khoản quản trị. Nên bật để bảo vệ Giám sát an ninh, Quản lý người dùng và Kiểm duyệt nội dung.
+              {t('account.twoFaAdminWarning')}
             </div>
           )}
           <button
@@ -472,10 +481,10 @@ export default function TwoFactorSection() {
             {submitting ? (
               <>
                 <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                <span>Đang tạo mã…</span>
+                <span>{t('account.twoFaGeneratingBtn')}</span>
               </>
             ) : (
-              <span>Bật xác thực hai lớp</span>
+              <span>{t('account.twoFaEnableBtn')}</span>
             )}
           </button>
         </div>
