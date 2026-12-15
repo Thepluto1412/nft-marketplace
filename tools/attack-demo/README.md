@@ -14,6 +14,16 @@ node tools/attack-demo/server.js
 
 Sau đó mở trình duyệt tại `http://127.0.0.1:7070`.
 
+### Mở nhanh bằng lối tắt (Windows)
+
+- Nhấp đúp lối tắt **"Demo tấn công Atalier"** ngoài Desktop, hoặc bấm **Ctrl+Alt+T**. Tool tự khởi động rồi mở trang trong trình duyệt; bấm lại khi tool đang chạy thì chỉ mở lại trang.
+- Đóng cửa sổ PowerShell của tool (hoặc bấm Ctrl+C trong đó) để tắt tool.
+- Lối tắt gọi `start-demo.ps1`. Tạo lại lối tắt (ví dụ trên máy khác hoặc sau khi chuyển thư mục dự án):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\attack-demo\start-demo.ps1 -CreateShortcut
+```
+
 - Mặc định có hai đích cố định: **Web thật (`https://atalier.click`)** và **Máy local (`http://localhost:5173`)**.
 - Đổi địa chỉ đích local bằng biến môi trường `ATTACK_LOCAL_BASE`, ví dụ:
 

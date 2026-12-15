@@ -1,6 +1,6 @@
 # Kịch bản demo bảo mật: tấn công thật vào atalier.click và cách web phòng thủ
 
-Thời lượng khoảng 20 phút. Người demo điều khiển hai cửa sổ đặt cạnh nhau trên máy chiếu:
+Thời lượng khoảng 20 phút. Đây là phần 5 của [DEMO.md](DEMO.md) (kịch bản demo toàn bộ chức năng). Người demo điều khiển hai cửa sổ đặt cạnh nhau trên máy chiếu:
 
 - **Bên trái, kẻ tấn công**: bảng điều khiển demo tấn công `http://127.0.0.1:7070`, chạy trên laptop. Mỗi nút gửi một kiểu tấn công thật tới web.
 - **Bên phải, người phòng thủ**: trang **Giám sát an ninh** `https://atalier.click/admin/security`, đăng nhập bằng ví chủ sàn. Cảnh báo hiện ra trong khoảng 3 giây.
@@ -15,10 +15,10 @@ Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần t�
 
 ### Làm một lần, từ trước ngày demo
 
-1. **Bật 2FA cho ví chủ sàn.** Đăng nhập bằng ví chủ sàn, vào **Tài khoản**, bật **Xác thực hai lớp (2FA)** bằng Google Authenticator, rồi lưu 8 mã khôi phục ở nơi riêng.
+1. **Bật 2FA cho ví chủ sàn** (đã làm; kiểm tra ngày 15/12 vẫn đang bật). Đăng nhập bằng ví chủ sàn, vào **Tài khoản**, bật **Xác thực hai lớp (2FA)** bằng Google Authenticator, rồi lưu 8 mã khôi phục ở nơi riêng.
    - Khung 2FA ghi **Đang bật từ …**, và trang **Quản trị** không còn băng cảnh báo "Tài khoản quản trị chưa bật xác thực hai lớp".
    - Từ đây, đăng nhập bằng ví chủ sàn thì ký xong vẫn phải nhập mã 6 số.
-2. **Xác minh KYC cho ví chủ sàn.** Cả 21 tác phẩm đang bán đều thuộc ví chủ sàn. Ví này chưa được duyệt KYC thì mọi tác phẩm đó hiện **Chờ xác minh** và không ai mua được.
+2. **Xác minh KYC cho ví chủ sàn** (đã làm; kiểm tra ngày 15/12 vẫn còn hiệu lực). Gần như mọi tác phẩm đang bán đều thuộc ví chủ sàn. Ví này chưa được duyệt KYC thì mọi tác phẩm đó hiện **Chờ xác minh** và không ai mua được.
    - Vào **Tài khoản**, khung **Xác minh KYC (đủ 18 tuổi)**: nhập họ tên, ngày sinh, chọn ảnh giấy tờ giả (bước 4), tích hai ô, bấm **Gửi hồ sơ xác minh**.
    - Vào **Quản trị → Xác minh KYC**, bấm **Duyệt**. Hộp thoại báo đây là ví của chính bạn, và nhật ký ghi "(tự duyệt)", vì hệ thống chỉ có một quản trị viên.
    - Mở Phòng tranh: các tác phẩm hiện lại **Đang bán**.
@@ -30,7 +30,7 @@ Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần t�
 
 ### Trước giờ demo ít nhất 15 phút
 
-1. Trên Chrome có MetaMask (ví chủ sàn), mở `https://atalier.click/login`, chọn **Đăng nhập bằng ví**, ký, nhập mã 2FA, rồi mở `https://atalier.click/admin/security`. Kiểm tra:
+1. Trên Chrome có MetaMask (ví chủ sàn), mở `https://atalier.click/login`, chọn thẻ **Bằng ví**, bấm **Ký để đăng nhập**, ký trong MetaMask, nhập mã 2FA, rồi mở `https://atalier.click/admin/security`. Kiểm tra:
    - chế độ đang là **IDS · Chỉ phát hiện**;
    - mục **IP đang bị chặn** trống;
    - MetaMask đang chọn ví chủ sàn, và Phòng tranh có tác phẩm **Đang bán** (không phải **Chờ xác minh**);
@@ -41,11 +41,13 @@ Mọi yêu cầu tấn công chỉ nhắm vào web của nhóm, gửi tuần t�
    - vào **Tài khoản**, bật **Xác thực hai lớp (2FA)** bằng Google Authenticator trên điện thoại;
    - lưu 8 mã khôi phục;
    - đăng xuất.
-4. Mở PowerShell tại thư mục repo và chạy lệnh dưới. Sau đó mở `http://127.0.0.1:7070` và chọn đích **Web thật (atalier.click)**.
+4. Nhấp đúp lối tắt **Demo tấn công Atalier** ngoài Desktop (hoặc bấm Ctrl+Alt+T). Trang `http://127.0.0.1:7070` tự mở; chọn đích **Web thật (atalier.click)**. Nếu máy không có lối tắt, mở PowerShell tại thư mục repo và chạy:
 
    ```powershell
    node tools/attack-demo/server.js
    ```
+
+5. Mở Telegram trên điện thoại, vào cuộc trò chuyện với bot **@Atalier_bot**. Các đòn SQL Injection, XSS, NoSQL, duyệt thư mục, chặn IP, sai mã 2FA và thao tác quản trị đều có tin báo; cùng một loại trong 10 phút chỉ gửi một tin rồi gộp lại.
 
 ## 2. Mở đầu: các lớp bảo vệ (1 phút)
 
@@ -132,6 +134,7 @@ Bấm vào một dòng cảnh báo để mở chi tiết: đường dẫn, tham 
   - Bấm bộ lọc **Hệ thống** để thấy hai loại dòng:
     - **Sao lưu dữ liệu**: mỗi ngày lúc 3:15 sáng, giữ 7 bản, kèm mã SHA-256;
     - **Kiểm tra phục hồi**: khôi phục vào cơ sở dữ liệu riêng rồi đối chiếu số bản ghi.
+  - Mỗi bản sao lưu còn được mã hóa AES-256 trên máy chủ rồi gửi lên thư mục `Atelier-backups` trên Google Drive, giữ 30 ngày; Google chỉ giữ file đã khóa. Mở thư mục đó trên Drive để chỉ cho thầy. Sao lưu hay kiểm tra phục hồi lỗi thì bot Telegram báo ngay.
   - Trên laptop chạy lệnh dưới để tải bản sao lưu mới nhất về máy và kiểm tra mã băm. Đây là bản sao ngoại tuyến:
 
     ```powershell
@@ -179,7 +182,7 @@ Trước khi bắt đầu: nếu mục **IP đang bị chặn** ở bên phải 
 | Tường lửa ứng dụng web (WAF) | WAF tự viết bắt SQLi, XSS, NoSQL Injection, duyệt thư mục, dò file, công cụ quét. Có hai chế độ IDS/IPS, tự chặn IP, chặn IP thủ công, giới hạn tần suất | 4, 5, 6 |
 | Phòng chống DDoS | Cloudflare làm proxy, ẩn IP gốc; Nginx chỉ nhận IP Cloudflare và giới hạn 20 yêu cầu/giây mỗi IP; ứng dụng giới hạn tần suất theo từng nhóm API | 6 |
 | Quản lý và phân quyền người dùng | Ba vai trò (khách, người dùng, chủ sàn), quyền chủ sàn theo ví on-chain, trang Quản lý người dùng (rà soát, khóa, mở khóa, xóa tài khoản), 2FA cho cả tài khoản mật khẩu và tài khoản ví (kể cả ví chủ sàn), xác minh KYC 18+ trước khi giao dịch, nhật ký thao tác quản trị, khóa đăng nhập, captcha | 3, 7, 8 |
-| Sao lưu và phục hồi dữ liệu | Sao lưu tự động hằng ngày, giữ 7 bản, mã SHA-256, bản ngoại tuyến trên laptop, kiểm tra phục hồi hằng tuần | 7 |
+| Sao lưu và phục hồi dữ liệu | Sao lưu tự động hằng ngày, giữ 7 bản trên máy chủ, mã SHA-256, bản mã hóa AES-256 trên Google Drive giữ 30 ngày, bản ngoại tuyến trên laptop, kiểm tra phục hồi hằng tuần từ bản trên Drive | 7 |
 
 ## 10. Khi có sự cố trong lúc demo
 
@@ -200,6 +203,6 @@ Trước khi bắt đầu: nếu mục **IP đang bị chặn** ở bên phải 
 ## 11. Sau buổi demo
 
 - Có thể để chế độ **IPS** (an toàn hơn) hoặc chuyển về **IDS** nếu sợ chặn nhầm người dùng thật.
-- Tắt bảng điều khiển tấn công bằng Ctrl+C trong cửa sổ PowerShell.
+- Tắt bảng điều khiển tấn công: đóng cửa sổ PowerShell của tool, hoặc bấm Ctrl+C trong đó.
 - Nếu không cần nữa, xóa tài khoản `demo_2fa` ở trang **Quản lý người dùng** (phải gõ lại tên để xác nhận).
 - Nếu muốn, thu hồi xác minh của Tài khoản 2 ở **Quản trị → Xác minh KYC**, thẻ **Đã xác minh**, nút **Thu hồi**. Không thu hồi ví chủ sàn, vì khi đó mọi tác phẩm của ví chủ sàn chuyển sang **Chờ xác minh**.
