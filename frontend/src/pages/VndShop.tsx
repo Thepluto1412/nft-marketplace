@@ -493,8 +493,7 @@ export default function VndShop() {
               <strong>{t('shop.introBankTransfer')}</strong>,{' '}
               {methods.paypal ? (
                 <>
-                  <strong>{t('shop.introPaypal')}</strong>
-                  {paypalInfo?.env === 'sandbox' ? ' (sandbox)' : ''},{' '}
+                  <strong>{t('shop.introPaypal')}</strong>,{' '}
                 </>
               ) : null}
               {methods.vnpay ? t('shop.introVnpay') : ''}
@@ -759,7 +758,6 @@ export default function VndShop() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[var(--text)]">{localizeShopItemName(order.itemName, lang)}</span>
                         <span className={badge.className}>{orderStatusLabel(order.status, t)}</span>
-                        {order.testMode && <span className="badge">{t('common.testBadge')}</span>}
                       </div>
                       <p className="text-[var(--muted)]">
                         {t('shop.orderCodeLabel')}{' '}
@@ -912,7 +910,6 @@ export default function VndShop() {
                       {localizeShopItemName(activeOrder.itemName, lang)} · {providerLabel(activeOrder.provider, t)}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {activeOrder.testMode && <span className="badge">{t('common.testBadge')}</span>}
                       <span className={SHOP_ORDER_BADGE[activeOrder.status].className}>
                         {orderStatusLabel(activeOrder.status, t)}
                       </span>
@@ -1178,9 +1175,7 @@ export default function VndShop() {
                         usd: selectedItem.priceUsd,
                         rate: formatVnd(paypalInfo ? paypalInfo.vndPerUsd : 25_000),
                       })}{' '}
-                      {paypalInfo?.env === 'live'
-                        ? t('shop.paypalLiveHint')
-                        : t('shop.paypalSandboxHint')}
+                      {paypalInfo?.env === 'live' ? t('shop.paypalLiveHint') : null}
                     </p>
                   </div>
                 )}

@@ -516,9 +516,7 @@ function createShopRouter({
         : body.provider === 'bank_transfer'
           ? 'Quét mã QR động và giữ nguyên nội dung chuyển khoản; hệ thống tự động đối soát qua SePay.'
           : body.provider === 'paypal'
-            ? paypalTestMode
-              ? 'Đang chờ thanh toán thử nghiệm (sandbox) trên PayPal.'
-              : 'Đang chờ thanh toán bằng USD qua PayPal.'
+            ? 'Đang chờ thanh toán bằng USD qua PayPal.'
             : 'Đang chờ thanh toán trên cổng thử nghiệm (sandbox).';
 
     const order = {

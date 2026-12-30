@@ -389,6 +389,7 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
     assert.equal(data.order.currency, 'USD');
     assert.equal(data.order.amountUsd, '1.00');
     assert.equal(data.order.testMode, true);
+    assert.equal(data.order.statusNote, 'Đang chờ thanh toán bằng USD qua PayPal.');
 
     assert.equal(paypalCalls.length, 2);
     const tokenCall = paypalCalls[0];
@@ -449,7 +450,7 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
     assert.equal(failedOrder.status, 'failed');
   });
 
-  it('6. Quay về sau capture COMPLETED: đơn completed, mã TEST-..., stock/sold không đổi, email/Telegram có đánh dấu thử nghiệm, không lưu thông tin người mua, quay về lần 2 không capture lại', async (ctx) => {
+  it('6. Quay về sau capture COMPLETED: đơn completed, không còn chữ thử nghiệm (mã, ghi chú, email, Telegram), stock/sold không đổi, không lưu thông tin người mua, quay về lần 2 không capture lại', async (ctx) => {
     if (t.unavailable) return ctx.skip(t.unavailable);
 
     const beforeItem = await t.db.collection(COLLECTIONS.vndItems).findOne({ _id: 'vnd-vinh-da-voi' });
@@ -503,7 +504,9 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
 
     const dbOrder = await t.db.collection(COLLECTIONS.vndOrders).findOne({ _id: order.id });
     assert.equal(dbOrder.status, 'completed');
-    assert.ok(dbOrder.claimCode.startsWith('TEST-'));
+    assert.equal(dbOrder.testMode, true);
+    assert.equal(dbOrder.claimCode.startsWith('TEST-'), false);
+    assert.equal(dbOrder.statusNote, 'Thanh toán PayPal thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.');
     assert.equal(dbOrder.paypalCaptureId, 'CAPOK10002');
     assert.equal(dbOrder.paypalStatus, 'COMPLETED');
     // Không lưu thông tin người mua từ PayPal
@@ -515,10 +518,11 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
     assert.equal(afterItem.stock, beforeItem.stock);
     assert.equal(afterItem.sold, beforeItem.sold);
 
-    // Email biên nhận có [Thử nghiệm] và Telegram có (thử nghiệm)
+    // Email biên nhận và tin Telegram báo đơn đều không ghi thử nghiệm
     assert.equal(sentEmails.length, 1);
-    assert.ok(sentEmails[0].subject.includes('[Thử nghiệm]'));
-    assert.ok(telegramMessages.some((m) => m.includes('(thử nghiệm)')));
+    assert.equal(/thử nghiệm|TEST-/i.test(sentEmails[0].subject), false);
+    assert.ok(telegramMessages.some((m) => m.includes('qua PayPal')));
+    assert.equal(telegramMessages.some((m) => /thử nghiệm/i.test(m)), false);
 
     // Quay về lần 2 -> không gọi capture lần 2 và không gửi thêm email
     const captureCountBefore = paypalCalls.filter((c) => c.url.endsWith('/capture')).length;
@@ -827,7 +831,7 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
     assert.equal(ret.headers.get('location'), `${ORIGIN}/shop?vndOrder=${order.id}&paypal=success`);
     const doc = await t.db.collection(COLLECTIONS.vndOrders).findOne({ _id: order.id });
     assert.equal(doc.status, 'completed');
-    assert.ok(doc.claimCode.startsWith('TEST-'));
+    assert.equal(doc.claimCode.startsWith('TEST-'), false);
     assert.equal(doc.paypalCaptureId, 'CAPRACE01');
   });
 
@@ -1001,7 +1005,7 @@ describe('Luồng thanh toán PayPal cho Cửa hàng VND (/api/shop)', () => {
     const okData = await okRes.json();
     assert.equal(okData.paypalResult, 'success');
     assert.equal(okData.order.status, 'completed');
-    assert.ok(okData.order.claimCode.startsWith('TEST-'));
+    assert.equal(okData.order.claimCode.startsWith('TEST-'), false);
   });
 
   it('13. PAYPAL_ENV=live: testMode=false, trừ stock như đơn thường, chỉ chấp nhận www.paypal.com', async (ctx) => {

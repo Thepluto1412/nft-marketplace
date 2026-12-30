@@ -87,8 +87,6 @@ export const shopVi = {
   momoOption: 'Ví MoMo',
   sandboxBadge: 'Sandbox',
   paypalRateLine: '{usd} USD (quy đổi cố định {rate}/USD).',
-  paypalSandboxHint:
-    'Thử nghiệm: đăng nhập bằng tài khoản PayPal thử nghiệm, không trừ tiền thật, không trừ số lượng hàng.',
   paypalLiveHint: 'Thanh toán thật bằng USD qua PayPal.',
   ethRecipientLabel: 'Ví nhận (chủ sàn Sepolia):',
   ethNeedTransferLabel: 'Cần chuyển:',

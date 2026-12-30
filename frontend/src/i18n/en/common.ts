@@ -21,7 +21,6 @@ export const commonEn: Record<keyof typeof commonVi, string> = {
   viewOnSepoliaEtherscan: 'View transaction on Sepolia Etherscan',
   skipToMain: 'Skip to main content',
   noData: '—',
-  testBadge: 'Test',
 
   // Pagination
   paginationNav: 'Pagination',

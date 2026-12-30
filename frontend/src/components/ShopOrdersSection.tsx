@@ -263,7 +263,6 @@ export default function ShopOrdersSection({
                         <span className={badge.className}>
                           {orderStatusLabel(order.status, t)}
                         </span>
-                        {order.testMode && <span className="badge">{t('common.testBadge')}</span>}
                       </div>
 
                       <p className="text-[var(--muted)]">

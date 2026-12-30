@@ -372,7 +372,6 @@ export default function AdminShopOrders() {
                         <td className="py-3 px-3 whitespace-nowrap text-[var(--muted)]">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span>{SHOP_PROVIDER_LABELS[item.provider] ?? item.provider}</span>
-                            {item.testMode && <span className="badge">Thử nghiệm</span>}
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">

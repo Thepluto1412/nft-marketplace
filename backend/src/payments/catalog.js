@@ -40,10 +40,9 @@ async function sendShopReceiptEmail({ db, config, emailTransport = null, order }
     const providerLabel = SHOP_PROVIDER_RECEIPT_LABELS[order.provider] ?? order.provider;
     const publicOrigin = config.publicOrigin || 'http://localhost:5173';
     const ordersUrl = `${publicOrigin}/account#my-vnd-orders`;
-    const subjectPrefix = order.testMode === true ? '[Thử nghiệm] ' : '';
     await sender.send({
       to: user.email,
-      subject: `${subjectPrefix}Atalier · Biên nhận mua ${order.itemName} (${order.claimCode})`,
+      subject: `Atalier · Biên nhận mua ${order.itemName} (${order.claimCode})`,
       text: `Thanh toán thành công vật phẩm "${order.itemName}".\nMã đơn hàng: ${order.id ?? order._id}\nSố tiền: ${amountDisplay} (${providerLabel})\nMã sở hữu của bạn: ${order.claimCode}\nXem chi tiết tại: ${ordersUrl}`,
       html: buildShopReceiptEmailHtml({
         itemName: order.itemName,
@@ -314,11 +313,14 @@ async function settleVndShopOrder({
     return { outcome: 'ok', order: refunded };
   }
 
-  const claimCode = isTestMode ? `TEST-${generateClaimCode()}` : generateClaimCode();
+  // Đơn PayPal sandbox không hiện chữ "thử nghiệm" ở đâu cả (mã sở hữu, ghi chú, email, trang quản trị, Telegram).
+  // testMode vẫn được lưu trong database để đơn sandbox không trừ kho.
+  // Ghi chú không nói "đã nhận tiền" vì sandbox không có tiền thật.
+  const claimCode = generateClaimCode();
   const note = customStatusNote
     ? String(customStatusNote).slice(0, 300)
     : isTestMode && previous.provider === 'paypal'
-      ? 'Thanh toán PayPal thử nghiệm (sandbox) thành công. Đơn thử nghiệm: không trừ tiền thật, không trừ số lượng hàng.'
+      ? 'Thanh toán PayPal thành công. Đã cấp mã sở hữu ấn bản số ngoài chuỗi.'
       : wasCancelled
         ? 'Nhận tiền sau khi đơn đã hủy; hệ thống vẫn giao vật phẩm.'
         : txHash

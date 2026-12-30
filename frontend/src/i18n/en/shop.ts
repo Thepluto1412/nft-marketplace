@@ -89,8 +89,6 @@ export const shopEn: Record<keyof typeof shopVi, string> = {
   momoOption: 'MoMo Wallet',
   sandboxBadge: 'Sandbox',
   paypalRateLine: '{usd} USD (fixed rate {rate}/USD).',
-  paypalSandboxHint:
-    'Test mode: sign in with a PayPal sandbox account; no real money is charged and stock is not deducted.',
   paypalLiveHint: 'Real USD payment via PayPal.',
   ethRecipientLabel: 'Recipient wallet (Sepolia treasury):',
   ethNeedTransferLabel: 'Amount to send:',

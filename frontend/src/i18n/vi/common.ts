@@ -19,7 +19,6 @@ export const commonVi = {
   viewOnSepoliaEtherscan: 'Xem giao dịch trên Sepolia Etherscan',
   skipToMain: 'Bỏ qua tới nội dung chính',
   noData: '—',
-  testBadge: 'Thử nghiệm',
 
   // Pagination
   paginationNav: 'Phân trang',

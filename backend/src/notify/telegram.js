@@ -478,12 +478,11 @@ function createTelegramNotifier({
         order.currency === 'USD' && order.amountUsd
           ? `${order.amountUsd} USD (${formatVnd(order.amountVnd)})`
           : formatVnd(order.amountVnd);
-      const testTag = order.testMode === true ? ' (thử nghiệm)' : '';
 
       const headline =
         status === 'completed'
-          ? `💰 <b>Đơn ${escapeHtml(shortOrder)} đã thanh toán ${escapeHtml(amountText)} qua ${escapeHtml(providerLabel)}${testTag}</b> — ${escapeHtml(itemName)}`
-          : `⚠️ <b>Đơn ${escapeHtml(shortOrder)} cần hoàn tiền ${escapeHtml(amountText)} (${escapeHtml(providerLabel)}${testTag})</b> — ${escapeHtml(itemName)}`;
+          ? `💰 <b>Đơn ${escapeHtml(shortOrder)} đã thanh toán ${escapeHtml(amountText)} qua ${escapeHtml(providerLabel)}</b> — ${escapeHtml(itemName)}`
+          : `⚠️ <b>Đơn ${escapeHtml(shortOrder)} cần hoàn tiền ${escapeHtml(amountText)} (${escapeHtml(providerLabel)})</b> — ${escapeHtml(itemName)}`;
 
       const htmlText = [
         headline,
