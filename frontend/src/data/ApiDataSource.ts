@@ -28,6 +28,7 @@ const CACHE_TTL_MS = 2000
 const DIRTY_TTL_MS = 120_000
 const HEALTH_POLL_MS = 5000
 const FALLBACK_POLL_MS = 15_000
+const SSE_RETRY_MS = 60_000
 const LIVE_DEBOUNCE_MS = 300
 const MAX_CHAIN_CONCURRENCY = 6
 const MAX_LISTING_PAGES = 20
@@ -242,6 +243,7 @@ export class ApiDataSource implements DataSource {
   private sseErrorCount = 0
   private liveNotifyTimer: ReturnType<typeof setTimeout> | null = null
   private fallbackPollTimer: ReturnType<typeof setInterval> | null = null
+  private sseRetryTimer: ReturnType<typeof setTimeout> | null = null
   private fallbackPollInFlight = false
   private fallbackSignature: string | null = null
 
@@ -889,6 +891,23 @@ export class ApiDataSource implements DataSource {
     this.fallbackPollTimer = setInterval(tick, FALLBACK_POLL_MS)
   }
 
+  private stopFallbackPoll(): void {
+    if (this.fallbackPollTimer) {
+      clearInterval(this.fallbackPollTimer)
+      this.fallbackPollTimer = null
+    }
+  }
+
+  /** Đang hỏi định kỳ vì luồng bị từ chối hay đứt: hẹn thử mở lại luồng sau SSE_RETRY_MS. */
+  private scheduleSseRetry(sessionId: number): void {
+    if (this.sseRetryTimer) return
+    this.sseRetryTimer = setTimeout(() => {
+      this.sseRetryTimer = null
+      if (sessionId !== this.liveSessionId || this.subscribers.size === 0 || this.eventSource) return
+      this.openEventSource(sessionId)
+    }, SSE_RETRY_MS)
+  }
+
   private async startLive(): Promise<void> {
     const sessionId = ++this.liveSessionId
     const rc = await loadRuntimeConfig()
@@ -899,6 +918,10 @@ export class ApiDataSource implements DataSource {
       return
     }
 
+    this.openEventSource(sessionId)
+  }
+
+  private openEventSource(sessionId: number): void {
     const es = new EventSource(`${this.baseUrl}/api/stream`)
     this.eventSource = es
     this.sseErrorCount = 0
@@ -915,6 +938,11 @@ export class ApiDataSource implements DataSource {
         this.noteSynced(data.syncedToBlock)
       } catch {
         // Bỏ qua JSON hỏng
+      }
+      if (this.fallbackPollTimer) {
+        // Mở lại được luồng sau một thời gian hỏi định kỳ: thôi hỏi, tải lại một lần để không sót thay đổi
+        this.stopFallbackPoll()
+        this.scheduleLiveNotify()
       }
     })
 
@@ -944,13 +972,14 @@ export class ApiDataSource implements DataSource {
 
     es.onerror = () => {
       this.sseErrorCount += 1
-      // CLOSED: máy chủ từ chối hẳn, trình duyệt sẽ không tự kết nối lại
+      // CLOSED: máy chủ từ chối hẳn (ví dụ 429), trình duyệt sẽ không tự kết nối lại
       if (es.readyState === EventSource.CLOSED || this.sseErrorCount >= MAX_SSE_ERRORS) {
         es.close()
         if (this.eventSource === es) {
           this.eventSource = null
         }
         this.startFallbackPoll()
+        this.scheduleSseRetry(sessionId)
       }
     }
   }
@@ -966,9 +995,10 @@ export class ApiDataSource implements DataSource {
       clearTimeout(this.liveNotifyTimer)
       this.liveNotifyTimer = null
     }
-    if (this.fallbackPollTimer) {
-      clearInterval(this.fallbackPollTimer)
-      this.fallbackPollTimer = null
+    if (this.sseRetryTimer) {
+      clearTimeout(this.sseRetryTimer)
+      this.sseRetryTimer = null
     }
+    this.stopFallbackPoll()
   }
 }

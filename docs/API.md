@@ -334,7 +334,9 @@ Header phản hồi: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Co
 - Khi mở lại, trình duyệt tự gửi header `Last-Event-ID`. Máy chủ phát lại tối đa 100 sự kiện `activity` có `pos` lớn hơn giá trị đó, rồi mới gửi `ready`.
 - Sự kiện chỉ đến sau khi indexer ghi, nên chậm hơn chuỗi đúng bằng độ trễ của indexer (số khối xác nhận `CONFIRMATIONS` cộng chu kỳ quét `INDEXER_INTERVAL_MS`).
 - Giới hạn: nhóm `stream` khi mở luồng; mỗi IP tối đa 3 luồng mở cùng lúc, toàn máy chủ tối đa 200. Client đọc quá chậm (bộ đệm gửi vượt 256 KB) bị ngắt.
+- Khi một IP đã đủ 3 luồng, máy chủ gửi ngay `: ping` tới các luồng cũ của IP đó và chờ tối đa 1 giây rồi mới quyết định trả 429. Khi trình duyệt dùng HTTP/3 tới Cloudflare (Chrome mặc định), luồng của tab đã đóng vẫn được tính tới lần máy chủ gửi dữ liệu kế tiếp; ping sớm làm luồng đó đóng ngay và trả chỗ cho yêu cầu mới.
 - Lỗi xảy ra trước khi luồng mở được trả bằng JSON như mọi endpoint: 429 `RATE_LIMITED`, 429 `TOO_MANY_STREAMS`, 404 `FEATURE_DISABLED` (khi `DISABLED_FEATURES` có `liveEvents`).
+- Giao diện Atalier: luồng bị từ chối, hoặc lỗi 3 lần liên tiếp, thì chuyển sang hỏi API 15 giây một lần và cứ 60 giây thử mở lại luồng; mở lại được thì thôi hỏi và tải lại dữ liệu một lần.
 
 ## Tài khoản và đăng nhập
 

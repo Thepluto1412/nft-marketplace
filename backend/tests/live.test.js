@@ -2,6 +2,7 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const net = require('node:net');
 
 const { createApp } = require('../src/app');
 const { createLiveHub } = require('../src/live/hub');
@@ -107,6 +108,70 @@ function parseSseFrames(raw) {
   return frames;
 }
 
+/**
+ * Proxy TCP mô phỏng Cloudflare khi trình duyệt dùng HTTP/3: phía trình duyệt đóng thì proxy vẫn
+ * giữ kết nối tới máy chủ, chỉ đóng khi máy chủ gửi thêm dữ liệu xuống.
+ */
+async function startGhostProxy(targetPort) {
+  const sockets = new Set();
+  const proxy = net.createServer((down) => {
+    const up = net.connect(targetPort, '127.0.0.1');
+    sockets.add(down);
+    sockets.add(up);
+    let downGone = false;
+    down.on('data', (chunk) => up.write(chunk));
+    down.on('close', () => {
+      downGone = true;
+    });
+    up.on('data', (chunk) => {
+      if (downGone) {
+        up.destroy();
+      } else {
+        down.write(chunk);
+      }
+    });
+    up.on('close', () => down.destroy());
+    down.on('error', () => {});
+    up.on('error', () => {});
+  });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  return {
+    port: proxy.address().port,
+    close: () =>
+      new Promise((resolve) => {
+        for (const socket of sockets) socket.destroy();
+        proxy.close(resolve);
+      }),
+  };
+}
+
+/**
+ * Mở luồng bằng socket HTTP/1.1 thô và chờ tới event: ready; trả về socket để test tự đóng.
+ */
+function openRawSse(port) {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(port, '127.0.0.1');
+    let buffer = '';
+    const timer = setTimeout(() => {
+      sock.destroy();
+      reject(new Error(`Hết thời gian chờ luồng qua proxy: ${buffer}`));
+    }, 3000);
+    sock.setEncoding('utf8');
+    sock.on('data', (chunk) => {
+      buffer += chunk;
+      if (buffer.includes('event: ready')) {
+        clearTimeout(timer);
+        resolve(sock);
+      }
+    });
+    sock.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    sock.write('GET /api/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\r\n');
+  });
+}
+
 describe('Luồng sự kiện trực tiếp GET /api/stream (SSE)', () => {
   let t;
   let hub;
@@ -147,6 +212,7 @@ describe('Luồng sự kiện trực tiếp GET /api/stream (SSE)', () => {
       logger: silent,
       heartbeatMs: 200,
       maxPerIp: 2,
+      staleProbeMs: 300,
     });
     const app = createApp({
       db: t.db,
@@ -514,6 +580,58 @@ describe('Luồng sự kiện trực tiếp GET /api/stream (SSE)', () => {
       assert.equal(ended, true);
     } finally {
       await stream.close();
+    }
+  });
+
+  it('12. Luồng "ma" của tab đã đóng được ping lộ ra và trả chỗ, yêu cầu mới không bị 429', async (ctx) => {
+    if (t.unavailable) return ctx.skip(t.unavailable);
+
+    // Nhịp tim dài để chỉ lần thăm dò khi đủ giới hạn mới làm luồng ma lộ ra
+    const ghostHub = createLiveHub({
+      db: t.db,
+      config,
+      logger: silent,
+      heartbeatMs: 60_000,
+      maxPerIp: 2,
+      staleProbeMs: 1000,
+    });
+    const ghostApp = createApp({
+      db: t.db,
+      config,
+      liveHub: ghostHub,
+      rateLimits: { stream: { limit: 100, windowMs: 60_000 } },
+    });
+    let srv;
+    await new Promise((resolve) => {
+      srv = ghostApp.listen(0, '127.0.0.1', resolve);
+    });
+    const url = `http://127.0.0.1:${srv.address().port}/api/stream`;
+    const proxy = await startGhostProxy(srv.address().port);
+    const live = await openSse(url);
+    let third = null;
+    try {
+      await live.readUntil((buf) => buf.includes('event: ready'));
+      const ghostSock = await openRawSse(proxy.port);
+      ghostSock.destroy();
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(ghostHub.clientCount(), 2, 'luồng ma vẫn được tính khi chưa có dữ liệu gửi xuống');
+
+      third = await openSse(url);
+      assert.equal(third.res.status, 200);
+      await third.readUntil((buf) => buf.includes('event: ready'));
+      assert.equal(ghostHub.clientCount(), 2);
+
+      // Hai luồng còn lại đều đang mở thật: thăm dò không trả được chỗ nào, vẫn 429
+      const r4 = await fetch(url);
+      assert.equal(r4.status, 429);
+      const body4 = await r4.json();
+      assert.equal(body4.error.code, 'TOO_MANY_STREAMS');
+    } finally {
+      await live.close();
+      if (third) await third.close();
+      ghostHub.closeAll();
+      await proxy.close();
+      await new Promise((resolve) => srv.close(resolve));
     }
   });
 });

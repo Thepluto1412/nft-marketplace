@@ -19,10 +19,13 @@ function createLiveHub({
   maxClients = 200,
   maxPerIp = 3,
   heartbeatMs = 25000,
+  staleProbeMs = 1000,
   maxBufferBytes = 262144,
 }) {
   const clients = new Set();
   const ipCounts = new Map();
+  // Các yêu cầu đang chờ một IP trả lại chỗ, xem probeStaleStreams()
+  const slotWaiters = new Map();
 
   let lastPos = 0;
   let lastMarket = null;
@@ -75,6 +78,49 @@ function createLiveHub({
     } else {
       ipCounts.set(client.ip, count - 1);
     }
+    const waiters = slotWaiters.get(client.ip);
+    if (waiters) {
+      for (const wake of [...waiters]) wake();
+    }
+  }
+
+  /**
+   * Gọi khi một IP đã đủ maxPerIp luồng: ping ngay các luồng của IP đó rồi chờ tối đa staleProbeMs.
+   * Khi trình duyệt dùng HTTP/3 tới Cloudflare (Chrome mặc định), tab đóng thì Cloudflare chỉ đóng
+   * kết nối tới máy chủ lúc có dữ liệu gửi xuống, nên luồng "ma" đó vẫn được tính tới nhịp ping kế
+   * tiếp. Ping sớm làm luồng ma đóng ngay và trả chỗ. Hàm xong khi có một chỗ được trả,
+   * khi hết thời gian chờ, hoặc khi chính yêu cầu đang chờ bị đóng.
+   */
+  function probeStaleStreams(req, ip) {
+    return new Promise((resolve) => {
+      let waiters = slotWaiters.get(ip);
+      if (!waiters) {
+        waiters = new Set();
+        slotWaiters.set(ip, waiters);
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        req.off('close', finish);
+        waiters.delete(finish);
+        if (waiters.size === 0 && slotWaiters.get(ip) === waiters) {
+          slotWaiters.delete(ip);
+        }
+        resolve();
+      };
+      const timer = setTimeout(finish, staleProbeMs);
+      timer.unref();
+      waiters.add(finish);
+      req.once('close', finish);
+
+      for (const client of [...clients]) {
+        if (client.ip === ip && !client.removed) {
+          client.res.write(': ping\n\n');
+        }
+      }
+    });
   }
 
   function sendTo(client, item) {
@@ -155,6 +201,11 @@ function createLiveHub({
     await ensureInit();
 
     const ip = req.ip || 'unknown';
+    if (clients.size < maxClients && (ipCounts.get(ip) || 0) >= maxPerIp) {
+      await probeStaleStreams(req, ip);
+    }
+    // Yêu cầu đã bị đóng trong lúc chờ: không đăng ký, nếu không chỗ này sẽ bị giữ mãi
+    if (req.destroyed) return;
     if (clients.size >= maxClients || (ipCounts.get(ip) || 0) >= maxPerIp) {
       throw new ApiError(
         429,
