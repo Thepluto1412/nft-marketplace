@@ -2,6 +2,8 @@
 
 Web có hai chế độ: HTTP (`http://192.0.2.10:8080`) và HTTPS qua Cloudflare với tên miền `atalier.click`. Từ ngày 09/12/2026, VPS chạy chế độ HTTPS: web ở `https://atalier.click`, còn cổng 8080 chỉ chuyển hướng sang đó. Tài liệu này ghi cách bật chế độ HTTPS, cách kiểm tra và cách quay lại chế độ HTTP.
 
+`192.0.2.10` trong tài liệu này là địa chỉ mẫu của VPS; thay bằng địa chỉ máy chủ của bạn (xem `docs/DEPLOY.md`).
+
 ## Sơ đồ
 
 ```

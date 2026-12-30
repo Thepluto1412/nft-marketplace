@@ -43,6 +43,8 @@ User này xem được **mọi bảng**, kể cả các bảng có dữ liệu c
 
 ## Cài đặt lần đầu (đã làm ngày 15/12/2026)
 
+Máy phải có file `deploy/vps.local` ghi một dòng dạng `root@địa-chỉ-VPS` (file này không nằm trong git). `192.0.2.10` trong các lệnh dưới là địa chỉ mẫu, thay bằng địa chỉ thật.
+
 1. Cài Compass:
 
    ```powershell
@@ -69,6 +71,7 @@ User này xem được **mọi bảng**, kể cả các bảng có dữ liệu c
 
 | Tình huống | Cách xử lý |
 | --- | --- |
+| Cửa sổ báo chưa có địa chỉ VPS | Tạo file `deploy/vps.local` như mục trên |
 | Cửa sổ báo không lấy được thông tin kết nối từ VPS | Thử `ssh root@192.0.2.10 hostname`. SSH chạy được mà vẫn lỗi thì làm lại bước 2 |
 | Cổng 27018 bị chương trình khác dùng | Tắt chương trình đó rồi bấm lại lối tắt |
 | Compass báo sai tên đăng nhập hoặc mật khẩu | Làm lại bước 2 (đặt lại mật khẩu theo file trên VPS) |

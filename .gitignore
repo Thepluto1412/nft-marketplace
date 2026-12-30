@@ -18,4 +18,5 @@ skills/
 
 # Triển khai: file bí mật và gói mã nguồn chỉ nằm trên máy
 deploy/.env
+deploy/vps.local
 deploy/*.tgz

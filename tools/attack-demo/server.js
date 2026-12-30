@@ -24,6 +24,21 @@ const RESPONSE_HEADER_ALLOWLIST = [
   'cf-mitigated',
 ];
 
+// Địa chỉ máy chủ gốc không nằm trong kho mã: lấy từ biến ORIGIN_IP, không có thì đọc deploy/vps.local trên máy này.
+const VPS_FILE = path.join(__dirname, '..', '..', 'deploy', 'vps.local');
+
+function readOriginIp() {
+  const fromEnv = (process.env.ORIGIN_IP || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const lines = fs.readFileSync(VPS_FILE, 'utf8').split(/\r?\n/).map((line) => line.trim());
+    const target = lines.find((line) => line && !line.startsWith('#')) || '';
+    return target.split('@').pop();
+  } catch {
+    return '';
+  }
+}
+
 function buildLocalTarget() {
   const rawBase = (process.env.ATTACK_LOCAL_BASE || 'http://localhost:5173').replace(/\/+$/, '');
   const origin = new URL(rawBase).origin;
@@ -226,8 +241,21 @@ async function sendStandardRequest(target, step, abortSignal) {
 }
 
 function sendOriginBypassRequest(abortSignal) {
-  const originIp = process.env.ORIGIN_IP || '192.0.2.10';
-  const displayPath = `https://${originIp}:8443/`;
+  const originIp = readOriginIp();
+  const displayPath = `https://${originIp || 'chưa-có-địa-chỉ'}:8443/`;
+
+  if (!originIp) {
+    return Promise.resolve({
+      status: null,
+      headers: {},
+      bodyText: '',
+      ms: 0,
+      error: new Error(
+        'Chưa có địa chỉ máy chủ gốc. Đặt biến ORIGIN_IP, hoặc tạo file deploy/vps.local ghi một dòng dạng root@địa-chỉ-máy-chủ.',
+      ),
+      displayPath,
+    });
+  }
 
   return new Promise((resolve) => {
     const startedAt = Date.now();
@@ -401,7 +429,7 @@ async function handleRunScenario(req, res, scenario, target) {
 
   try {
     if (scenario.id === 'origin-bypass' && target.id === 'local') {
-      const originIp = process.env.ORIGIN_IP || '192.0.2.10';
+      const originIp = readOriginIp() || 'chưa-có-địa-chỉ';
       const stepPayload = {
         index: 1,
         total: 1,

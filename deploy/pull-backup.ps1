@@ -1,11 +1,13 @@
 ﻿param(
-    [string]$Server = 'root@192.0.2.10',
+    [string]$Server = '', # để trống thì đọc địa chỉ VPS từ deploy\vps.local
     [string]$RemoteDir = '/var/backups/nft-marketplace',
     [string]$Dest = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'atelier-backups'),
     [int]$Keep = 14
 )
 
 $ErrorActionPreference = 'Stop'
+
+if (-not $Server) { $Server = & (Join-Path $PSScriptRoot 'vps-host.ps1') }
 
 if ($Keep -lt 1) {
     Write-Error 'Tham số -Keep phải lớn hơn hoặc bằng 1.'

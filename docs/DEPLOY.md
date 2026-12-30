@@ -2,6 +2,8 @@
 
 Máy chủ: `192.0.2.10`, Ubuntu 22.04, đăng nhập `root` bằng khóa SSH. Máy này **dùng chung**: một số cổng, cơ sở dữ liệu và container trên máy là của người khác. Không được đụng vào chúng.
 
+`192.0.2.10` trong các tài liệu là **địa chỉ mẫu**, không phải máy chủ thật: khi làm theo, thay bằng địa chỉ máy chủ của bạn. Các script chạy trên máy Windows (`deploy/pull-backup.ps1`, `deploy/setup-drive-backup.ps1`, `tools/db-compass`, `tools/attack-demo`) đọc địa chỉ thật từ file `deploy/vps.local`, gồm một dòng dạng `root@địa-chỉ-máy-chủ`. Git bỏ qua file này, nên phải tự tạo nó một lần trên mỗi máy.
+
 Web có hai chế độ (xem `docs/HTTPS.md`):
 
 - **HTTP:** `http://192.0.2.10:8080`. Đây là chế độ mặc định khi `deploy/.env` không có dòng `COMPOSE_FILE`.

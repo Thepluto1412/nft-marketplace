@@ -19,7 +19,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Vps = 'root@192.0.2.10'
 $LocalPort = 27018
 $DbName = 'nft_marketplace'
 $DbUser = 'compass_readonly'
@@ -148,6 +147,13 @@ if (-not $NoCompass) {
 $ssh = Get-Command ssh.exe -ErrorAction SilentlyContinue
 if (-not $ssh) {
   Wait-Close 'Không tìm thấy ssh.exe (OpenSSH Client của Windows).'
+  exit 1
+}
+
+try {
+  $Vps = & (Join-Path $ToolDir '..\..\deploy\vps-host.ps1')
+} catch {
+  Wait-Close $_.Exception.Message
   exit 1
 }
 

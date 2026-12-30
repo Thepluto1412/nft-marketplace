@@ -48,6 +48,8 @@ ATTACK_LOCAL_BASE=http://127.0.0.1:8080 node tools/attack-demo/server.js
 | 11 | Đánh thẳng vào máy chủ gốc | Kết nối HTTPS thẳng IP máy chủ cổng `8443` với `Host: atalier.click` (chỉ áp dụng web thật) | Nginx đóng kết nối ngay (mã 444) với mọi kết nối không đến từ dải IP Cloudflare |
 | 12 | Giả mạo địa chỉ IP | `GET /api/nfts?q=...` kèm header `X-Forwarded-For` và `X-Real-IP` giả (`203.0.113.66`) | Nginx chỉ tin IP từ Cloudflare và ghi đè `X-Forwarded-For` bằng IP thật |
 
+Kịch bản 11 cần địa chỉ máy chủ gốc, vốn không nằm trong kho mã: đặt biến môi trường `ORIGIN_IP`, hoặc tạo file `deploy/vps.local` ghi một dòng dạng `root@địa-chỉ-máy-chủ`. Chưa có địa chỉ thì kịch bản báo lỗi và không gửi yêu cầu nào.
+
 ## Giới hạn an toàn
 
 - Chỉ gửi tới 2 đích cố định (`https://atalier.click` hoặc đích local cấu hình sẵn), không nhận URL tùy ý.

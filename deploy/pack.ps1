@@ -11,7 +11,7 @@ try {
     tar -czf deploy/nft-marketplace.tgz `
         --exclude=node_modules --exclude=dist --exclude=coverage `
         --exclude=.env --exclude=.env.local --exclude=.env.production `
-        --exclude=*.tgz `
+        --exclude=*.tgz --exclude=vps.local `
         backend frontend deploy
     if ($LASTEXITCODE -ne 0) { throw "tar lỗi (mã $LASTEXITCODE)" }
     $size = [math]::Round((Get-Item $out).Length / 1MB, 2)

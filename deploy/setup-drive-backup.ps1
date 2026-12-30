@@ -13,7 +13,7 @@
   Không có bí mật nào nằm trong file này, và quyền Google nhận được không bao giờ in ra màn hình.
 #>
 param(
-    [string]$Server = 'root@192.0.2.10',
+    [string]$Server = '', # để trống thì đọc địa chỉ VPS từ deploy\vps.local
     [string]$RcloneImage = 'rclone/rclone:1.76.1',
     [string]$StatusFile = '',
     [switch]$Force
@@ -35,6 +35,10 @@ function Stop-Setup([string]$Message) {
 }
 
 Write-Status 'bat dau'
+
+if (-not $Server) {
+    try { $Server = & (Join-Path $PSScriptRoot 'vps-host.ps1') } catch { Stop-Setup $_.Exception.Message }
+}
 
 # 1. Tìm rclone. winget thêm thư mục của rclone vào PATH trong registry, nên cửa sổ mở trước khi cài
 #    chưa thấy: đọc lại PATH từ registry, rồi tìm thêm trong thư mục cài của winget.
